@@ -169,10 +169,10 @@ final class Permissions: NSObject, CBCentralManagerDelegate {
     }
     var tint: Color {
       switch self {
-      case .accessibility, .bluetooth: Color(red: 0.04, green: 0.52, blue: 1)
+      case .accessibility, .bluetooth: DS.Palette.blue
       case .folders: Color(red: 0.25, green: 0.6, blue: 1)
-      case .screen: Color(red: 0.75, green: 0.35, blue: 0.95)
-      case .calendar: Color(red: 1, green: 0.27, blue: 0.23)
+      case .screen: DS.Palette.purple
+      case .calendar: DS.Palette.red
       }
     }
     var settingsURL: URL {

@@ -432,7 +432,7 @@ struct TranslatorTab: View {
         .contentShape(Circle())
     }
     .buttonStyle(PressStyle(scale: 0.9))
-    .onHover { h in withAnimation(.easeOut(duration: 0.15)) { swapHover = h } }
+    .onHover { h in withAnimation(DS.Motion.hover) { swapHover = h } }
     .islandTip(L("Поменять языки"))
     .disabled(tr.source == nil)
   }
@@ -487,7 +487,7 @@ private struct LangChip: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(PressStyle(scale: 0.95))
-    .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+    .onHover { h in withAnimation(DS.Motion.hover) { hover = h } }
   }
 }
 
@@ -505,7 +505,7 @@ private struct TrIcon: View {
         .contentShape(Rectangle())
     }
     .buttonStyle(PressStyle(scale: 0.88))
-    .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+    .onHover { h in withAnimation(DS.Motion.hover) { hover = h } }
     .islandTip(tip)
   }
 }

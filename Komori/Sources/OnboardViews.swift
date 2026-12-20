@@ -18,7 +18,7 @@ struct OnboardView: View {
           .id("\(step)-\(model.s.onboardDenied)")
           .transition(.asymmetric(
             insertion: .opacity.combined(with: .offset(x: 16)).animation(T.spring(T.contentIn).delay(0.06)),
-            removal: .opacity.combined(with: .offset(x: -16)).animation(.easeOut(duration: 0.15))))
+            removal: .opacity.combined(with: .offset(x: -16)).animation(DS.Motion.hover)))
       }
       .padding(.horizontal, T.pad)
       .padding(.bottom, T.pad)
@@ -224,7 +224,7 @@ private struct WideButton: View {
         .contentShape(Rectangle())
     }
     .buttonStyle(PressStyle(scale: 0.96))
-    .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+    .onHover { h in withAnimation(DS.Motion.hover) { hover = h } }
   }
 }
 
@@ -270,7 +270,7 @@ private struct DialogIllustration: View {
       }
       HStack(spacing: 6) {
         RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.white.opacity(0.14)).frame(width: 76, height: 22)
-        RoundedRectangle(cornerRadius: 6, style: .continuous).fill(kind == .screen ? kind.tint : Color(red: 0.04, green: 0.52, blue: 1)).frame(width: 76, height: 22)
+        RoundedRectangle(cornerRadius: 6, style: .continuous).fill(kind == .screen ? kind.tint : DS.Palette.blue).frame(width: 76, height: 22)
       }
     }
     .padding(16)

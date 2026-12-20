@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 let green = Color(red: 0x34 / 255, green: 0xC7 / 255, blue: 0x59 / 255)
-let red = Color(red: 0xFF / 255, green: 0x45 / 255, blue: 0x3A / 255)
+let red = DS.Palette.red
 
 /// Device photos (PNGs from littlebyteorg/apple-device-images).
 struct DeviceImage: View {

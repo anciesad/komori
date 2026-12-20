@@ -174,12 +174,14 @@ enum Res {
     if let r = Bundle.main.resourceURL?.appendingPathComponent(name), FileManager.default.fileExists(atPath: r.path) {
       return r
     }
-    let src = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+    // This file is Komori/Sources/Design/Tokens.swift, so Resources is three levels up from it.
+    let src = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
       .appendingPathComponent("Resources").appendingPathComponent(name)
     if FileManager.default.fileExists(atPath: src.path) { return src }
     // motion-tokens.json lives in the sandbox: take it from there so sandbox edits show up right away.
     let sandbox = URL(fileURLWithPath: #filePath)
       .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+      .deletingLastPathComponent()
       .appendingPathComponent("shima-sandbox").appendingPathComponent(name)
     if FileManager.default.fileExists(atPath: sandbox.path) { return sandbox }
     return nil

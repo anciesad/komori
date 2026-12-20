@@ -543,7 +543,7 @@ struct LimitsSatellite: View {
       }
       .frame(width: 36, height: 36)
       .contentShape(Circle())
-      .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+      .onHover { h in withAnimation(DS.Motion.hover) { hover = h } }
     }
     .buttonStyle(PressStyle(scale: 0.88))
     .islandTip(L("Лимиты"), keys: "5")

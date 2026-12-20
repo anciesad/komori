@@ -334,7 +334,7 @@ struct SleepHeadButton: View {
         .contentShape(Rectangle())
       }
       .buttonStyle(PressStyle(scale: 0.9))
-      .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+      .onHover { h in withAnimation(DS.Motion.hover) { hover = h } }
       .islandTip(L("Таймер сна"))
       if st.active {
         Button { withAnimation(T.spring(T.press)) { st.off() }; model.syncTimer() } label: {
@@ -342,7 +342,7 @@ struct SleepHeadButton: View {
             .padding(.trailing, 6).frame(height: 24).contentShape(Rectangle())
         }
         .buttonStyle(PressStyle(scale: 0.8))
-        .onHover { h in withAnimation(.easeOut(duration: 0.15)) { xHover = h } }
+        .onHover { h in withAnimation(DS.Motion.hover) { xHover = h } }
         .islandTip(L("Выключить таймер сна"))
         .transition(.opacity.combined(with: .scale(scale: 0.6)))
       }
@@ -698,7 +698,7 @@ struct Marquee<Content: View>: View {
 struct LiveBadge: View {
   var body: some View {
     HStack(spacing: 4) {
-      Circle().fill(Color(red: 1, green: 0.27, blue: 0.23)).frame(width: 6, height: 6)
+      Circle().fill(DS.Palette.red).frame(width: 6, height: 6)
       Text("LIVE").font(.system(size: 11, weight: .bold)).kerning(0.3).foregroundStyle(.white)
     }
     .fixedSize()
@@ -889,7 +889,7 @@ struct IslandButton<Label: View>: View {
     .buttonStyle(IslandButtonStyle(shape: shape, hover: hover, active: active))
     .onHover { hover = $0 }
     .islandTip(tip ?? "")
-    .animation(.easeOut(duration: 0.15), value: hover)
+    .animation(DS.Motion.hover, value: hover)
   }
 }
 

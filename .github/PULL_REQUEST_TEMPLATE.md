@@ -15,4 +15,4 @@
 - [ ] `./run.sh` builds with no new warnings and the app launches
 - [ ] New visible text goes through `L(…)` with English and Russian versions
 - [ ] No new network calls, or the reason is explained above
-- [ ] Follows the design guidelines in CONTRIBUTING.md
+- [ ] UI changes follow [docs/DESIGN.md](https://github.com/anciesad/komori/blob/main/docs/DESIGN.md) and take colours, fonts, radii and motion from `Komori/Sources/Design` (no new literals)

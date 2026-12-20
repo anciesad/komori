@@ -68,7 +68,7 @@ struct TimerPhase: Equatable {
   var progress: Double
 }
 
-let timerOrange = Color(red: 1, green: 0.624, blue: 0.039) // #ff9f0a: orange is for the timer only
+let timerOrange = DS.Palette.orange // orange is for the timer only
 
 @Observable
 final class TimerStore {
@@ -223,7 +223,7 @@ struct HeadButton: View {
         .contentShape(Rectangle())
     }
     .buttonStyle(PressStyle(scale: 0.86))
-    .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+    .onHover { h in withAnimation(DS.Motion.hover) { hover = h } }
     .islandTip(tip)
   }
 }
@@ -243,7 +243,7 @@ struct AddMinuteButton: View {
         .contentShape(Rectangle())
     }
     .buttonStyle(PressStyle(scale: 0.9))
-    .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+    .onHover { h in withAnimation(DS.Motion.hover) { hover = h } }
   }
 }
 
@@ -311,7 +311,7 @@ struct SleepToggle: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(PressStyle(scale: 0.9))
-    .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+    .onHover { h in withAnimation(DS.Motion.hover) { hover = h } }
     .islandTip(st.sleep ? L("Таймер сна включён: в конце пауза музыки") : L("Таймер сна: поставить музыку на паузу в конце"))
   }
 }
@@ -489,7 +489,7 @@ private struct StartButton: View {
     }
     .buttonStyle(PressStyle(scale: 0.9))
     .keyboardShortcut(.defaultAction)
-    .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+    .onHover { h in withAnimation(DS.Motion.hover) { hover = h } }
     .islandTip(L("Старт"))
   }
 }
@@ -515,7 +515,7 @@ private struct SleepRound: View {
       .contentShape(Circle())
     }
     .buttonStyle(PressStyle(scale: 0.9))
-    .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+    .onHover { h in withAnimation(DS.Motion.hover) { hover = h } }
     .islandTip(st.sleep ? L("Сон включён: в конце пауза и сон Mac") : L("Сон: в конце пауза и сон Mac"))
   }
 }
@@ -608,7 +608,7 @@ private struct Tile<L: View>: View {
         .contentShape(Rectangle())
     }
     .buttonStyle(PressStyle(scale: 0.94))
-    .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+    .onHover { h in withAnimation(DS.Motion.hover) { hover = h } }
   }
 }
 
@@ -700,7 +700,7 @@ private struct RunningPanel: View {
           Text(paused ? L("Пауза") : st.caption).font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.45))
         }
         Spacer(minLength: 0)
-        RoundButton(icon: "cross", fill: Color(red: 1, green: 0.27, blue: 0.23).opacity(0.22), tint: Color(red: 1, green: 0.27, blue: 0.23), tip: L("Отменить")) {
+        RoundButton(icon: "cross", fill: DS.Palette.red.opacity(0.22), tint: DS.Palette.red, tip: L("Отменить")) {
           st.cancel(); model.syncTimer()
         }
       }
@@ -732,7 +732,7 @@ private struct RoundButton: View {
         .contentShape(Circle())
     }
     .buttonStyle(PressStyle(scale: 0.9))
-    .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+    .onHover { h in withAnimation(DS.Motion.hover) { hover = h } }
     .islandTip(tip)
   }
 }
@@ -1234,7 +1234,7 @@ private struct DayTile: View {
     .overlay(shape.strokeBorder(Color.white.opacity(today ? 0.9 : 0), lineWidth: 1.5))
     .contentShape(shape)
     .onTapGesture { if mine { pick(date) } }
-    .onHover { h in if mine { withAnimation(.easeOut(duration: 0.12)) { hover = h } } }
+    .onHover { h in if mine { withAnimation(DS.Motion.fadeOut) { hover = h } } }
   }
 }
 
@@ -1282,7 +1282,7 @@ struct ConnectBanner: View {
           .contentShape(Rectangle())
       }
       .buttonStyle(PressStyle(scale: 0.94))
-      .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+      .onHover { h in withAnimation(DS.Motion.hover) { hover = h } }
     }
     .padding(.horizontal, 12)
     .frame(height: Self.h)
@@ -1447,7 +1447,7 @@ private struct JoinButton: View {
         .brightness(hover ? -0.06 : 0)
     }
     .buttonStyle(PressStyle(scale: 0.94))
-    .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+    .onHover { h in withAnimation(DS.Motion.hover) { hover = h } }
   }
 }
 
@@ -1489,7 +1489,7 @@ private struct EventCard: View {
                 .fill(Color.white.opacity(hover ? 0.2 : 0.14).shadow(.inner(color: .white.opacity(0.1), radius: 0, x: 0, y: 1))))
           }
           .buttonStyle(PressStyle(scale: 0.94))
-          .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+          .onHover { h in withAnimation(DS.Motion.hover) { hover = h } }
         }
       } else if !st.access {
         Solar("calendar-linear", size: 18).opacity(0.5)

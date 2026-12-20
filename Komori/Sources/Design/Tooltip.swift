@@ -51,7 +51,7 @@ struct TooltipPlate: View {
     .frame(height: 24)
     .background(
       RoundedRectangle(cornerRadius: 7, style: .continuous)
-        .fill(Color(red: 0x2C/255, green: 0x2C/255, blue: 0x2E/255))
+        .fill(DS.Palette.tooltip)
         .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5))
     )
     .fixedSize()
@@ -76,7 +76,7 @@ struct TooltipLayer: View {
           .position(x: w == 0 ? t.rect.midX : min(max(t.rect.midX, lo), max(lo, hi)), y: t.rect.maxY + 6 + 12)
           .transition(.asymmetric(
             insertion: .opacity.combined(with: .offset(y: 4)).animation(T.spring(T.contentIn)),
-            removal: .opacity.animation(.easeOut(duration: 0.12))
+            removal: .opacity.animation(DS.Motion.fadeOut)
           ))
           .id(t.id)
       }

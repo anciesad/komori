@@ -3,7 +3,7 @@ import Quartz
 import QuickLookThumbnailing
 import SwiftUI
 
-private let purple = Color(red: 0xC4 / 255, green: 0xA0 / 255, blue: 0xFF / 255)
+private let purple = DS.Palette.figma
 
 func ageLabel(_ d: Date, now: Date = Date()) -> String {
   let s = now.timeIntervalSince(d)
@@ -493,7 +493,7 @@ struct ShelfPage: View {
         PipetteButton { controller.pickColor() }
         }
       }
-      .animation(.easeOut(duration: 0.15), value: model.selecting)
+      .animation(DS.Motion.hover, value: model.selecting)
       // Mirrors the tabs on the left: the same padding from the edge and the top.
       .padding(.trailing, T.pad)
       .padding(.top, 4)
@@ -517,7 +517,7 @@ struct ShelfPage: View {
           // The empty shelf fades in softly together with the island settling, not as a flash.
           .transition(.asymmetric(
             insertion: .opacity.combined(with: .offset(y: 4)).animation(.easeOut(duration: 0.3).delay(0.1)),
-            removal: .opacity.animation(.easeOut(duration: 0.12))))
+            removal: .opacity.animation(DS.Motion.fadeOut)))
         } else {
           ScrollViewReader { proxy in
           ScrollView(.vertical) {
@@ -695,7 +695,7 @@ final class BatchDrag: NSObject, NSDraggingSource {
         .font(.system(size: 12, weight: .semibold))
         .foregroundStyle(.white)
         .frame(minWidth: 20, minHeight: 20)
-        .background(Circle().fill(Color(red: 0.04, green: 0.52, blue: 1)))
+        .background(Circle().fill(DS.Palette.blue))
         .padding(4)
     }
     .environment(\.colorScheme, .dark)
@@ -719,7 +719,7 @@ struct SelectMark: View {
   let on: Bool
   var body: some View {
     ZStack {
-      Circle().fill(on ? Color(red: 0.04, green: 0.52, blue: 1) : Color.black.opacity(0.5))
+      Circle().fill(on ? DS.Palette.blue : Color.black.opacity(0.5))
       Circle().strokeBorder(on ? Color.white : Color.white.opacity(0.6), lineWidth: 1.5)
       if on {
         Image(systemName: "checkmark").font(.system(size: 8, weight: .bold)).foregroundStyle(.white)
@@ -776,7 +776,7 @@ struct BatchBar: View {
           .contentShape(shape)
       }
       .buttonStyle(PressStyle(scale: 0.94))
-      .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+      .onHover { h in withAnimation(DS.Motion.hover) { hover = h } }
       .islandTip(tip)
     }
   }
@@ -903,10 +903,10 @@ struct ShelfRow: View {
     .padding(.trailing, 10)
     .frame(height: ShelfPage.rowH)
     .background(shape.fill(selected
-      ? Color(red: 0.04, green: 0.52, blue: 1).opacity(hover ? 0.32 : 0.24)
+      ? DS.Palette.blue.opacity(hover ? 0.32 : 0.24)
       : Color.white.opacity(hover || model.shelfFocus == item.id ? 0.1 : 0)))
     .animation(.easeOut(duration: 0.2), value: model.shelfFocus)
-    .animation(.easeOut(duration: 0.15), value: selected)
+    .animation(DS.Motion.hover, value: selected)
     .animation(T.spring(T.press), value: model.selecting)
     .opacity(model.batchDragging && selected ? 0.4 : 1)
     .contentShape(shape)
@@ -937,9 +937,9 @@ struct ShelfRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .background(shape.fill(Color(red: 1, green: 0.27, blue: 0.23)))
+        .background(shape.fill(DS.Palette.red))
         .frame(width: max(0, -swipe - 6), alignment: .trailing)
-        .animation(.easeOut(duration: 0.15), value: full)
+        .animation(DS.Motion.hover, value: full)
       }
     }
     .animation(model.shelfSwipe?.tracking == true ? nil : T.spring(T.contentIn), value: swipe)

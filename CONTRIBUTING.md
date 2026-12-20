@@ -48,36 +48,37 @@ defaults write io.github.anciesad.komori noFolderWatch -bool YES   # turn back o
 ```
 Komori/
   Sources/        all Swift code, one file per feature (Shelf, Widgets, Timer, …)
+    Design/       design system: DS tokens, motion tokens, island shape, icons, tooltip
   Resources/      icons, images, motion-tokens.json, prebuilt dylibs
   Info.plist
 MediaBridge/      Now Playing bridge loaded into /usr/bin/perl
 WebPBridge/       WebP encoder for shelf quick actions
 ZstdBridge/       zstd for reading Figma clipboard data
 scripts/          debug command sender
+docs/             DESIGN.md, the design system
 run.sh            build, bundle, sign, launch
 ```
 
-Good places to start reading: `IslandController.swift` (the window), `IslandModel.swift` (state and transitions), `IslandRoot.swift` (tabs), `Tokens.swift` (motion and geometry).
+Good places to start reading: `IslandController.swift` (the window), `IslandModel.swift` (state and transitions), `IslandRoot.swift` (tabs), `Design/` (the design system).
 
 ## Code guidelines
 
 - **Swift and SwiftUI**, no third-party packages. If you think a dependency is worth it, ask in an issue first.
 - **Never block the main thread.** File access, screen capture and permission checks run in the background. Several macOS 15+ capture and privacy APIs hang when called on the main thread from an app like this.
 - **Strings:** every visible string goes through `L(…)` in `Strings.swift` and needs both an English and a Russian version.
-- **Motion and sizes** come from `motion-tokens.json` and `Tokens.swift`. Don't hard-code durations, curves or radii in views.
+- **Colours, fonts, spacing, radii and motion** come from the design system in `Komori/Sources/Design` (`DS` and `T`). Don't hard-code them in views. If a token is missing, add it there and to [docs/DESIGN.md](docs/DESIGN.md).
 - **Privacy:** no analytics, no tracking, no new network calls without a clear reason in the PR. Data that leaves the Mac must be public data from a public API, with no keys and no user identifiers.
 
 ## Design guidelines
 
-Komori has a specific look. Pull requests that change the UI are reviewed against it:
+Komori has a specific look, written down in **[docs/DESIGN.md](docs/DESIGN.md)**: colours, type, radii, icons, motion, interaction and the patterns for tiles, banners, compact and empty states. The values are in code, in `Komori/Sources/Design`. Pull requests that change the UI are reviewed against it. The short version:
 
-- Corners are superellipses, and nested corners are concentric.
+- The island is pure black, with no gradients and no glow. Accent colours have meanings.
 - Nothing is drawn in the camera area of the notch.
-- No gradients and no glow.
+- Corners are superellipses, and nested corners are concentric.
 - Icons come from the Solar set: Linear when inactive, Bold when active.
-- Motion eases out smoothly with no spring overshoot or bounce, except short press feedback.
-- Numbers change with a rolling transition (`.contentTransition(.numericText())`).
-- Reuse the existing hover and press patterns rather than inventing new ones.
+- Motion eases out with no overshoot or bounce, except short press feedback. Numbers roll (`.contentTransition(.numericText())`).
+- The pointer stays an arrow. Reuse the existing hover, press and tooltip patterns instead of inventing new ones.
 
 For any visual change, attach a before/after screenshot or a short recording to the pull request.
 

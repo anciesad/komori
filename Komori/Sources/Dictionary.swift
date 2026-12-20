@@ -165,7 +165,7 @@ private struct SenseChip: View {
         .contentShape(Rectangle())
     }
     .buttonStyle(PressStyle(scale: 0.94))
-    .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+    .onHover { h in withAnimation(DS.Motion.hover) { hover = h } }
     .islandTip(L("Скопировать"))
   }
 }
@@ -277,7 +277,7 @@ struct DictHintView: View {
           .contentShape(Rectangle())
       }
       .buttonStyle(PressStyle(scale: 0.95))
-      .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+      .onHover { h in withAnimation(DS.Motion.hover) { hover = h } }
     }
     .padding(10)
     .frame(maxWidth: .infinity, alignment: .leading)

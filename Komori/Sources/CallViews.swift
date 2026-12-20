@@ -258,8 +258,8 @@ struct MicCamIcons: View {
   var size: CGFloat = 15
   var cam: Bool
   var mon = CallMonitor.shared
-  static let orange = Color(red: 1, green: 0x9F / 255, blue: 0x0A / 255)
-  static let green = Color(red: 0x30 / 255, green: 0xD1 / 255, blue: 0x58 / 255)
+  static let orange = DS.Palette.orange
+  static let green = DS.Palette.green
   var body: some View {
     HStack(spacing: 6) {
       if cam { Solar("videocamera-bold", size: size, color: Self.green) }
@@ -308,7 +308,7 @@ struct CallToggle: View {
         .fill((alert ? LimitsStore.red.opacity(0.16) : Color.white.opacity(on ? 0.14 : hover ? 0.09 : 0.06))
           .shadow(.inner(color: .white.opacity(on && !alert ? 0.1 : 0), radius: 0, x: 0, y: 1))))
       .contentShape(Rectangle())
-      .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+      .onHover { h in withAnimation(DS.Motion.hover) { hover = h } }
     }
     .buttonStyle(PressStyle(scale: 0.96))
   }
@@ -338,7 +338,7 @@ struct BigCallButton: View {
       .background(callShape(corner)
         .fill(alert ? LimitsStore.red.opacity(0.16) : Color.white.opacity(hover ? 0.1 : 0.06)))
       .contentShape(Rectangle())
-      .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+      .onHover { h in withAnimation(DS.Motion.hover) { hover = h } }
     }
     .buttonStyle(PressStyle(scale: 0.97))
   }
@@ -370,7 +370,7 @@ struct MeetingRow: View {
           .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(hover ? 0.2 : 0.14)))
       }
       .buttonStyle(PressStyle(scale: 0.94))
-      .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+      .onHover { h in withAnimation(DS.Motion.hover) { hover = h } }
     }
     .padding(.horizontal, 12)
     .frame(maxHeight: .infinity)
@@ -535,7 +535,7 @@ struct IPhoneCameraButton: View {
       }
       .frame(width: 26, height: 24)
       .contentShape(Rectangle())
-      .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hover = h } }
+      .onHover { h in withAnimation(DS.Motion.fadeOut) { hover = h } }
     }
     .buttonStyle(PressStyle(scale: 0.86))
     .islandTip(L("Камера iPhone"))
@@ -841,7 +841,7 @@ struct RightSatellite: View {
           }
           .frame(width: 36, height: 36)
           .contentShape(Circle())
-          .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hovered = h ? p : (hovered == p ? nil : hovered) } }
+          .onHover { h in withAnimation(DS.Motion.hover) { hovered = h ? p : (hovered == p ? nil : hovered) } }
         }
         .buttonStyle(PressStyle(scale: 0.88))
         .islandTip(p.title, keys: "\(5 + i)")

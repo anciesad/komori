@@ -328,7 +328,7 @@ private struct TrButton: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(PressStyle(scale: 0.96))
-    .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+    .onHover { h in withAnimation(DS.Motion.hover) { hover = h } }
   }
 }
 
@@ -363,7 +363,7 @@ private struct LangButton: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(PressStyle(scale: 0.92))
-    .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+    .onHover { h in withAnimation(DS.Motion.hover) { hover = h } }
   }
 }
 
