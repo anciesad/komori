@@ -220,8 +220,34 @@ final class WidgetStore {
   var stripFull: Bool { items.filter(\.strip).count >= 3 }
   var canGoBack: Bool { mode == .gallery || mode == .settings || mode == .picker || mode == .detail }
 
+  /// The small set a new user starts with (Alex, 20.12): weather and Mac load, both also in the player strip,
+  /// and a pair of half tiles with Bitcoin and exchange rates. Anything can be removed.
+  static var starter: [WidgetConfig] {
+    func make(_ k: WidgetKind, _ s: WidgetSize, strip: Bool = false) -> WidgetConfig {
+      var c = WidgetConfig.make(k); c.size = s; c.strip = strip
+      return c
+    }
+    return [make(.weather, .full, strip: true), make(.crypto, .half), make(.rate, .half), make(.load, .full, strip: true)]
+  }
+
   func start() {
-    if let d = try? Data(contentsOf: file), let list = try? JSONDecoder().decode([WidgetConfig].self, from: d) { items = list }
+    // "Never had widgets" and "removed them all" both look like an empty list, so remember that a set existed:
+    // an empty file after that is the user's choice and stays empty. No file at all (first launch, lost data)
+    // or an unreadable one gets the starter set.
+    let seededKey = "widgetsSeeded"
+    let defaults = UserDefaults.standard
+    let data = try? Data(contentsOf: file)
+    let list = data.flatMap { try? JSONDecoder().decode([WidgetConfig].self, from: $0) }
+    if let list, !list.isEmpty || defaults.bool(forKey: seededKey) {
+      items = list
+    } else {
+      // Keep an unreadable file next to the new one instead of overwriting the user's set.
+      if let data, list == nil, !data.isEmpty { try? data.write(to: file.deletingPathExtension().appendingPathExtension("unreadable.json")) }
+      items = Self.starter
+      save()
+      komoriLog("widgets: starter set installed")
+    }
+    defaults.set(true, forKey: seededKey)
     let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.tick() }
     RunLoop.main.add(t, forMode: .common)
     timer = t
