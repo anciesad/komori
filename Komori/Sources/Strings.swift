@@ -87,6 +87,7 @@ private let en: [String: String] = [
   "Версия": "Version",
   "Обновления работают в сборках с GitHub": "Updates work in builds from GitHub",
   "Сообщить об ошибке…": "Report a Bug…",
+  "Поддержать Komori…": "Support Komori…",
   "Скопировать диагностику": "Copy Diagnostics",
   "Ошибка или идея": "Problems and ideas",
   "Диагностика скопирована": "Diagnostics copied",

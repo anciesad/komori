@@ -5,6 +5,10 @@ import AppKit
 /// details taken out, for them to read and paste.
 enum BugReport {
   static let repo = "https://github.com/anciesad/komori"
+  static let support = URL(string: "https://buymeacoffee.com/anciesad")!
+
+  /// "Support Komori…": the maintainer's Buy Me a Coffee page.
+  static func openSupport() { NSWorkspace.shared.open(support) }
 
   /// Version, macOS, Mac model, notch, permissions: one line each, nothing personal.
   static var environment: [(String, String)] {

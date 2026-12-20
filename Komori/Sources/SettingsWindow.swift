@@ -319,6 +319,7 @@ private struct BugReportRow: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copied = false }
       }
       Spacer()
+      Button(L("Поддержать Komori…")) { BugReport.openSupport() }
     }
   }
 }
