@@ -6,6 +6,8 @@
 	<string>Komori</string>
 	<key>CFBundleExecutable</key>
 	<string>Komori</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
 	<string>io.github.anciesad.komori</string>
 	<key>CFBundleName</key>

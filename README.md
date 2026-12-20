@@ -2,6 +2,11 @@
 
 <!-- Hero visual goes here: <img src="docs/hero.png" alt="Komori in the MacBook notch" width="720"> -->
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/komori-mark-white.svg">
+  <img src="docs/brand/komori-mark-black.svg" alt="Komori bat" width="120">
+</picture>
+
 # Komori
 
 **A Dynamic Island for the MacBook notch.**

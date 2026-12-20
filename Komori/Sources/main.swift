@@ -362,8 +362,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   private func setupStatusItem() {
-    let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    item.button?.image = NSImage(systemSymbolName: "capsule.fill", accessibilityDescription: "Komori")
+    let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    item.button?.image = Self.menuBarMark()
     let menu = NSMenu()
     Prefs.shared.onLanguageChange = { [weak self] in
       guard let self else { return }
@@ -382,6 +382,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     menu.addItem(quit)
     item.menu = menu
     statusItem = item
+  }
+
+  /// The Komori bat from Resources/Brand, as a one-colour template so macOS tints it for light and dark menu bars.
+  /// 18 pt tall: at 16 pt the eyes get lost.
+  private static func menuBarMark() -> NSImage? {
+    guard let url = Res.url("Brand/menubar-template.svg"), let img = NSImage(contentsOf: url) else {
+      return NSImage(systemSymbolName: "capsule.fill", accessibilityDescription: "Komori")
+    }
+    img.size = NSSize(width: 28, height: 18)
+    img.isTemplate = true
+    img.accessibilityDescription = "Komori"
+    return img
   }
 
   @objc private func openSettings() { SettingsWindow.shared.show() }
