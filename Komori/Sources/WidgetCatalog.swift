@@ -110,11 +110,12 @@ enum WCoins {
 enum WCurrencies {
   /// The most common ones: a short name for the tile and a symbol after the number ("0.93 €"). They're also at the top of the list.
   static let popular: [(code: String, ru: String, en: String, sign: String)] = [
-    ("USD", "Доллар", "Dollar", "$"), ("EUR", "Евро", "Euro", "€"), ("AMD", "Драм", "Dram", ""), ("RUB", "Рубль", "Ruble", "₽"),
-    ("GBP", "Фунт", "Pound", "£"), ("GEL", "Лари", "Lari", "₾"), ("CHF", "Франк", "Franc", "CHF"), ("CNY", "Юань", "Yuan", "¥"),
-    ("AED", "Дирхам", "Dirham", "AED"), ("KZT", "Тенге", "Tenge", "₸"), ("TRY", "Лира", "Lira", "₺"), ("JPY", "Иена", "Yen", "¥"),
-    ("UAH", "Гривна", "Hryvnia", "₴"), ("BYN", "Бел. рубль", "Bel. ruble", "BYN"), ("PLN", "Злотый", "Zloty", "zł"),
-    ("CAD", "Кан. доллар", "Can. dollar", "C$"), ("INR", "Рупия", "Rupee", "₹"),
+    // Ordered by how widely they're used in the world.
+    ("USD", "Доллар", "Dollar", "$"), ("EUR", "Евро", "Euro", "€"), ("GBP", "Фунт", "Pound", "£"), ("JPY", "Иена", "Yen", "¥"),
+    ("CNY", "Юань", "Yuan", "¥"), ("CHF", "Франк", "Franc", "CHF"), ("CAD", "Кан. доллар", "Can. dollar", "C$"),
+    ("AUD", "Австр. доллар", "Aus. dollar", "A$"), ("INR", "Рупия", "Rupee", "₹"), ("AED", "Дирхам", "Dirham", "AED"),
+    ("TRY", "Лира", "Lira", "₺"), ("PLN", "Злотый", "Zloty", "zł"), ("RUB", "Рубль", "Ruble", "₽"), ("UAH", "Гривна", "Hryvnia", "₴"),
+    ("KZT", "Тенге", "Tenge", "₸"), ("GEL", "Лари", "Lari", "₾"), ("AMD", "Драм", "Dram", ""), ("BYN", "Бел. рубль", "Bel. ruble", "BYN"),
   ]
   private static let ru = Locale(identifier: "ru_RU"), en = Locale(identifier: "en_US")
   private static var fullCache: [String: String] = [:]

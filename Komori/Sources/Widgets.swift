@@ -95,7 +95,7 @@ struct WidgetConfig: Codable, Identifiable, Equatable {
     var c = WidgetConfig(kind: kind)
     switch kind {
     case .crypto: c.p = ["coin": "BTC", "cur": "USD"]
-    case .rate: c.p = ["cur": "USD", "cur2": "EUR", "cur3": "RUB", "to": "AMD"]
+    case .rate: c.p = WRate.defaults()
     case .weather, .sun:
       // An empty city means "home": from the Mac's time zone, the name in the interface language.
       c.p = [:]
@@ -815,6 +815,16 @@ enum WFmt {
 /// Rates: "currency → what we convert into" pairs. Old settings without "to" convert into drams.
 enum WRate {
   static func to(_ c: WidgetConfig) -> String { c["to"].isEmpty ? "AMD" : c["to"] }
+  /// The most traded currencies in the world: a new widget is priced in one of them.
+  static let majors = ["USD", "EUR", "JPY", "GBP", "CNY", "AUD", "CAD", "CHF"]
+  /// A new widget shows widely used currencies only (Alex, 20.12: a local currency like the dram is not a good default):
+  /// priced in the currency of the Mac's region when that is a major one, otherwise in dollars.
+  static func defaults(_ locale: Locale = .current) -> [String: String] {
+    let home = locale.currency?.identifier ?? ""
+    let to = majors.contains(home) ? home : "USD"
+    let curs = ["USD", "EUR", "GBP", "JPY"].filter { $0 != to }
+    return ["cur": curs[0], "cur2": curs[1], "cur3": curs[2], "to": to]
+  }
   static func curs(_ c: WidgetConfig, max: Int) -> [String] {
     Array([c["cur"].isEmpty ? "USD" : c["cur"], c["cur2"], c["cur3"]].filter { !$0.isEmpty }.prefix(max))
   }

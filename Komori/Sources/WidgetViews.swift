@@ -470,9 +470,9 @@ struct WidgetGallery: View {
     switch k {
     case .crypto: WLogo(name: "logos-bitcoin", size: 26)
     case .rate:
-      // A pair of flags: the dollar over the dram.
+      // A pair of flags: the dollar over the euro.
       ZStack(alignment: .leading) {
-        WLogo(name: "circle-flags-am", size: 22).offset(x: 14)
+        WLogo(name: WCurrencies.flag("EUR"), size: 22).offset(x: 14)
         WLogo(name: "circle-flags-us", size: 22).overlay(Circle().stroke(Color.black, lineWidth: 2))
       }
       .frame(width: 36, height: 26, alignment: .leading)
