@@ -6,6 +6,7 @@
 #   - a "Developer ID Application" certificate in the keychain
 #   - a notarytool profile:  xcrun notarytool store-credentials komori-notary --apple-id <id> --team-id <team>
 #   - a Sparkle key:         .build/artifacts/sparkle/Sparkle/bin/generate_keys --account komori
+#   - python3, for dmgbuild (installed into build/dmgbuild-venv on first run)
 #
 # ./release.sh                 full release
 # ./release.sh --no-notarize   signed DMG only, to test locally
@@ -50,11 +51,10 @@ codesign --verify --deep --strict --verbose=1 "$APP"
 OUT=build/release
 rm -rf "$OUT"; mkdir -p "$OUT"
 DMG="$OUT/Komori-$VERSION.dmg"
-STAGE=$(mktemp -d)
-ditto "$APP" "$STAGE/Komori.app"
-ln -s /Applications "$STAGE/Applications"
-hdiutil create -quiet -volname "Komori $VERSION" -srcfolder "$STAGE" -fs HFS+ -format UDZO "$DMG"
-rm -rf "$STAGE"
+# The installer window (background, icon positions) is laid out by dmgbuild, kept in its own venv under build/.
+VENV=build/dmgbuild-venv
+[ -x "$VENV/bin/dmgbuild" ] || { python3 -m venv "$VENV" && "$VENV/bin/pip" -q install "dmgbuild>=1.6"; }
+"$VENV/bin/dmgbuild" -s scripts/dmg/settings.py -D app="$APP" "Komori $VERSION" "$DMG"
 codesign --force --timestamp -s "$ID" "$DMG"
 
 if [ $NOTARIZE = 0 ]; then
