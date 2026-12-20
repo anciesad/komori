@@ -14,6 +14,8 @@ Music, a shelf for files, a timer, your calendar, AI limits, translation and wid
 
 [Build from source](#build-from-source) · [Contributing](CONTRIBUTING.md)
 
+<a href="https://buymeacoffee.com/anciesad"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-support%20Komori-000000?style=flat&logo=buymeacoffee&logoColor=white" alt="Buy me a coffee"></a>
+
 </div>
 
 ---
@@ -123,6 +125,10 @@ Bug reports, ideas and pull requests are welcome. Please read [CONTRIBUTING.md](
 - Device images (AirPods, MacBook): from [AppleDB's apple-device-images](https://github.com/littlebyteorg/apple-device-images) by littlebyteorg. The product images themselves are Apple's. If you are a rights holder and want them removed, please open an issue.
 
 Product names, logos and brands shown in the app (Claude, ChatGPT, Cursor, Figma, AirPods, coin logos and others) belong to their owners and are used only to identify those services. Komori is not affiliated with or endorsed by any of them.
+
+## Support
+
+Komori is free and open source. If it makes your notch more useful, you can [buy me a coffee](https://buymeacoffee.com/anciesad). It's also in the app: **Support Komori…** in the menu bar menu.
 
 ## License
 
