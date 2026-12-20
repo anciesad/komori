@@ -71,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       guard let cmd = n.object as? String, let island = self?.islands.first(where: { $0.model.hasNotch }) ?? self?.islands.first else { return }
       switch cmd {
       case "expand": island.model.expand(byPointer: false)
+      case "diag": BugReport.copyDiagnostics()
       case "collapse": island.collapse()
       case "peek": island.model.setPeek(true)
       case "unpeek": island.model.setPeek(false)
@@ -379,6 +380,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     ob.target = self
     menu.addItem(ob)
     menu.addItem(.separator())
+    let bug = NSMenuItem(title: L("Сообщить об ошибке…"), action: #selector(reportBug), keyEquivalent: "")
+    bug.target = self
+    menu.addItem(bug)
+    let diag = NSMenuItem(title: L("Скопировать диагностику"), action: #selector(copyDiagnostics), keyEquivalent: "")
+    diag.target = self
+    menu.addItem(diag)
+    menu.addItem(.separator())
     let quit = NSMenuItem(title: L("Выйти из Komori"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     menu.addItem(quit)
     item.menu = menu
@@ -398,6 +406,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   @objc private func openSettings() { SettingsWindow.shared.show() }
+  @objc private func reportBug() { BugReport.open() }
+  @objc private func copyDiagnostics() { BugReport.copyDiagnostics() }
   @objc private func showOnboarding() { notchIsland?.model.startOnboarding() }
 }
 

@@ -123,6 +123,14 @@ struct SettingsView: View {
       SwiftUI.Section(L("Обновления")) {
         UpdatesRows()
       }
+      SwiftUI.Section {
+        BugReportRow()
+      } header: {
+        Text(L("Ошибка или идея"))
+      } footer: {
+        Text(L("Откроет форму на GitHub с версией, macOS и разрешениями. Диагностика: последние строки журнала без текста в кавычках, путей и адресов. Её можно приложить к отчёту."))
+          .font(.caption).foregroundStyle(.secondary)
+      }
       SwiftUI.Section(L("Перевод")) {
         DictStatusRow()
       }
@@ -295,6 +303,22 @@ private struct UpdatesRows: View {
     }
     if !Updater.shared.available {
       Text(L("Обновления работают в сборках с GitHub")).font(.caption).foregroundStyle(.secondary)
+    }
+  }
+}
+
+/// Settings → General: report a bug on GitHub, copy diagnostics.
+private struct BugReportRow: View {
+  @State private var copied = false
+  var body: some View {
+    HStack {
+      Button(L("Сообщить об ошибке…")) { BugReport.open() }
+      Button(copied ? L("Диагностика скопирована") : L("Скопировать диагностику")) {
+        BugReport.copyDiagnostics()
+        copied = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copied = false }
+      }
+      Spacer()
     }
   }
 }

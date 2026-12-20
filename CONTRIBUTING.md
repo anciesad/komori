@@ -4,7 +4,7 @@ Thanks for wanting to help. Komori is a small project with a strong opinion abou
 
 ## Before you start
 
-- **Bugs:** open an issue with the bug template. Include your Mac model, macOS version and, for anything visual, a screenshot or a short screen recording.
+- **Bugs:** choose **Report a Bug…** in Komori's menu bar menu (or Settings → General). It opens the bug template on GitHub with the version, macOS, Mac model, notch and permissions filled in. **Copy Diagnostics** next to it puts the recent log on the clipboard, with quoted text, paths, links and e-mail addresses removed, for you to read and paste. For anything visual, add a screenshot or a short screen recording.
 - **Small fixes** (typos, crashes, obvious bugs): just open a pull request.
 - **New features or visual changes:** open an issue or a discussion first and describe the idea. Komori deliberately keeps the island calm, and not every good feature fits in it. Agreeing on the shape first means your work doesn't get turned down at the end.
 

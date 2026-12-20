@@ -11,4 +11,5 @@ First public release.
 - English and Russian interface.
 - Permissions are asked in place, when a feature needs them.
 - In-app updates through Sparkle.
+- Report a Bug and Copy Diagnostics in the menu and in Settings. Nothing is sent anywhere by itself.
 - Signed with a Developer ID and notarized by Apple.

@@ -23,29 +23,41 @@ body:
       label: Screenshot or recording
       description: For anything visual, a short screen recording helps a lot. Drag files here.
   - type: input
-    id: mac
+    id: version
     attributes:
-      label: Mac model
-      placeholder: MacBook Pro 14" M3
+      label: Komori version
+      description: Filled in when you use Report a Bug in Komori's menu. Otherwise the version from Settings, or "main" if you built from source.
     validations:
       required: true
   - type: input
     id: macos
     attributes:
       label: macOS version
-      placeholder: "15.2"
+      placeholder: "15.2 (24C101)"
     validations:
       required: true
   - type: input
-    id: version
+    id: mac
     attributes:
-      label: Komori version
-      description: The release you downloaded, or "main" if you built from source.
+      label: Mac model
+      placeholder: MacBook Pro 14" M3, or Mac15,6
     validations:
       required: true
+  - type: input
+    id: notch
+    attributes:
+      label: Notch and screen
+      description: The notch size Komori measured and the screen size, if you know them.
+      placeholder: 185×32 pt (measured), screen 1728×1117 pt @2x
+  - type: textarea
+    id: permissions
+    attributes:
+      label: Permissions
+      description: Which permissions Komori has. Filled in by Report a Bug.
+      render: text
   - type: textarea
     id: log
     attributes:
-      label: Log
-      description: Relevant lines from ~/Library/Application Support/Komori/log.txt, if any. Check it for anything private before pasting.
+      label: Diagnostics
+      description: In Komori's menu choose Copy Diagnostics and paste here. It has the last lines of the log with quoted text, paths, links and e-mail addresses taken out. Read it once before posting.
       render: text

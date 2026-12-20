@@ -490,6 +490,12 @@ final class ShelfStore {
     armUndo()
   }
 
+  /// Something Komori itself just put on the clipboard (diagnostics): don't catch it onto the shelf.
+  func ignoreOwnClipboardWrite() {
+    ownCount = NSPasteboard.general.changeCount
+    pbCount = ownCount
+  }
+
   /// Copy a batch: all files and texts in one copy.
   func copy(_ some: [ShelfItem]) {
     let pb = NSPasteboard.general
