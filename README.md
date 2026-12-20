@@ -1,6 +1,6 @@
 <div align="center">
 
-<!-- Hero visual goes here: <img src="docs/hero.png" alt="Komori in the MacBook notch" width="720"> -->
+<img src="docs/hero.png" alt="Komori in the MacBook notch" width="720">
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/brand/komori-mark-white.svg">
