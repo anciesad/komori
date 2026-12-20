@@ -1,15 +1,15 @@
 import AppKit
 import SwiftUI
 
-/// Вкладка «Виджеты» (Figma, флоу 15): плитки в половину и во всю ширину, правка по карандашу
-/// (шестерёнка и минус на плитках, «Добавить виджет»), галерея, страница виджета, списки с поиском и детали.
+/// Widgets tab (Figma, flow 15): half-width and full-width tiles, edit mode via the pencil
+/// (gear and minus on tiles, "Add widget"), the gallery, the widget page, searchable lists and details.
 struct WidgetsPage: View {
   @Bindable var model: IslandModel
   var store = WidgetStore.shared
 
   static let top: CGFloat = 32 + 8
 
-  /// Высота содержимого под шапкой и предел, после которого оно прокручивается.
+  /// Height of the content under the header and the limit past which it scrolls.
   static func content(_ s: WidgetStore) -> (h: CGFloat, cap: CGFloat) {
     switch s.mode {
     case .view:
@@ -25,13 +25,13 @@ struct WidgetsPage: View {
     }
   }
 
-  /// Прокручиваемая часть: в правке — плитки и «Добавить виджет»; на вкладке — одни плитки.
+  /// The scrollable part: in edit mode tiles and "Add widget"; on the tab, tiles only.
   static func list(_ s: WidgetStore) -> CGFloat {
     let g = WidgetLayout(s.items, roundLast: false).height
     return s.mode == .edit ? g + (g > 0 ? 8 : 0) + 44 : g
   }
 
-  /// Полоса «Вернуть» прижата к низу под списком и не закрывает его: 40 и зазор 8.
+  /// The Undo bar is pinned to the bottom under the list and doesn't cover it: 40 and an 8 gap.
   static func undo(_ s: WidgetStore) -> CGFloat {
     s.removed == nil ? 0 : 40 + (list(s) > 0 ? 8 : 0)
   }
@@ -70,7 +70,7 @@ struct WidgetsPage: View {
     .onDisappear { store.show("page", false) }
   }
 
-  /// Правое ухо: карандаш, «Готово» в правке, шестерёнка на странице деталей.
+  /// Right ear: the pencil, "Done" in edit mode, the gear on the details page.
   private var head: some View {
     HStack(spacing: 0) {
       Spacer()
@@ -109,11 +109,11 @@ struct WidgetsPage: View {
       WidgetEmpty(store: store).transition(.islandContent)
     } else {
       let layout = WidgetLayout(store.items, roundLast: !edit && store.removed == nil)
-      // Полоса «Вернуть» — под списком, вне прокрутки: список от неё только укорачивается.
+      // The Undo bar sits under the list, outside the scroll view: the list just gets shorter.
       let undo = Self.undo(store)
       let listH = max(0, h - undo)
-      // Без полосы «Вернуть» список доходит до самого низа острова, как в полке: при прокрутке плитки
-      // уходят под край острова, а не под чёрное поле в 12 pt. Само поле — внутри прокрутки.
+      // Without the Undo bar the list reaches the very bottom of the island, like the shelf: when scrolling, the tiles
+      // go under the island edge, not under a 12 pt black margin. The margin itself is inside the scroll view.
       let open = store.removed == nil
       VStack(spacing: 0) {
       ScrollView(.vertical) {
@@ -145,8 +145,8 @@ struct WidgetsPage: View {
   }
 }
 
-/// Маска прокрутки: во всю ширину острова (минусы плиток выступают за край).
-/// open — список идёт до низа острова, его режет сам остров; иначе низ скруглён над полосой «Вернуть».
+/// Scroll mask: across the full island width (the tiles' minus buttons stick out past the edge).
+/// open: the list goes to the bottom of the island and the island clips it; otherwise the bottom is rounded above the Undo bar.
 struct WScrollMask: Shape {
   var open = true
   var radius: CGFloat = 12
@@ -159,7 +159,7 @@ struct WScrollMask: Shape {
   }
 }
 
-// MARK: - Пустое состояние
+// MARK: - Empty state
 
 struct WidgetEmpty: View {
   static let h: CGFloat = 110 + 8 + 34
@@ -192,7 +192,7 @@ struct WidgetEmpty: View {
   }
 }
 
-// MARK: - Сетка плиток
+// MARK: - Tile grid
 
 struct WidgetGrid: View {
   let layout: WidgetLayout
@@ -202,7 +202,7 @@ struct WidgetGrid: View {
 
   var body: some View {
     ZStack(alignment: .topLeading) {
-      // Место, откуда подняли плитку: пунктир.
+      // Where the tile was picked up from: a dashed outline.
       if let d = store.drag, let cell = layout.cells.first(where: { $0.id == d.id }) {
         WidgetCell.shape(cell).strokeBorder(Color.white.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
           .frame(width: cell.rect.width, height: cell.rect.height)
@@ -241,7 +241,7 @@ struct WidgetCell: View {
     let shape = Self.shape(cell)
     let dragging = store.drag?.id == cfg.id
     let flash = store.flash == cfg.id
-    // В правке плитку только таскают; настройка — одной кнопкой, шестерёнкой (Alex, 20.12).
+    // In edit mode tiles are only dragged; settings open with one button, the gear (Alex, Dec 20).
     let tappable = !edit && [.crypto, .weather, .load, .pr, .custom, .calendar].contains(cfg.kind)
     WidgetTile(cfg: cfg)
       .environment(\.widgetEdit, edit)
@@ -281,7 +281,7 @@ struct WidgetCell: View {
   private var reorder: some Gesture {
     DragGesture(minimumDistance: 5, coordinateSpace: .named("wgrid"))
       .onChanged { v in
-        // Точку захвата запоминаем один раз: дальше ячейка плитки переезжает, а палец держит то же место.
+        // Remember the grab point once: after that the tile's cell moves while the finger keeps the same spot.
         let grab = store.drag?.id == cfg.id ? store.drag!.grab
           : CGSize(width: v.startLocation.x - cell.rect.minX, height: v.startLocation.y - cell.rect.minY)
         if store.drag == nil { model.holdOpen(30) }
@@ -302,14 +302,14 @@ struct WidgetCell: View {
       if let k = GitHubFeed.key(cfg), let u = GitHubFeed.shared.prs[k]?.url { NSWorkspace.shared.open(u) }
     case .custom: ShortcutFeed.shared.run(cfg)
     case .calendar:
-      // Нет доступа — просим его; есть — открываем вкладку календаря.
+      // No access: ask for it; access granted: open the calendar tab.
       if CalendarStore.shared.access { model.setPage(.calendar) } else { CalendarStore.shared.allow(); CalendarFeed.shared.load() }
     default: break
     }
   }
 }
 
-/// Шестерёнка на плитке в правке: плашка 24×22 r7, как кнопки шапки. Единственный вход в настройки виджета.
+/// Gear on a tile in edit mode: a 24×22 r7 plate, like the header buttons. The only way into widget settings.
 struct WidgetGear: View {
   let action: () -> Void
   @State private var hover = false
@@ -327,7 +327,7 @@ struct WidgetGear: View {
   }
 }
 
-/// Минус на плитке в правке: тёмно-серый кружок 20 с чёрной обводкой (отделяет от плитки), под курсором — красный.
+/// Minus on a tile in edit mode: a dark grey 20 circle with a black outline (separates it from the tile), red under the pointer.
 struct WidgetMinus: View {
   let action: () -> Void
   @State private var hover = false
@@ -347,7 +347,7 @@ struct WidgetMinus: View {
   }
 }
 
-/// Правый клик по плитке: то же, что в правке, без входа в неё.
+/// Right-click on a tile: the same as in edit mode, without entering it.
 struct WidgetMenu: View {
   let cfg: WidgetConfig
   var store: WidgetStore
@@ -372,9 +372,9 @@ struct WidgetMenu: View {
   }
 }
 
-/// «Добавить виджет»: пунктирная плитка под сеткой в правке.
+/// "Add widget": a dashed tile under the grid in edit mode.
 struct WidgetAddTile: View {
-  /// Последняя на странице — нижние углы по острову (20); над полосой «Вернуть» — обычные 12.
+  /// The last one on the page has island bottom corners (20); above the Undo bar the usual 12.
   var last = true
   let action: () -> Void
   @State private var hover = false
@@ -397,7 +397,7 @@ struct WidgetAddTile: View {
   }
 }
 
-/// Полоса «Убрано: … Вернуть» — 5 секунд после минуса.
+/// The "Removed: … Undo" bar: 5 seconds after the minus.
 struct WidgetUndoBar: View {
   let removed: WidgetStore.Removed
   var store: WidgetStore
@@ -421,7 +421,7 @@ struct WidgetUndoBar: View {
   }
 }
 
-// MARK: - Галерея
+// MARK: - Gallery
 
 struct WidgetGallery: View {
   var store: WidgetStore
@@ -438,7 +438,7 @@ struct WidgetGallery: View {
             let i = r * 3 + c
             if i < kinds.count {
               let k = kinds[i]
-              // Нижние углы острова: левая плитка последнего ряда и правая, если ряд полный.
+              // Island bottom corners: the left tile of the last row and the right one, if the row is full.
               let shape = UnevenRoundedRectangle(cornerRadii: .init(topLeading: 12, bottomLeading: r == rows - 1 && c == 0 ? T.rInner : 12,
                                                                     bottomTrailing: r == rows - 1 && c == 2 ? T.rInner : 12, topTrailing: 12), style: .continuous)
               Button { store.pick(k) } label: {
@@ -470,7 +470,7 @@ struct WidgetGallery: View {
     switch k {
     case .crypto: WLogo(name: "logos-bitcoin", size: 26)
     case .rate:
-      // Пара флагов: доллар поверх драма.
+      // A pair of flags: the dollar over the dram.
       ZStack(alignment: .leading) {
         WLogo(name: "circle-flags-am", size: 22).offset(x: 14)
         WLogo(name: "circle-flags-us", size: 22).overlay(Circle().stroke(Color.black, lineWidth: 2))
@@ -481,9 +481,9 @@ struct WidgetGallery: View {
   }
 }
 
-// MARK: - Страница виджета
+// MARK: - Widget page
 
-/// Системное меню для коротких списков (монета, валюта, интервал) — как меню языков в переводе.
+/// A system menu for short lists (coin, currency, interval), like the language menu in Translate.
 final class WMenuTarget: NSObject {
   static let shared = WMenuTarget()
   private var actions: [() -> Void] = []
@@ -508,7 +508,7 @@ final class WMenuTarget: NSObject {
   }
 }
 
-/// Строка параметра: название 13 Semibold, значение 13 Regular 50%, шеврон.
+/// Setting row: title 13 Semibold, value 13 Regular 50%, chevron.
 struct WRow: View {
   let title: String
   let value: String
@@ -530,7 +530,7 @@ struct WRow: View {
   }
 }
 
-/// Строка с полем ввода: значение справа.
+/// A row with an input field: the value on the right.
 struct WFieldRow: View {
   let title: String
   let prompt: String
@@ -550,7 +550,7 @@ struct WFieldRow: View {
   }
 }
 
-/// Дата в поле: 25.01.2027. Пока не разобрали — красным, значение не трогаем.
+/// A date in the field: 25.01.2027. Until it parses it's red and the value isn't touched.
 struct WDateRow: View {
   let title: String
   let iso: String
@@ -597,7 +597,7 @@ struct WToggleRow: View {
   }
 }
 
-/// Сегменты: фон white 6% r12, отступ 2; сегмент h28 r10, выбранный — white 14%.
+/// Segments: background white 6% r12, padding 2; segment h28 r10, the selected one white 14%.
 struct WSegment: View {
   let options: [(id: String, title: String)]
   let selected: String
@@ -629,7 +629,7 @@ struct WSegment: View {
   }
 }
 
-/// Карточка со строками и линиями между ними.
+/// A card with rows and dividers between them.
 struct WCard: View {
   let rows: [AnyView]
   var bottom: CGFloat = 12
@@ -694,7 +694,7 @@ struct WidgetSettings: View {
     let full = c.effectiveSize == .full
     let rows = params(c)
     return VStack(spacing: 8) {
-      // Живой предпросмотр: та же плитка, что встанет на вкладку.
+      // Live preview: the same tile that will go on the tab.
       WidgetTile(cfg: c)
         .frame(width: full ? WidgetLayout.width : WidgetLayout.halfW, height: WidgetLayout.tileHeight(c))
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.06)))
@@ -722,14 +722,14 @@ struct WidgetSettings: View {
     var rows: [AnyView] = []
     switch c.kind {
     case .crypto:
-      // Монет сотни — список с поиском; валют у монеты две-три — системное меню.
+      // There are hundreds of coins, so a searchable list; a coin has two or three currencies, so a system menu.
       rows.append(AnyView(WRow(title: L("Монета"), value: WCoins.name(c["coin"])) { model.holdOpen(); store.openPicker(.coin) }))
       rows.append(AnyView(WRow(title: L("Валюта"), value: c["cur"]) {
         WMenuTarget.shared.pop(WCoins.quotes(c["coin"]).map { cur in (cur, cur == c["cur"], { set("cur", cur) }) })
       }))
     case .rate:
-      // Любая валюта к любой: до трёх валют и одна, в которой считаем.
-      // Три валюты всегда: плитка в половину показывает первую, широкая и чип в плеере — все.
+      // Any currency against any: up to three currencies and one to convert into.
+      // Always three currencies: a half tile shows the first, a wide tile and the player chip show all.
       let keys = ["cur", "cur2", "cur3"]
       let names = [L("Валюта"), L("Вторая"), L("Третья")]
       for (i, k) in keys.enumerated() {
@@ -753,7 +753,7 @@ struct WidgetSettings: View {
         rows.append(AnyView(WFieldRow(title: L("Цель"), prompt: L("необязательно"), text: field("goal"))))
       }
     case .clocks:
-      // Три города всегда: плитка в половину показывает первый, широкая и чип в плеере — все.
+      // Always three cities: a half tile shows the first, a wide tile and the player chip show all.
       let keys = ["tz1", "tz2", "tz3"]
       let names = [L("Город"), L("Второй"), L("Третий")]
       for (i, k) in keys.enumerated() {
@@ -797,7 +797,7 @@ struct WidgetSettings: View {
         .frame(height: 48)
       ))
     }
-    // В полосе — до трёх виджетов: четвёртый не включить.
+    // Up to three widgets in the strip: a fourth can't be turned on.
     let saved = store.items.first { $0.id == c.id }?.strip ?? false
     let busy = !c.strip && !saved && store.stripFull
     rows.append(AnyView(WToggleRow(title: L("В полосе плеера"), sub: busy ? L("занято 3 из 3") : nil, on: c.strip, disabled: busy) {
@@ -844,7 +844,7 @@ struct WBigButton: View {
   }
 }
 
-// MARK: - Список с поиском
+// MARK: - Searchable list
 
 struct WidgetPickerView: View {
   var store: WidgetStore
@@ -891,11 +891,11 @@ struct WidgetPickerView: View {
           .scrollIndicators(.never)
           .scrollDisabled(!scroll)
           .contentMargins(.bottom, scroll ? T.pad : 0, for: .scrollContent)
-          // Новый запрос — список снова с начала.
+          // A new query: the list starts from the top again.
           .id(p?.query ?? "")
         }
       }
-      // Длинный список идёт до самого низа острова (как полка): его режет край острова, а не чёрное поле.
+      // A long list goes to the very bottom of the island (like the shelf): it's clipped by the island edge, not by a black margin.
       .frame(height: Self.listHeight(rows) + (scroll ? T.pad : 0))
       .background(Color.white.opacity(0.06))
       .clipShape(UnevenRoundedRectangle(cornerRadii: .init(topLeading: 12, bottomLeading: scroll ? 0 : T.rInner, bottomTrailing: scroll ? 0 : T.rInner, topTrailing: 12), style: .continuous))
@@ -907,7 +907,7 @@ struct WidgetPickerView: View {
 
   static let headerH: CGFloat = 30
   private static func total(_ rows: [WidgetPicker.Row]) -> CGFloat { rows.reduce(0) { $0 + ($1.header ? headerH : 47) } }
-  /// Высота списка: по строкам, но не выше пяти — дальше прокрутка.
+  /// List height: by rows, but no more than five; after that it scrolls.
   static func listHeight(_ rows: [WidgetPicker.Row]) -> CGFloat { max(47, min(5 * 47, total(rows))) }
 
   private func icon(_ p: WidgetPicker?) -> String {
@@ -952,7 +952,7 @@ private struct WPickRow: View {
   }
 }
 
-// MARK: - Детали (нажатие на плитку)
+// MARK: - Details (tap on a tile)
 
 struct WidgetDetail: View {
   var store: WidgetStore
@@ -1093,7 +1093,7 @@ struct WidgetDetail: View {
     .frame(width: WidgetLayout.width, height: 73)
     .background(card.fill(Color.white.opacity(0.06)))
 
-    // Что именно нагружает: приложения по памяти или по процессору (Alex, 20.12).
+    // What exactly is loading the Mac: apps by memory or by CPU (Alex, Dec 20).
     WLoadList(sort: store.loadSort)
 
     WSegment(options: [("mem", L("Память")), ("cpu", L("Процессор"))], selected: store.loadSort, bottom: T.rInner) { v in
@@ -1130,14 +1130,14 @@ struct WidgetDetail: View {
   }
 }
 
-/// Детали нагрузки: пять приложений, которые больше всех занимают память или процессор.
+/// Load details: the five apps using the most memory or CPU.
 struct WLoadList: View {
   static let rows = 5
   static let h: CGFloat = 12 + 15 + 8 + CGFloat(rows) * 26 + 8
   let sort: String
 
   private static var icons: [String: NSImage?] = [:]
-  /// Значок приложения — если оно запущено под этим именем; у системных процессов его нет.
+  /// The app icon, if it's running under this name; system processes don't have one.
   private static func icon(_ p: SystemLoad.Proc) -> NSImage? {
     if let i = icons[p.name] { return i }
     let app = NSRunningApplication(processIdentifier: p.pid)
@@ -1196,14 +1196,14 @@ struct WLoadList: View {
   }
 }
 
-// MARK: - Полоса под плеером
+// MARK: - Strip under the player
 
-/// До трёх чипов под кнопками плеера; нажатие открывает под чипом лист — ту же плитку во всю ширину.
+/// Up to three chips under the player buttons; a tap opens a sheet under the chip with the same tile at full width.
 struct WidgetStrip: View {
   @Bindable var model: IslandModel
   var store = WidgetStore.shared
 
-  /// Что показывает лист под чипом: широкая плитка, у погоды — с прогнозом по часам.
+  /// What the sheet under a chip shows: a wide tile; weather includes the hourly forecast.
   static func sheetConfig(_ c: WidgetConfig) -> WidgetConfig {
     var s = c
     s.size = .full
@@ -1221,7 +1221,7 @@ struct WidgetStrip: View {
         ForEach(Array(items.enumerated()), id: \.element.id) { i, c in
           WidgetChip(cfg: c, count: items.count, on: open?.id == c.id,
                      bl: open == nil && i == 0 ? T.rInner : 12, br: open == nil && i == items.count - 1 ? T.rInner : 12) {
-            // Чип ведёт в сам виджет; лист под чипом больше не открываем (Alex, 20.12).
+            // A chip leads to the widget itself; the sheet under the chip no longer opens (Alex, Dec 20).
             model.openWidget(c)
           }
         }
@@ -1277,7 +1277,7 @@ struct WidgetChip: View {
     Text(s).font(.system(size: 11, weight: .semibold)).foregroundStyle(color).wDigits().lineLimit(1)
   }
 
-  /// Один чип занимает всю ширину полосы — показываем всё главное, а не одно число (Alex, 20.12).
+  /// A single chip takes the whole strip width, so show all the essentials, not one number (Alex, Dec 20).
   @ViewBuilder private var single: some View {
     let now = WidgetStore.shared.now
     switch cfg.kind {
@@ -1296,7 +1296,7 @@ struct WidgetChip: View {
       }
     case .rate:
       let to = WRate.to(cfg)
-      // В чипе места хватает на все три валюты, даже если плитка в половину (Alex, 20.12).
+      // The chip has room for all three currencies, even if the tile is half width (Alex, Dec 20).
       let curs = WRate.curs(cfg, max: 3)
       if curs.count > 1 {
         HStack(spacing: 0) {
@@ -1338,7 +1338,7 @@ struct WidgetChip: View {
     case .load:
       let s = SystemLoad.shared
       let (net, unit) = WFmt.speed(s.down)
-      // Значения стоят в гнёздах постоянной ширины: цифры меняются, а подписи и полосы не ездят.
+      // Values sit in fixed-width slots: digits change while labels and bars stay put.
       HStack(spacing: 0) {
         meter(L("ЦП"), "\(Int((s.cpu * 100).rounded())) %", "00 %", s.cpu)
         Spacer(minLength: 4)
@@ -1393,7 +1393,7 @@ struct WidgetChip: View {
     case .pr:
       let pr = GitHubFeed.key(cfg).flatMap { GitHubFeed.shared.prs[$0] }
       let st = pr.map { WPR.status($0) }
-      // Статус, счёт проверок, одобрения; имя PR — только если помещается целиком.
+      // Status, check count, approvals; the PR title only if it fits entirely.
       ViewThatFits(in: .horizontal) {
         prLine(pr, st, name: true)
         prLine(pr, st, name: false)
@@ -1411,7 +1411,7 @@ struct WidgetChip: View {
           Spacer(minLength: 6)
           dim(WCal.soon(e, now: now) ?? WCal.dateShort(now), .white.opacity(0.35)).fixedSize()
         } else {
-          // Два ближайших события, каждому половина чипа.
+          // The next two events, half a chip each.
           ForEach(events.prefix(2)) { e in calEvent(e, now).frame(maxWidth: .infinity, alignment: .leading) }
         }
       }
@@ -1432,7 +1432,7 @@ struct WidgetChip: View {
     }
   }
 
-  /// Два-три чипа: иконка 16, значение 13 Semibold, второе значение 11 Semibold — пока чипов не больше двух.
+  /// Two or three chips: icon 16, value 13 Semibold, a second value 11 Semibold while there are at most two chips.
   @ViewBuilder private var compact: some View {
     let now = WidgetStore.shared.now
     let wide = count <= 2
@@ -1445,7 +1445,7 @@ struct WidgetChip: View {
       let to = WRate.to(cfg)
       let curs = WRate.curs(cfg, max: wide ? 2 : 1)
       if curs.count > 1 {
-        // Два чипа и широкий курс: помещаются две валюты.
+        // Two chips and a wide rate: two currencies fit.
         HStack(spacing: 10) {
           ForEach(Array(curs.enumerated()), id: \.offset) { _, c in
             HStack(spacing: 5) {
@@ -1504,7 +1504,7 @@ struct WidgetChip: View {
     }
   }
 
-  /// Событие в чипе: цветная черта календаря, время, название.
+  /// An event in the chip: the calendar's colour bar, the time, the title.
   private func calEvent(_ e: CalendarFeed.Event, _ now: Date) -> some View {
     HStack(spacing: 5) {
       RoundedRectangle(cornerRadius: 1.5, style: .continuous).fill(e.color).frame(width: 3, height: 14)

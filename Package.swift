@@ -1,7 +1,7 @@
 // swift-tools-version: 6.0
-// Komori — нативный прототип острова в нотче MacBook.
-// Открыть в Xcode: File → Open… → эта папка (или двойной клик по Package.swift), схема Komori, ⌘R.
-// Собрать .app и запустить из терминала: ./run.sh
+// Komori: a native prototype of an island in the MacBook notch.
+// Open in Xcode: File → Open… → this folder (or double-click Package.swift), the Komori scheme, ⌘R.
+// Build the .app and run it from the terminal: ./run.sh
 import PackageDescription
 
 let package = Package(

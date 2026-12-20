@@ -21,22 +21,22 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>Komori слушает системный звук, чтобы волна в нотче двигалась в такт музыке. Звук никуда не записывается.</string>
+	<string>Komori listens to system audio so the wave in the notch moves with the music. Nothing is recorded.</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
-	<string>Календарь в острове показывает напоминания на день и отмечает их выполненными.</string>
+	<string>The island calendar shows the day's reminders and lets you mark them done.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Вкладка «Созвон» показывает превью камеры перед встречей. Видео никуда не записывается.</string>
+	<string>The Call tab shows a camera preview before a meeting. Nothing is recorded.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Komori подключает AirPods по кнопке на странице «Зарядка».</string>
+	<string>Komori connects your AirPods from the button on the Battery page.</string>
 	<key>NSDownloadsFolderUsageDescription</key>
-	<string>Полка ловит экспорт из Figma, который падает в Загрузки.</string>
+	<string>The shelf picks up Figma exports that land in Downloads.</string>
 	<key>NSDesktopFolderUsageDescription</key>
-	<string>Полка ловит новые скриншоты ⌘⇧4.</string>
+	<string>The shelf picks up new ⌘⇧4 screenshots.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>Komori. GPL-3.0</string>
   <key>NSCalendarsFullAccessUsageDescription</key>
-  <string>Komori показывает ваши события в календаре острова и напоминает о ближайшей встрече.</string>
+  <string>Komori shows your events in the island calendar and reminds you of the next meeting.</string>
 </dict>
 </plist>

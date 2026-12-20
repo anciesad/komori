@@ -1,9 +1,9 @@
 import AppKit
 import CoreAudio
 
-/// Клавиши громкости и яркости перехватываем сами: меняем уровень и показываем только HUD Komori.
-/// Системный OSD macOS тогда не появляется. Нужен доступ «Универсальный доступ» (Accessibility);
-/// без него всё работает как раньше, просто системный OSD остаётся.
+/// We intercept the volume and brightness keys ourselves: change the level and show only Komori's HUD.
+/// The macOS system OSD then doesn't appear. Needs Accessibility access;
+/// without it everything works as before, the system OSD just stays.
 final class MediaKeys {
   static let shared = MediaKeys()
   private var tap: CFMachPort?
@@ -12,7 +12,7 @@ final class MediaKeys {
 
   // NX_KEYTYPE_*
   private let soundUp: Int32 = 0, soundDown: Int32 = 1, brightUp: Int32 = 2, brightDown: Int32 = 3, mute: Int32 = 7
-  /// Подсветка клавиатуры: NX_KEYTYPE_ILLUMINATION_UP / DOWN / TOGGLE.
+  /// Keyboard backlight: NX_KEYTYPE_ILLUMINATION_UP / DOWN / TOGGLE.
   private let lightUp: Int32 = 21, lightDown: Int32 = 22, lightToggle: Int32 = 23
   var onKeyboardLight: ((Double) -> Void)?
   private var lightBefore: Double = 0.5
@@ -21,10 +21,10 @@ final class MediaKeys {
     if install() { return }
     if !asked {
       asked = true
-      komoriLog("клавиши: нет доступа Accessibility, прошу")
+      komoriLog("keys: no Accessibility access, asking")
       AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
     }
-    // Доступ дадут позже — подхватываем без перезапуска.
+    // If access is granted later, pick it up without a restart.
     retry = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] t in
       if self?.install() == true { t.invalidate() }
     }
@@ -49,7 +49,7 @@ final class MediaKeys {
     let src = CFMachPortCreateRunLoopSource(nil, t, 0)
     CFRunLoopAddSource(CFRunLoopGetMain(), src, .commonModes)
     CGEvent.tapEnable(tap: t, enable: true)
-    komoriLog("клавиши: громкость и яркость перехвачены")
+    komoriLog("keys: volume and brightness intercepted")
     return true
   }
 
@@ -58,10 +58,10 @@ final class MediaKeys {
     let code = Int32((e.data1 & 0xFFFF0000) >> 16)
     let down = ((e.data1 & 0xFF00) >> 8) == 0xA
     guard [soundUp, soundDown, brightUp, brightDown, mute, lightUp, lightDown, lightToggle].contains(code) else { return false }
-    // Нет подсветки клавиатуры (или частного API) — клавишу отдаём системе.
+    // No keyboard backlight (or no private API): hand the key to the system.
     if [lightUp, lightDown, lightToggle].contains(code) && KeyboardLight.level == nil { return false }
     guard down else { return true }
-    // ⌥⇧ — мелкий шаг, как в macOS.
+    // ⌥⇧: fine step, as in macOS.
     let fine = e.modifierFlags.contains(.option) && e.modifierFlags.contains(.shift)
     let step = fine ? 1.0 / 64 : 1.0 / 16
     DispatchQueue.main.async { [self] in

@@ -2,14 +2,14 @@ import AppKit
 import Observation
 import SwiftUI
 
-// MARK: - Модель
+// MARK: - Model
 
-/// Виджеты (Figma, флоу 15): своя вкладка плитками и строка чипов под плеером.
-/// Все источники бесплатные и без ключей; данные берём прямо с Mac.
+/// Widgets (Figma, flow 15): their own tab of tiles and a row of chips under the player.
+/// All sources are free and keyless; the data comes straight to the Mac.
 enum WidgetKind: String, Codable, CaseIterable {
   case crypto, rate, weather, load, custom, clocks, sun, countdown, pr, calendar
 
-  /// Порядок в галерее — как в макете; календарь добавлен позже (Alex, 20.12).
+  /// Gallery order follows the mockup; the calendar was added later (Alex, Dec 20).
   static let gallery: [WidgetKind] = [.crypto, .rate, .weather, .load, .custom, .clocks, .sun, .countdown, .pr, .calendar]
 
   var title: String {
@@ -27,7 +27,7 @@ enum WidgetKind: String, Codable, CaseIterable {
     }
   }
 
-  /// Вторая строка в галерее: откуда данные.
+  /// Second line in the gallery: where the data comes from.
   var source: String {
     switch self {
     case .crypto: "Coinbase"
@@ -43,7 +43,7 @@ enum WidgetKind: String, Codable, CaseIterable {
     }
   }
 
-  /// Короткое имя для шапки острова: слева от камеры помещается около 70 pt.
+  /// A short name for the island header: about 70 pt fit to the left of the camera.
   var short: String {
     switch self {
     case .crypto: L("Крипта")
@@ -81,14 +81,14 @@ struct WidgetConfig: Codable, Identifiable, Equatable {
   var id = UUID()
   var kind: WidgetKind
   var size: WidgetSize = .half
-  /// Показывать в полосе под плеером (до трёх).
+  /// Show in the strip under the player (up to three).
   var strip = false
-  /// Параметры вида: монета, город, команда…
+  /// Kind parameters: coin, city, shortcut…
   var p: [String: String] = [:]
 
   subscript(_ k: String) -> String { get { p[k] ?? "" } set { p[k] = newValue } }
 
-  /// Картинка из Быстрой команды живёт только во всю ширину.
+  /// An image from a Shortcut only lives at full width.
   var effectiveSize: WidgetSize { kind == .custom && self["type"] == "image" ? .full : size }
 
   static func make(_ kind: WidgetKind) -> WidgetConfig {
@@ -97,7 +97,7 @@ struct WidgetConfig: Codable, Identifiable, Equatable {
     case .crypto: c.p = ["coin": "BTC", "cur": "USD"]
     case .rate: c.p = ["cur": "USD", "cur2": "EUR", "cur3": "RUB", "to": "AMD"]
     case .weather, .sun:
-      // Пустой город — «дома»: по часовому поясу Mac, название на языке интерфейса.
+      // An empty city means "home": from the Mac's time zone, the name in the interface language.
       c.p = [:]
       if kind == .weather { c.size = .full }
     case .load: c.size = .full
@@ -117,9 +117,9 @@ struct WidgetConfig: Codable, Identifiable, Equatable {
   }
 }
 
-/// Список с поиском на вкладке: город, Быстрая команда, часовой пояс.
+/// A searchable list on the tab: city, Shortcut, time zone.
 struct WidgetPicker: Equatable {
-  /// currency — валюта курса в ячейке настроек («cur», «cur2», «cur3», «to»); coin — монета.
+  /// currency: the rate currency in a settings slot ("cur", "cur2", "cur3", "to"); coin: a coin.
   enum Kind: Equatable { case city, shortcut, zone(String), currency(String), coin }
   struct Row: Equatable, Identifiable {
     var id: String
@@ -127,9 +127,9 @@ struct WidgetPicker: Equatable {
     var sub: String
     var on = false
     var values: [String: String] = [:]
-    /// Флаг или логотип вместо общей иконки списка.
+    /// A flag or logo instead of the list's generic icon.
     var logo = ""
-    /// Заголовок раздела («Популярные», «Все валюты») — не выбирается.
+    /// A section header ("Popular", "All currencies"): not selectable.
     var header = false
   }
   var kind: Kind
@@ -156,7 +156,7 @@ struct WidgetPicker: Equatable {
   }
 }
 
-// MARK: - Хранилище
+// MARK: - Store
 
 @Observable
 final class WidgetStore {
@@ -168,29 +168,29 @@ final class WidgetStore {
 
   private(set) var items: [WidgetConfig] = []
   private(set) var mode: Mode = .view
-  /// Черновик на странице настроек: сохраняется только по «Сохранить» / «Добавить».
+  /// A draft on the settings page: saved only on Save / Add.
   var draft: WidgetConfig?
   private(set) var draftNew = false
   private var settingsFrom: Mode = .edit
   private var galleryFrom: Mode = .edit
   var picker: WidgetPicker?
   private(set) var detail: UUID?
-  /// Период графика на странице деталей крипты.
+  /// Chart period on the crypto details page.
   var period = "day"
-  /// Детали нагрузки: по чему сортируем список приложений — «mem» или «cpu».
+  /// Load details: what the app list is sorted by, "mem" or "cpu".
   var loadSort = "mem"
   @ObservationIgnored private(set) var detailFromPlayer = false
   private(set) var removed: Removed?
-  /// Только что сохранённая плитка — на секунду обведена.
+  /// A tile that was just saved: outlined for a second.
   private(set) var flash: UUID?
   var drag: Drag?
-  /// Чип в плеере, под которым открыт лист с деталями.
+  /// The player chip whose details sheet is open.
   private(set) var stripOpen: UUID?
-  /// Тикает раз в секунду, пока виджеты на экране: часы, отсчёт, «5 мин назад».
+  /// Ticks once a second while widgets are on screen: clocks, countdown, "5 min ago".
   private(set) var now = Date()
-  /// Только для отладочных снимков (`w hover`): показать состояния «под курсором» без мыши.
+  /// Only for debug snapshots (`w hover`): show the hover states without a mouse.
   var debugHover = false
-  /// Пружина смены цифр — та же, что у громкости и яркости.
+  /// The digit change spring: the same as for volume and brightness.
   static let roll = Animation.spring(response: 0.3, dampingFraction: 0.9)
 
   @ObservationIgnored var onLayout: (() -> Void)?
@@ -204,7 +204,7 @@ final class WidgetStore {
 
   var visible: Bool { !shows.isEmpty }
 
-  /// Заголовок в шапке острова: зависит от того, что открыто на вкладке.
+  /// The title in the island header: depends on what's open on the tab.
   var title: String {
     switch mode {
     case .view: L("Виджеты")
@@ -238,14 +238,14 @@ final class WidgetStore {
     feed()
   }
 
-  // MARK: Экран
+  // MARK: Screen
 
-  /// Вкладка или полоса в плеере появилась на экране / ушла: от этого зависит, тянуть ли живые данные.
+  /// The tab or the player strip appeared on screen / went away: this decides whether to pull live data.
   func show(_ who: String, _ on: Bool) {
     let was = visible
     if on { shows.insert(who) } else { shows.remove(who) }
     if on {
-      // Закрыли остров посреди настройки и вернулись не сразу — начинаем с плиток.
+      // The island was closed in the middle of setup and reopened later: start from the tiles.
       if !was, Date().timeIntervalSince(hiddenAt) > 90, mode != .view { reset() }
       now = Date()
     } else if shows.isEmpty {
@@ -271,7 +271,7 @@ final class WidgetStore {
 
   private func uses(_ k: WidgetKind) -> Bool { items.contains { $0.kind == k } || draft?.kind == k }
 
-  /// Говорим источникам, что сейчас нужно.
+  /// Tell the sources what's needed right now.
   func feed() {
     var all = items
     if let draft { all.append(draft) }
@@ -280,7 +280,7 @@ final class WidgetStore {
       switch c.kind {
       case .crypto: coins.insert(CryptoFeed.key(c))
       case .rate:
-          // Чип в плеере показывает все три валюты и у маленькой плитки.
+          // The player chip shows all three currencies even for a small tile.
         for p in WRate.pairs(c, max: c.strip ? 3 : WRate.count(c)) { curs.insert(p) }
       case .weather, .sun: if let k = WeatherFeed.key(c) { places.insert(k) }
       case .pr: if let k = GitHubFeed.key(c) { prs.insert(k) }
@@ -296,7 +296,7 @@ final class WidgetStore {
     }
   }
 
-  // MARK: Режимы
+  // MARK: Modes
 
   func startEdit() { changed { mode = .edit; detail = nil } }
   func done() { changed { mode = .view; drag = nil } }
@@ -316,7 +316,7 @@ final class WidgetStore {
     if c.kind == .custom { ShortcutFeed.shared.loadNames() }
   }
 
-  /// Страница виджета сразу показывает изменения: черновик меняется, плитка сверху перерисовывается.
+  /// The widget page shows changes right away: the draft changes and the tile above redraws.
   func edit(_ body: (inout WidgetConfig) -> Void) {
     guard var d = draft else { return }
     body(&d)
@@ -353,7 +353,7 @@ final class WidgetStore {
     }
   }
 
-  /// fromPlayer — пришли по чипу из плеера: «назад» вернёт в плеер, а не к плиткам.
+  /// fromPlayer: came from a player chip, so "back" returns to the player, not to the tiles.
   func openDetail(_ id: UUID, fromPlayer: Bool = false) {
     guard let c = items.first(where: { $0.id == id }), [.crypto, .weather, .load].contains(c.kind) else { return }
     detailFromPlayer = fromPlayer
@@ -361,7 +361,7 @@ final class WidgetStore {
     if c.kind == .load { SystemLoad.shared.refreshTop() }
   }
 
-  /// Чип виджета без страницы деталей: показываем вкладку с плитками и подсвечиваем его плитку.
+  /// A widget chip without a details page: show the tab with tiles and highlight its tile.
   func focus(_ id: UUID) {
     changed { mode = .view; draft = nil; picker = nil; detail = nil; flash = id }
     DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { [weak self] in
@@ -372,7 +372,7 @@ final class WidgetStore {
 
   var detailItem: WidgetConfig? { detail.flatMap { id in items.first { $0.id == id } } }
 
-  // MARK: Изменения
+  // MARK: Changes
 
   func remove(_ id: UUID) {
     guard let i = items.firstIndex(where: { $0.id == id }) else { return }
@@ -421,7 +421,7 @@ final class WidgetStore {
     changed(T.spring(T.page)) { stripOpen = nil }
   }
 
-  /// Тащат плитку: над чужой плиткой она встаёт на её место, остальные расступаются.
+  /// A tile is being dragged: over another tile it takes that tile's place and the rest make room.
   func dragMoved(_ id: UUID, at p: CGPoint, grab: CGSize, cells: [WidgetLayout.Cell]) {
     drag = Drag(id: id, at: p, grab: grab)
     let t = CACurrentMediaTime()
@@ -441,7 +441,7 @@ final class WidgetStore {
     save()
   }
 
-  // MARK: Списки с поиском
+  // MARK: Searchable lists
 
   func openPicker(_ kind: WidgetPicker.Kind) {
     changed { picker = WidgetPicker(kind: kind); mode = .picker }
@@ -477,7 +477,7 @@ final class WidgetStore {
     case .coin:
       p.rows = WCoins.rows(q, selected: d?["coin"] ?? "", cur: d?["cur"] ?? "USD")
       picker = p
-      // Список монет раз в сутки сверяем с биржей; пришёл другой — перерисовываем.
+      // The coin list is checked against the exchange once a day; if a different one arrives, redraw.
       WCatalog.refreshCoins { [weak self] in
         guard let self, let p = self.picker, p.kind == .coin else { return }
         self.search(p.query)
@@ -515,9 +515,9 @@ final class WidgetStore {
     if d.kind == .custom { ShortcutFeed.shared.run(d) }
   }
 
-  // MARK: Отладка
+  // MARK: Debug
 
-  /// Отладка: набор из названных видов одного размера — «w mix full crypto rate weather». Для проверки текста.
+  /// Debug: a set of the named kinds at one size, "w mix full crypto rate weather". For checking text.
   func mix(_ size: WidgetSize, _ kinds: [String]) {
     let list = kinds.compactMap { WidgetKind(rawValue: $0) }.map { k -> WidgetConfig in
       var c = WidgetConfig.make(k); c.size = size
@@ -528,7 +528,7 @@ final class WidgetStore {
     save()
   }
 
-  /// Набор как в макете — для скриншотов и первого знакомства.
+  /// A set like in the mockup: for screenshots and first-run.
   func demo(_ n: Int) {
     var list: [WidgetConfig] = []
     func add(_ k: WidgetKind, _ s: WidgetSize, strip: Bool = false, _ p: [String: String] = [:]) {
@@ -560,10 +560,10 @@ final class WidgetStore {
   }
 }
 
-// MARK: - Раскладка плиток
+// MARK: - Tile layout
 
-/// Плитки в половину ряда встают парами, во всю ширину — занимают ряд. Высоты заданы макетом,
-/// поэтому рамки считаем сами: по ним же перетаскивание понимает, над какой плиткой курсор.
+/// Half-row tiles go in pairs, full-width ones take a whole row. Heights come from the mockup,
+/// so we compute the frames ourselves: dragging also uses them to know which tile the pointer is over.
 struct WidgetLayout {
   struct Cell: Identifiable, Equatable {
     var id: UUID
@@ -623,7 +623,7 @@ struct WidgetLayout {
   }
 }
 
-// MARK: - Формат
+// MARK: - Formatting
 
 enum WFmt {
   static let green = Color(red: 0x30 / 255, green: 0xD1 / 255, blue: 0x58 / 255)
@@ -640,7 +640,7 @@ enum WFmt {
     return f
   }()
 
-  /// «104 380», «3 912», «0,4821»: без копеек у крупных, с точностью у мелких.
+  /// "104 380", "3 912", "0.4821": no cents for large values, precise for small ones.
   static func num(_ v: Double, digits: Int? = nil) -> String {
     let f = NumberFormatter()
     f.numberStyle = .decimal
@@ -653,7 +653,7 @@ enum WFmt {
     return f.string(from: NSNumber(value: v)) ?? "\(v)"
   }
 
-  /// Знаков после запятой у цены: 104 380 · 3,91 · 0,4821 · 0,004821 · 0,00001234.
+  /// Decimal places for a price: 104 380 · 3.91 · 0.4821 · 0.004821 · 0.00001234.
   static func priceDigits(_ a: Double) -> Int { a >= 1000 ? 0 : a >= 1 ? 2 : a >= 0.01 ? 4 : a >= 0.0001 ? 6 : 8 }
 
   static func money(_ v: Double, _ cur: String, digits: Int? = nil) -> String {
@@ -683,7 +683,7 @@ enum WFmt {
     return f.string(from: d)
   }
 
-  /// «20 декабря» / «Dec 20».
+  /// «20 декабря» / "Dec 20".
   static func day(_ d: Date, zone: TimeZone = .current) -> String {
     let f = DateFormatter()
     f.locale = Lang.locale
@@ -692,7 +692,7 @@ enum WFmt {
     return f.string(from: d)
   }
 
-  /// «5 ч 11 мин», «59 мин».
+  /// "5 h 11 min", "59 min".
   static func span(_ s: TimeInterval) -> String {
     let m = max(0, Int(s / 60))
     let h = m / 60
@@ -700,7 +700,7 @@ enum WFmt {
     return m % 60 == 0 ? L("%d ч", h) : L("%d ч", h) + " " + L("%d мин", m % 60)
   }
 
-  /// «5 мин назад», «только что», «2 ч назад», «3 дн. назад».
+  /// "5 min ago", "just now", "2 h ago", "3 days ago".
   static func ago(_ d: Date, now: Date) -> String {
     let s = now.timeIntervalSince(d)
     if s < 60 { return L("только что") }
@@ -719,15 +719,15 @@ enum WFmt {
     return LimitWindow.ruPlural(n, "час", "часа", "часов")
   }
 
-  /// Скорость сети: «4,2» + «МБ/с» (мелкие значения — в КБ/с).
+  /// Network speed: "4.2" + "MB/s" (small values in KB/s).
   static func speed(_ bytes: Double, like: Double? = nil) -> (String, String) {
-    // like — показать в тех же единицах, что и соседнее значение («↓ 4,2 ↑ 0,3 МБ/с»).
-    // Не больше трёх знаков, чтобы число помещалось в своё гнездо: «0,4», «9,8», «12», «240».
+    // like: show in the same units as the neighbouring value ("↓ 4.2 ↑ 0.3 MB/s").
+    // At most three characters so the number fits its slot: "0.4", "9.8", "12", "240".
     if (like ?? bytes) >= 100_000 { return (num(bytes / 1_000_000, digits: bytes >= 9_950_000 ? 0 : 1), L("МБ/с")) }
     return (num(bytes / 1000, digits: 0), L("КБ/с"))
   }
 
-  // Часовые пояса для мировых часов: город из идентификатора на языке интерфейса.
+  // Time zones for world clocks: the city from the identifier, in the interface language.
   struct Zone { var id: String; var city: String }
   static var zones: [Zone] {
     TimeZone.knownTimeZoneIdentifiers.filter { $0.contains("/") && !$0.hasPrefix("Etc/") }
@@ -736,7 +736,7 @@ enum WFmt {
 
   static func city(_ id: String) -> String {
     guard let tz = TimeZone(identifier: id) else { return id }
-    // «Нью-Йорк», «Лондон»: системное название образцового города пояса.
+    // "New York", "London": the system name of the zone's exemplar city.
     let f = DateFormatter()
     f.locale = Lang.locale
     f.timeZone = tz
@@ -746,7 +746,7 @@ enum WFmt {
     return id.split(separator: "/").last.map { $0.replacingOccurrences(of: "_", with: " ") } ?? id
   }
 
-  /// «на 9 часов позади», «на 5 часов впереди», «то же время».
+  /// "9 hours behind", "5 hours ahead", "same time".
   static func offsetLong(_ id: String, now: Date) -> String {
     let h = offsetHours(id, now: now)
     if h == 0 { return L("то же время") }
@@ -757,7 +757,7 @@ enum WFmt {
     return h < 0 ? L("на %@ %@ позади", num, word) : L("на %@ %@ впереди", num, word)
   }
 
-  /// «−9 ч, ночь».
+  /// "−9 h, night".
   static func offsetShort(_ id: String, now: Date) -> String {
     let h = offsetHours(id, now: now)
     let whole = h == h.rounded()
@@ -788,7 +788,7 @@ enum WFmt {
     }
   }
 
-  /// Дата из поля: 25.01.2027, 2027-01-25, 25/01/2027.
+  /// A date from the field: 25.01.2027, 2027-01-25, 25/01/2027.
   static func parseDate(_ s: String) -> Date? {
     let t = s.trimmingCharacters(in: .whitespaces)
     for fmt in ["yyyy-MM-dd", "dd.MM.yyyy", "d.M.yyyy", "dd/MM/yyyy", "dd.MM.yy"] {
@@ -810,22 +810,22 @@ enum WFmt {
   }
 }
 
-// MARK: - Справочники
+// MARK: - Reference data
 
-/// Курс: пары «валюта → в чём считаем». Старые настройки без «to» считаются в драмах.
+/// Rates: "currency → what we convert into" pairs. Old settings without "to" convert into drams.
 enum WRate {
   static func to(_ c: WidgetConfig) -> String { c["to"].isEmpty ? "AMD" : c["to"] }
   static func curs(_ c: WidgetConfig, max: Int) -> [String] {
     Array([c["cur"].isEmpty ? "USD" : c["cur"], c["cur2"], c["cur3"]].filter { !$0.isEmpty }.prefix(max))
   }
-  /// Сколько валют показывает виджет: три во всю ширину, одна в половину.
+  /// How many currencies the widget shows: three at full width, one at half width.
   static func count(_ c: WidgetConfig) -> Int { c.size == .full ? 3 : 1 }
   static func pair(_ cur: String, _ to: String) -> String { cur + "/" + to }
   static func pairs(_ c: WidgetConfig, max: Int) -> [String] { curs(c, max: max).map { pair($0, to(c)) } }
-  /// Знаков после запятой: 358,55 · 0,934 · 0,0279 · 0,00279.
+  /// Decimal places: 358.55 · 0.934 · 0.0279 · 0.00279.
   static func digits(_ v: Double) -> Int { v >= 1 ? 2 : v >= 0.1 ? 3 : v >= 0.01 ? 4 : 5 }
   static func value(_ r: RatesFeed.Rate) -> String { WFmt.num(r.value, digits: digits(r.value)) }
-  /// Изменение за день и его цвет; nil — нет вчерашнего курса.
+  /// The daily change and its colour; nil if there's no rate for yesterday.
   static func delta(_ r: RatesFeed.Rate?) -> (String, Color)? {
     guard let r, let p = r.prev else { return nil }
     let d = r.value - p
@@ -833,10 +833,10 @@ enum WRate {
     if abs(d) < pow(10, -Double(dg)) / 2 { return (L("без изменений"), .white.opacity(0.5)) }
     return (WFmt.signed(d, digits: dg), d > 0 ? WFmt.green : WFmt.red)
   }
-  /// «на 18 декабря» / «as of Dec 18». Общий ключ «на %@» в английском занят под время («at 5 PM»).
+  /// «на 18 декабря» / "as of Dec 18". The shared key «на %@» is already used in English for time ("at 5 PM").
   static func asOf(_ d: Date) -> String { Lang.ru ? L("на %@", WFmt.day(d)) : "as of " + WFmt.day(d) }
-  /// Пару отдаёт ЦБ Армении: одна сторона — драм, вторую он котирует.
+  /// The pair comes from the Central Bank of Armenia: one side is the dram and it quotes the other.
   static func cba(_ a: String, _ b: String) -> Bool { (a == "AMD" && WCatalog.cba.contains(b)) || (b == "AMD" && WCatalog.cba.contains(a)) }
-  /// Откуда курс: пары с драмом — ЦБ Армении, остальные — сводный курс Frankfurter.
+  /// Where the rate comes from: dram pairs from the Central Bank of Armenia, the rest from the Frankfurter blended rate.
   static func source(_ to: String, _ curs: [String]) -> String { curs.allSatisfy { cba($0, to) } ? L("ЦБ Армении") : "Frankfurter" }
 }

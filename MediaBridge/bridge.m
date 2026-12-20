@@ -1,10 +1,10 @@
 #include <math.h>
-// Мост к MediaRemote.
-// С macOS 15.4 MediaRemote отдаёт «Сейчас играет» только системным процессам.
-// /usr/bin/perl — системный бинарник Apple, поэтому Komori запускает perl,
-// который загружает эту библиотеку и вызывает komori_stream().
-// Протокол: в stdout — JSON-строки с состоянием, из stdin — команды
-// (play, pause, toggle, next, prev, seek <секунды>, shuffle <0|1>).
+// Bridge to MediaRemote.
+// Since macOS 15.4 MediaRemote gives Now Playing only to system processes.
+// /usr/bin/perl is an Apple system binary, so Komori launches perl,
+// which loads this library and calls komori_stream().
+// Protocol: JSON lines with the state go to stdout, commands come from stdin
+// (play, pause, toggle, next, prev, seek <seconds>, shuffle <0|1>).
 
 #import <Foundation/Foundation.h>
 #include <dlfcn.h>
@@ -45,8 +45,8 @@ static void emit(NSDictionary *d) {
 
 static id jsonSafe(id v) {
   if (!v) return [NSNull null];
-  // Стрим отдаёт длительность «бесконечность»: JSON её не принимает, и весь кадр молча терялся —
-  // остров так и показывал прошлое видео. Неконечное число шлём как -1 («эфир»).
+  // A stream reports its duration as infinity: JSON doesn't accept it and the whole frame was silently lost,
+  // so the island kept showing the previous video. A non-finite number is sent as -1 ("live").
   if ([v isKindOfClass:[NSNumber class]]) { double d = [v doubleValue]; return isfinite(d) ? v : @(-1); }
   if ([v isKindOfClass:[NSString class]]) return v;
   if ([v isKindOfClass:[NSDate class]]) return @([(NSDate *)v timeIntervalSince1970]);
@@ -80,8 +80,8 @@ static void poll(void) {
           out[@"artwork"] = [art base64EncodedStringWithOptions:0];
           lastArtworkId = artId;
         }
-        // Кадр без картинки (Spotify так делает на смене трека) — приложение заглушку уже поставило,
-        // поэтому ту же картинку, когда она вернётся, надо прислать снова.
+        // A frame without an image (Spotify does this on a track change): the app has already shown the placeholder,
+        // so the same image has to be sent again when it comes back.
         if (!art) lastArtworkId = nil;
         if (artChanged || ![line isEqualToString:lastLine ?: @""]) {
           lastLine = line;
@@ -148,13 +148,13 @@ void komori_stream(void) {
     emit(@{@"type": @"ready"});
     poll();
 
-    // Страховка: опрос раз в секунду (некоторые плееры не шлют уведомления).
+    // Safety net: poll once a second (some players don't send notifications).
     dispatch_source_t t = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, q);
     dispatch_source_set_timer(t, dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), NSEC_PER_SEC, 100 * NSEC_PER_MSEC);
     dispatch_source_set_event_handler(t, ^{ poll(); });
     dispatch_resume(t);
 
-    // Команды из stdin. Закрытие stdin = Komori завершилась, выходим.
+    // Commands from stdin. stdin closed = Komori quit, so exit.
     [NSThread detachNewThreadWithBlock:^{
       char buf[512];
       while (fgets(buf, sizeof buf, stdin)) {

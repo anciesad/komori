@@ -3,18 +3,18 @@ import AppKit
 import EventKit
 import SwiftUI
 
-// MARK: - Камера превью
+// MARK: - Preview camera
 
-/// Фронтальная камера для вкладки «Созвон»: включается только пока вкладка открыта (Figma, флоу 13).
-/// Средняя яркость кадра → чип «Свет хороший» / «Темновато».
+/// Front camera for the Call tab: on only while the tab is open (Figma, flow 13).
+/// Average frame brightness → "Good light" / "A bit dark" chip.
 @Observable
 final class CallCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
   static let shared = CallCamera()
 
   let session = AVCaptureSession()
   private(set) var running = false
-  /// Пользователь выключил превью кнопкой «Камера».
-  /// По умолчанию выключена: камера включается только по нажатию (Alex, 18.12), как в Zoom и FaceTime.
+  /// The user turned the preview off with the Camera button.
+  /// Off by default: the camera turns on only when pressed (Alex, Dec 18), like in Zoom and FaceTime.
   var enabled = false { didSet { enabled ? start() : stop() } }
   private(set) var brightness: Double = 0.5
   private(set) var denied = false
@@ -50,14 +50,14 @@ final class CallCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         self.session.commitConfiguration()
         self.configured = true
       }
-      // Пока очередь дошла, камеру могли уже выключить — тогда не стартуем.
+      // By the time the queue gets here the camera may already be off; then don't start.
       guard DispatchQueue.main.sync(execute: { self.enabled }) else { return }
       self.session.startRunning()
       DispatchQueue.main.async { self.running = self.session.isRunning && self.enabled }
     }
   }
 
-  /// Останавливаем всегда, даже если старт ещё в очереди: иначе превью могло остаться включённым при выключенной кнопке.
+  /// Always stop, even if the start is still queued: otherwise the preview could stay on while the button is off.
   func stop() {
     queue.async {
       self.session.stopRunning()
@@ -66,7 +66,7 @@ final class CallCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
   }
 
   nonisolated func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
-    // Яркость раз в секунду: среднее по плоскости Y с шагом 16.
+    // Brightness once a second: average of the Y plane with a step of 16.
     let now = Date()
     guard now.timeIntervalSince(lastSample) > 1, let px = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
     lastSample = now
@@ -83,7 +83,7 @@ final class CallCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
   }
 }
 
-/// Превью камеры зеркально.
+/// Camera preview is mirrored.
 struct CameraPreview: NSViewRepresentable {
   let session: AVCaptureSession
   func makeNSView(context: Context) -> NSView {
@@ -106,17 +106,17 @@ struct CameraPreview: NSViewRepresentable {
   }
 }
 
-// MARK: - Вкладка «Созвон»
+// MARK: - Call tab
 
 struct CallPage: View {
   @Bindable var model: IslandModel
   var mon = CallMonitor.shared
   var cam = CallCamera.shared
 
-  /// Камера во вкладке «Созвон» пока выключена (Alex, 18.12): чужую камеру мы не контролируем, смысла мало.
-  /// Код оставлен — вернуть можно, поставив true.
+  /// The camera in the Call tab is off for now (Alex, Dec 18): we can't control another app's camera, so it adds little.
+  /// The code is kept; set this to true to bring it back.
   static let cameraFeature = false
-  /// Отдельная вкладка «Созвон» тоже пока скрыта (Alex, 18.12): микрофон выключается кликом в компакте «в созвоне».
+  /// The separate Call tab is hidden for now too (Alex, Dec 18): the microphone is muted by clicking the "in a call" compact view.
   static let tabFeature = false
 
   static let previewH: CGFloat = 170
@@ -162,11 +162,11 @@ struct CallPage: View {
     .foregroundStyle(.white)
     .frame(width: T.expandedWidth, height: Self.height(), alignment: .top)
     .onDisappear { cam.enabled = false }
-    // Начался созвон — своё превью выключаем, камера нужна приложению созвона.
+    // A call started: turn our preview off, the call app needs the camera.
     .onChange(of: mon.inCall) { _, c in if c { cam.enabled = false } }
   }
 
-  // MARK: Перед встречей
+  // MARK: Before a meeting
 
   private var before: some View {
     VStack(spacing: 8) {
@@ -177,7 +177,7 @@ struct CallPage: View {
           if cam.running {
             CameraPreview(session: cam.session)
           } else {
-            // Только надпись: камера включается кнопкой «Камера» внизу (Alex, 18.12).
+            // Label only: the camera is turned on with the Camera button at the bottom (Alex, Dec 18).
             VStack(spacing: 6) {
               Solar("videocamera-linear", size: 22).opacity(0.5)
               Text(cam.denied ? L("Нет доступа к камере") : cam.enabled ? L("Включаем камеру") : L("Камера выключена"))
@@ -199,7 +199,7 @@ struct CallPage: View {
       }
 
       HStack(spacing: 8) {
-        // Кнопки у нижних углов острова — этот угол 20, концентрично (если ниже нет встречи).
+        // Buttons sit at the island's bottom corners: this corner is 20, concentric (if there is no meeting below).
         let low = Self.nextMeeting() == nil
         CallToggle(icon: mon.muted ? "microphone-3-off-bold" : "microphone-3-bold", title: mon.muted ? L("Микрофон выключен везде") : L("Микрофон"), on: !mon.muted, alert: mon.muted,
                    corner: low ? (Self.cameraFeature ? .leading : .both) : nil) { mon.toggleMute() }
@@ -216,7 +216,7 @@ struct CallPage: View {
     }
   }
 
-  // MARK: Во время встречи
+  // MARK: During a meeting
 
   private var during: some View {
     VStack(spacing: 8) {
@@ -239,11 +239,11 @@ struct CallPage: View {
       HStack(spacing: 8) {
         BigCallButton(icon: mon.muted ? "microphone-3-off-bold" : "microphone-3-bold", title: L("Микрофон"), corner: Self.cameraFeature ? .leading : .both,
                       sub: mon.muted ? L("выключен везде") : L("включён"), alert: mon.muted) { mon.toggleMute() }
-        // Чужую камеру macOS выключить не даёт: кнопка честно ведёт в приложение созвона.
+        // macOS doesn't let us turn off another app's camera: the button honestly opens the call app.
         if Self.cameraFeature {
         BigCallButton(icon: mon.camBusy ? "videocamera-bold" : "videocamera-linear", title: L("Камера"), corner: .trailing,
                       sub: mon.leadApp.map { L("выключается в %@", $0.name) } ?? (mon.camBusy ? L("занята") : L("свободна")), alert: false) {
-          // Камерой чужого приложения управлять нельзя — открываем само приложение.
+          // Another app's camera can't be controlled, so we open that app.
           if let a = mon.leadApp, let app = NSRunningApplication.runningApplications(withBundleIdentifier: a.bundleID).first { app.activate() }
         }
         }
@@ -253,7 +253,7 @@ struct CallPage: View {
   }
 }
 
-/// Иконки занятости справа: микрофон оранжевый (или красный перечёркнутый, если заглушен нами), камера зелёная.
+/// Busy icons on the right: microphone orange (or red and crossed out if we muted it), camera green.
 struct MicCamIcons: View {
   var size: CGFloat = 15
   var cam: Bool
@@ -280,7 +280,7 @@ struct AppLogo: View {
   }
 }
 
-/// Форма кнопки: 12, а угол, который касается нижнего угла острова, — T.rInner (20).
+/// Button shape: 12, and the corner touching the island's bottom corner is T.rInner (20).
 enum CallCorner { case leading, trailing, both }
 
 func callShape(_ corner: CallCorner?) -> UnevenRoundedRectangle {
@@ -344,7 +344,7 @@ struct BigCallButton: View {
   }
 }
 
-/// Ближайшая встреча со ссылкой: логотип приложения, которое откроет ссылку, название, «через 4 мин, 15:00–15:30», «Войти».
+/// Next meeting with a link: logo of the app that will open the link, title, "in 4 min, 15:00–15:30", "Join".
 struct MeetingRow: View {
   let event: EKEvent
   let url: URL
@@ -378,7 +378,7 @@ struct MeetingRow: View {
   }
 }
 
-// MARK: - Compact «в созвоне» и баннер «слушает»
+// MARK: - "In a call" compact view and "listening" banner
 
 struct CallCompactView: View {
   let width: CGFloat
@@ -393,7 +393,7 @@ struct CallCompactView: View {
       Spacer(minLength: 0)
       HStack(spacing: 6) {
         if CallPage.cameraFeature && mon.camBusy { Solar("videocamera-bold", size: 15, color: MicCamIcons.green) }
-        // Клик по микрофону — глобальный мьют, по остальному — вкладка «Созвон».
+        // Clicking the microphone toggles global mute; clicking anything else opens the Call tab.
         Button { mon.toggleMute() } label: {
           Solar(mon.muted ? "microphone-3-off-bold" : "microphone-3-bold", size: 15, color: mon.muted ? LimitsStore.red : MicCamIcons.orange)
             .frame(width: 22, height: 22)
@@ -406,18 +406,18 @@ struct CallCompactView: View {
     .frame(width: width, height: T.notch.height)
   }
 
-  /// E правого уха: микрофон 15 (+ камера 15 и зазор 6), не меньше слота 22.
+  /// Right ear E: microphone 15 (+ camera 15 and a 6 gap), at least the 22 slot.
   static var ear: CGFloat { CallPage.cameraFeature && CallMonitor.shared.camBusy ? 15 + 6 + 22 : 22 }
 }
 
 struct LineBannerEvent: Equatable {
   enum Kind: Equatable {
     case listening(CallMonitor.App), waitingPhoto
-    /// Копия с iPhone: «Текст» или миниатюра картинки (Флоу 14).
+    /// Copied on iPhone: "Text" or an image thumbnail (Flow 14).
     case iphoneText, iphoneImage(URL)
-    /// Фокус включён / выключен: SF Symbol режима, его цвет и название.
+    /// Focus on / off: the mode's SF Symbol, its colour and name.
     case focus(name: String, symbol: String, tint: NSColor, on: Bool)
-    /// Перевод скопирован.
+    /// Translation copied.
     case translated
   }
   var kind: Kind
@@ -435,7 +435,7 @@ struct LineBannerEvent: Equatable {
     }
   }
 
-  /// Сколько держится: «слушает» 2 с, ожидание снимка до 180 с, фокус 2 с, остальное 1,5 с.
+  /// How long it stays: "listening" 2 s, waiting for a photo up to 180 s, focus 2 s, everything else 1.5 s.
   var life: TimeInterval {
     switch kind {
     case .listening, .focus: return 2
@@ -444,21 +444,21 @@ struct LineBannerEvent: Equatable {
     }
   }
 
-  /// E: слева 24, справа иконка 14 + 4 + текст.
+  /// E: 24 on the left, on the right icon 14 + 4 + text.
   var ear: CGFloat {
     let w = ceil((text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold)]).width)
     switch kind {
     case .listening: return max(T.compactSlot, 14 + 4 + w + 6)
     case .waitingPhoto: return max(24, w + 4)
     case .iphoneImage: return T.compactSlot
-    // Правое ухо: текст 12 Semibold; компакт не шире 400 (длинные названия режимов обрезаются).
+    // Right ear: text 12 Semibold; the compact view is at most 400 wide (long mode names are truncated).
     case .iphoneText, .focus, .translated:
       let w12 = ceil((text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold)]).width)
       return min(max(T.compactSlot, w12 + 4), (400 - T.notch.width) / 2 - T.compactInset - 6)
     }
   }
-  /// «слушает»: баннер W = 16 + 2E + 197, h40. «Ждём снимок» — обычный compact высотой выреза (Alex, 18.12):
-  /// ухо = отступ 5 + контент + зазор 6 до зоны камеры, текст 13 Semibold, как у таймера и календаря.
+  /// "listening": banner W = 16 + 2E + 197, h40. "Waiting for photo" is a regular compact view at notch height (Alex, Dec 18):
+  /// ear = padding 5 + content + 6 gap to the camera zone, text 13 Semibold, same as the timer and calendar.
   var size: CGSize {
     switch kind {
     case .listening: return CGSize(width: T.notch.width + 2 * IslandModel.ear(ear), height: T.notch.height)
@@ -519,9 +519,9 @@ struct LineBannerView: View {
   }
 }
 
-// MARK: - Камера iPhone
+// MARK: - iPhone camera
 
-/// Кнопка в шапке (полка, «Созвон»): системное меню Continuity Camera — «Сделать фото», «Отсканировать документы», «Добавить зарисовку».
+/// Header button (shelf, Call): the system Continuity Camera menu: "Take Photo", "Scan Documents", "Add Sketch".
 struct IPhoneCameraButton: View {
   var icon = "camera-linear"
   let controller: IslandController?
@@ -542,7 +542,7 @@ struct IPhoneCameraButton: View {
   }
 }
 
-/// Continuity Camera: стандартный NSMenuItem.importFromDeviceIdentifier, результат приходит через NSServicesMenuRequestor.
+/// Continuity Camera: the standard NSMenuItem.importFromDeviceIdentifier; the result arrives through NSServicesMenuRequestor.
 @Observable
 final class IPhoneImport: NSResponder, NSServicesMenuRequestor, NSMenuDelegate {
   static let shared = IPhoneImport()
@@ -554,7 +554,7 @@ final class IPhoneImport: NSResponder, NSServicesMenuRequestor, NSMenuDelegate {
   @ObservationIgnored var testCancel = false
   @ObservationIgnored private var registered = false
 
-  /// Окно-хозяин: меню Continuity Camera ищет ответчика с readSelection в цепочке ответчиков ключевого окна.
+  /// Host window: the Continuity Camera menu looks for a responder with readSelection in the key window's responder chain.
   private func hostWindow() -> NSWindow {
     if let host { return host }
     let w = ImportHostWindow(contentRect: NSRect(x: 0, y: 0, width: 1, height: 1), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -571,7 +571,7 @@ final class IPhoneImport: NSResponder, NSServicesMenuRequestor, NSMenuDelegate {
     return w
   }
 
-  /// Debug: лист на окне-хозяине, как у Continuity Camera — смотрим, что происходит с окном.
+  /// Debug: a sheet on the host window, like Continuity Camera's, to see what happens to the window.
   func sheetTest() {
     let w = hostWindow()
     w.setFrameOrigin(NSEvent.mouseLocation)
@@ -579,28 +579,28 @@ final class IPhoneImport: NSResponder, NSServicesMenuRequestor, NSMenuDelegate {
     let a = NSAlert(); a.messageText = "test"
     a.beginSheetModal(for: w) { _ in }
     DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-      for x in NSApp.windows where x.isVisible { komoriLog("лист: \(type(of: x)) \(x.frame) alpha \(x.alphaValue)") }
+      for x in NSApp.windows where x.isVisible { komoriLog("sheet: \(type(of: x)) \(x.frame) alpha \(x.alphaValue)") }
       w.endSheet(a.window); w.orderOut(nil)
     }
   }
 
-  /// Хозяин 1×1 стоит по центру экрана под вырезом с камерой: лист съёмки выезжает оттуда, по центру под островом.
+  /// The 1×1 host sits at the centre of the screen under the camera notch, so the capture sheet slides out from there, centred under the island.
   static func sheetOrigin() -> NSPoint {
     let scr = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main ?? NSScreen.screens[0]
     let top = scr.frame.maxY - max(scr.safeAreaInsets.top, NSStatusBar.system.thickness) - 6
     return NSPoint(x: scr.frame.midX, y: top)
   }
 
-  /// Окно-хозяин для листа съёмки, пока меню камеры iPhone в работе.
+  /// Host window for the capture sheet while the iPhone camera menu is in use.
   func sheetHost() -> NSWindow? {
     guard let h = host, h.isVisible else { return nil }
     return h
   }
 
   func showMenu() {
-    // Остатки прошлой съёмки (окно съёмки так и висит) закрываем, чтобы не копились.
+    // Close leftovers from the previous capture (a capture window still hanging around) so they don't pile up.
     if let h = host, let old = h.attachedSheet { h.endSheet(old) }
-    // Без регистрации типов, которые мы принимаем, AppKit не наполняет пункт Continuity Camera («Сделать фото», «Отсканировать»).
+    // Without registering the types we accept, AppKit doesn't fill in the Continuity Camera item ("Take Photo", "Scan").
     if !registered {
       NSApp.registerServicesMenuSendTypes([], returnTypes: [.png, .tiff, .pdf, NSPasteboard.PasteboardType("public.jpeg"), NSPasteboard.PasteboardType("public.heic")])
       registered = true
@@ -608,16 +608,16 @@ final class IPhoneImport: NSResponder, NSServicesMenuRequestor, NSMenuDelegate {
     picked = nil
     let menu = NSMenu()
     menu.delegate = self
-    // Контекстное меню: пункты Continuity Camera («Сделать фото», «Отсканировать документы») AppKit добавит сам,
-    // спросив у вида validRequestor. Свой пункт с importFromDeviceIdentifier работает только в строке меню.
+    // Context menu: AppKit adds the Continuity Camera items ("Take Photo", "Scan Documents") by itself
+    // after asking the view for validRequestor. A custom item with importFromDeviceIdentifier only works in the menu bar.
     let head = NSMenuItem(title: L("Камера iPhone"), action: nil, keyEquivalent: "")
     head.isEnabled = false
     menu.addItem(head)
     menu.autoenablesItems = false
     let w = hostWindow()
-    // Окно-хозяин стоит прямо под курсором (за экраном меню Continuity Camera не работает).
+    // The host window sits right under the pointer (off-screen, the Continuity Camera menu doesn't work).
     w.setFrameOrigin(Self.sheetOrigin())
-    // Приложение не активируем: смена активного приложения закрывает меню. Неактивирующей панели хватает статуса ключевого окна.
+    // Don't activate the app: switching the active app closes the menu. A non-activating panel gets key window status, which is enough.
     w.makeKeyAndOrderFront(nil)
     w.makeMain()
     let view = w.contentView!
@@ -626,7 +626,7 @@ final class IPhoneImport: NSResponder, NSServicesMenuRequestor, NSMenuDelegate {
     model?.holdOpen()
     let p = NSEvent.mouseLocation
     if testCancel {
-      let d = Timer(timeInterval: 0.8, repeats: false) { [weak self] _ in self?.logMenu(menu, "через 0,8 с") }
+      let d = Timer(timeInterval: 0.8, repeats: false) { [weak self] _ in self?.logMenu(menu, "after 0.8 s") }
       RunLoop.main.add(d, forMode: .eventTracking)
       let t = Timer(timeInterval: 6, repeats: false) { _ in menu.cancelTracking() }
       RunLoop.main.add(t, forMode: .eventTracking)
@@ -637,34 +637,34 @@ final class IPhoneImport: NSResponder, NSServicesMenuRequestor, NSMenuDelegate {
     NSMenu.popUpContextMenu(menu, with: ev, for: view)
   }
 
-  func menuWillOpen(_ menu: NSMenu) { komoriLog("айфон: key \(NSApp.keyWindow.map { String(describing: type(of: $0)) } ?? "нет") active \(NSApp.isActive)"); logMenu(menu, "открыто") }
+  func menuWillOpen(_ menu: NSMenu) { komoriLog("iphone: key \(NSApp.keyWindow.map { String(describing: type(of: $0)) } ?? "none") active \(NSApp.isActive)"); logMenu(menu, "opened") }
 
   func logMenu(_ menu: NSMenu, _ tag: String) {
     func dump(_ m: NSMenu, _ pad: String) -> String {
       m.items.map { "\(pad)\($0.title)\($0.isEnabled ? "" : " (off)")" + ($0.submenu.map { "\n" + dump($0, pad + "  ") } ?? "") }.joined(separator: "\n")
     }
-    komoriLog("айфон: меню \(tag)\n\(dump(menu, "  "))")
+    komoriLog("iphone: menu \(tag)\n\(dump(menu, "  "))")
   }
 
   func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) { picked = item }
 
   func dumpWindows(_ tag: String) {
     for x in NSApp.windows where x.isVisible {
-      komoriLog("окна \(tag): \(type(of: x)) \(x.frame) alpha \(x.alphaValue) level \(x.level.rawValue) bg \(x.backgroundColor.map { "\($0)" } ?? "-") sheet \(x.isSheet) parent \(x.sheetParent.map { "\(type(of: $0))" } ?? "-")")
+      komoriLog("windows \(tag): \(type(of: x)) \(x.frame) alpha \(x.alphaValue) level \(x.level.rawValue) bg \(x.backgroundColor.map { "\($0)" } ?? "-") sheet \(x.isSheet) parent \(x.sheetParent.map { "\(type(of: $0))" } ?? "-")")
     }
   }
 
   func menuDidClose(_ menu: NSMenu) {
     menuOpen = false
-    logMenu(menu, "закрыто")
+    logMenu(menu, "closed")
     let test = testCancel
     testCancel = false
-    // Окно-хозяин не убираем сразу: окно «Сделать фото на iPhone» крепится к ключевому окну. Убери его — прикрепится
-    // к прозрачной панели острова и затемнит её серым прямоугольником (Alex, 18.12).
+    // Don't remove the host window right away: the "Take Photo on iPhone" window attaches to the key window. Remove it and it attaches
+    // to the island's transparent panel and dims it with a grey rectangle (Alex, Dec 18).
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
       guard let self, let host = self.host else { return }
       if let sheet = host.attachedSheet, !test {
-        komoriLog("айфон: ждём снимок")
+        komoriLog("iphone: waiting for the photo")
         self.model?.startPhotoWait()
         self.sheetObserver = NotificationCenter.default.addObserver(forName: NSWindow.didEndSheetNotification, object: host, queue: .main) { [weak self] _ in
           _ = sheet
@@ -678,19 +678,19 @@ final class IPhoneImport: NSResponder, NSServicesMenuRequestor, NSMenuDelegate {
 
   @ObservationIgnored private var sheetObserver: NSObjectProtocol?
 
-  /// Окно съёмки закрылось: снимок пришёл или съёмку отменили.
+  /// The capture window closed: the photo arrived or the capture was cancelled.
   private func sheetEnded() {
     if let o = sheetObserver { NotificationCenter.default.removeObserver(o); sheetObserver = nil }
     host?.orderOut(nil)
     DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-      // Снимок так и не пришёл — убираем «Ждём снимок».
+      // The photo never arrived: remove "Waiting for photo".
       self?.model?.finishPhoto(nil)
     }
   }
 
   // NSServicesMenuRequestor
   override func validRequestor(forSendType sendType: NSPasteboard.PasteboardType?, returnType: NSPasteboard.PasteboardType?) -> Any? {
-    komoriLog("айфон: спрашивают \(sendType?.rawValue ?? "-") → \(returnType?.rawValue ?? "-")")
+    komoriLog("iphone: asked for \(sendType?.rawValue ?? "-") → \(returnType?.rawValue ?? "-")")
     guard let r = returnType, NSImage.imageTypes.contains(r.rawValue) || r == .pdf || r == .png || r == .tiff || r.rawValue == "public.jpeg" else {
       return super.validRequestor(forSendType: sendType, returnType: returnType)
     }
@@ -698,7 +698,7 @@ final class IPhoneImport: NSResponder, NSServicesMenuRequestor, NSMenuDelegate {
   }
 
   func readSelection(from pboard: NSPasteboard) -> Bool {
-    komoriLog("айфон: пришло \(pboard.types?.map(\.rawValue).joined(separator: ",") ?? "")")
+    komoriLog("iphone: received \(pboard.types?.map(\.rawValue).joined(separator: ",") ?? "")")
     let fm = FileManager.default
     let dir = fm.temporaryDirectory.appendingPathComponent("komori-iphone", isDirectory: true)
     try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -733,8 +733,8 @@ final class ImportHostView: NSView {
 final class ImportHostWindow: NSPanel {
   weak var importer: IPhoneImport?
   override var canBecomeKey: Bool { true }
-  /// Окно «Сделать фото на iPhone» крепится к главному окну и затемняет его. Главным должен быть невидимый хозяин 1×1,
-  /// иначе затемняется прозрачная панель острова — серый прямоугольник на пол-экрана (Alex, 18.12).
+  /// The "Take Photo on iPhone" window attaches to the main window and dims it. The invisible 1×1 host must be main,
+  /// otherwise the island's transparent panel gets dimmed: a grey rectangle across half the screen (Alex, Dec 18).
   override var canBecomeMain: Bool { true }
   override func validRequestor(forSendType sendType: NSPasteboard.PasteboardType?, returnType: NSPasteboard.PasteboardType?) -> Any? {
     importer?.validRequestor(forSendType: sendType, returnType: returnType) ?? super.validRequestor(forSendType: sendType, returnType: returnType)
@@ -745,7 +745,7 @@ final class ImportHostWindow: NSPanel {
 struct IPhoneResult: Equatable {
   let url: URL
   let pages: Int
-  /// Ссылка, скопированная на iPhone (баннер «iPhone / только что», кнопка «Открыть» в браузере).
+  /// A link copied on iPhone (banner "iPhone / just now", "Open" button opens the browser).
   var link: URL? = nil
   var id = UUID()
   var start = Date()
@@ -762,7 +762,7 @@ struct IPhoneResult: Equatable {
   }
 }
 
-/// Двухстрочный баннер «файл с iPhone на полке» (как баннер сброса, без цвета бренда).
+/// Two-line banner "file from iPhone on the shelf" (like the drop banner, without the brand colour).
 struct IPhoneResultBanner: View {
   let r: IPhoneResult
   static let size = CGSize(width: 400, height: 100)
@@ -817,7 +817,7 @@ struct IPhoneResultBanner: View {
   }
 }
 
-// MARK: - Правый спутник: Лимиты и Созвон
+// MARK: - Right satellite: Limits and Call
 
 struct RightSatellite: View {
   @Bindable var model: IslandModel
@@ -836,7 +836,7 @@ struct RightSatellite: View {
               Circle().fill(Color.white.opacity(0.14).shadow(.inner(color: .white.opacity(0.1), radius: 0, x: 0, y: 1)))
                 .matchedGeometryEffect(id: "rpill", in: ns)
             }
-            // Перевод: у залитой Solar-иконки другой рисунок — активная та же линейная, только обводка толще (Alex, 18.12).
+            // Translate: the filled Solar icon has a different drawing, so the active one is the same linear icon with a thicker stroke (Alex, Dec 18).
             Solar(p.icon == "translate" ? (on ? "translate-heavy" : "translate-linear") : "\(p.icon)-\(on ? "bold" : "linear")", size: 18).opacity(on || hovered == p ? 1 : 0.5)
           }
           .frame(width: 36, height: 36)

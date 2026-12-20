@@ -1,9 +1,9 @@
 import AppKit
 import SwiftUI
 
-// MARK: - Кирпичики
+// MARK: - Building blocks
 
-/// Цветные логотипы монет и флаги (Resources/Widgets) — не шаблоны, рисуются как есть.
+/// Colour coin logos and flags (Resources/Widgets) aren't templates; they're drawn as is.
 enum WidgetArt {
   private static var cache: [String: NSImage] = [:]
   static func image(_ name: String) -> NSImage? {
@@ -21,7 +21,7 @@ struct WLogo: View {
     if let i = WidgetArt.image(name) {
       Image(nsImage: i).resizable().interpolation(.high).frame(width: size, height: size).clipShape(Circle())
     } else {
-      // Монета без цветного логотипа: кружок с первыми буквами кода.
+      // A coin without a colour logo: a circle with the first letters of its code.
       let code = name.hasPrefix("cryptocurrency-color-") ? String(name.dropFirst(21).prefix(size >= 22 ? 4 : 3)).uppercased() : ""
       Circle().fill(Color.white.opacity(0.12)).frame(width: size, height: size)
         .overlay { Text(code).font(.system(size: (size * (code.count > 3 ? 0.3 : 0.36)).rounded(), weight: .bold)).foregroundStyle(.white.opacity(0.8)) }
@@ -29,7 +29,7 @@ struct WLogo: View {
   }
 }
 
-/// Значок вида: плашка white 12% (r5 при 18, r7 при 26) с иконкой Solar.
+/// Kind badge: a white 12% plate (r5 at 18, r7 at 26) with a Solar icon.
 struct WBadge: View {
   let icon: String
   var size: CGFloat = 18
@@ -41,7 +41,7 @@ struct WBadge: View {
   }
 }
 
-/// Значок виджета: у крипты — логотип монеты, у курса — флаг, у остальных — плашка.
+/// Widget badge: the coin logo for crypto, a flag for rates, a plate for the rest.
 struct WKindIcon: View {
   let cfg: WidgetConfig
   var size: CGFloat = 18
@@ -55,12 +55,12 @@ struct WKindIcon: View {
 }
 
 extension EnvironmentValues {
-  /// Плитка в режиме правки: справа в шапке стоит шестерёнка, подписи там прячем.
+  /// Tile in edit mode: a gear sits on the right of the header, so the labels there are hidden.
   @Entry var widgetEdit = false
 }
 
 extension View {
-  /// Цифры: моноширинные и меняются перелистыванием, как таймер и громкость.
+  /// Digits: monospaced and flipping when they change, like the timer and volume.
   func wDigits() -> some View { monospacedDigit().contentTransition(.numericText()) }
   func wTitle() -> some View { font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.7)).lineLimit(1) }
   func wNote() -> some View { font(.system(size: 10, weight: .medium)).foregroundStyle(.white.opacity(0.35)).lineLimit(1).contentTransition(.numericText()) }
@@ -68,7 +68,7 @@ extension View {
   func wLabel() -> some View { font(.system(size: 11)).foregroundStyle(.white.opacity(0.5)).lineLimit(1) }
 }
 
-/// Шапка плитки: значок 18, название 12 Semibold 70%, справа мелкая подпись (источник, дата, «5 мин назад»).
+/// Tile header: badge 18, title 12 Semibold 70%, a small label on the right (source, date, "5 min ago").
 struct WHead<Icon: View>: View {
   let title: String
   var note: String? = nil
@@ -85,7 +85,7 @@ struct WHead<Icon: View>: View {
   }
 }
 
-/// Число с единицей: «385,12 драм», «23 %».
+/// A number with its unit: «385,12 драм», "23 %".
 struct WValue: View {
   let text: String
   var unit: String? = nil
@@ -98,10 +98,10 @@ struct WValue: View {
   }
 }
 
-/// Гнездо постоянной ширины под самое длинное значение: цифры меняются, а соседи стоят на месте.
+/// A fixed-width slot for the longest value: digits change while the neighbours stay put.
 struct WSlot: View {
   let text: String
-  /// Образец самой широкой строки («00 %», «000»): по нему считается ширина.
+  /// A sample of the widest string ("00 %", "000"): the width is computed from it.
   let sample: String
   var alignment: Alignment = .trailing
   var body: some View {
@@ -110,7 +110,7 @@ struct WSlot: View {
   }
 }
 
-/// Полоса h4 r2: дорожка white 10%, заполнение белым (или цветом).
+/// Bar h4 r2: track white 10%, filled in white (or a colour).
 struct WBar: View {
   var value: Double
   var color: Color = .white
@@ -125,7 +125,7 @@ struct WBar: View {
   }
 }
 
-/// Плашка «+2,4% за сутки»: фон цветом 14%, r6.
+/// "+2.4% in 24h" pill: background in the colour at 14%, r6.
 struct WPill: View {
   let text: String
   let color: Color
@@ -136,7 +136,7 @@ struct WPill: View {
   }
 }
 
-/// График: линия, заливка 12%, пунктир цены сутки назад, точка на конце. Он же — спарклайн без заливки и точки.
+/// Chart: line, 12% fill, dashed line at the price a day ago, a dot at the end. It's also the sparkline without the fill and dot.
 struct WChart: View {
   var values: [Double]
   var base: Double? = nil
@@ -181,7 +181,7 @@ struct WChart: View {
   }
 }
 
-/// Подписи под графиком: равномерно по ширине, 10 Medium 35%.
+/// Labels under the chart: spread evenly across the width, 10 Medium 35%.
 struct WAxis: View {
   let labels: [String]
   var body: some View {
@@ -195,9 +195,9 @@ struct WAxis: View {
   }
 }
 
-// MARK: - Плитка
+// MARK: - Tile
 
-/// Содержимое плитки (без фона): размер задаёт раскладка, поля 12.
+/// Tile content (no background): the size is set by the layout, margins 12.
 struct WidgetTile: View {
   let cfg: WidgetConfig
 
@@ -223,16 +223,16 @@ struct WidgetTile: View {
   }
 }
 
-// MARK: Крипта
+// MARK: Crypto
 
 enum WCrypto {
-  /// Разница в деньгах с той же точностью, что и цена: у биткоина без копеек.
+  /// The difference in money with the same precision as the price: no cents for bitcoin.
   static func change(_ d: Double, _ cur: String, price: Double) -> String {
     (d < 0 ? "−" : "+") + WFmt.money(abs(d), cur, digits: WFmt.priceDigits(price))
   }
   static func color(_ q: CryptoFeed.Quote?) -> Color { q.map { $0.up ? WFmt.green : WFmt.red } ?? .white.opacity(0.5) }
 
-  /// Подписи оси: сутки — часы, неделя и месяц — даты, год — месяцы.
+  /// Axis labels: a day shows hours, a week and month show dates, a year shows months.
   static func axis(_ period: String, now: Date) -> [String] {
     switch period {
     case "week": return (0..<4).map { WFmt.day(now.addingTimeInterval(-Double(3 - $0) * 2 * 86400 - 86400)) } + [L("сейчас")]
@@ -296,7 +296,7 @@ private struct CryptoTile: View {
   }
 }
 
-// MARK: Курс валют
+// MARK: Exchange rates
 
 private struct RateTile: View {
   let cfg: WidgetConfig
@@ -349,14 +349,14 @@ private struct RateTile: View {
   }
 }
 
-// MARK: Погода
+// MARK: Weather
 
 enum WWeather {
   static func city(_ cfg: WidgetConfig) -> String { cfg["city"].isEmpty ? Geo.home.name : cfg["city"] }
   static func data(_ cfg: WidgetConfig) -> WeatherFeed.Weather? { WeatherFeed.key(cfg).flatMap { WeatherFeed.shared.data[$0] } }
 }
 
-/// Шесть ближайших часов: время 11, иконка 18, температура 13 Semibold.
+/// The next six hours: time 11, icon 18, temperature 13 Semibold.
 struct WHours: View {
   let w: WeatherFeed.Weather
   var body: some View {
@@ -373,7 +373,7 @@ struct WHours: View {
   }
 }
 
-/// «воздух 42, хорошо» с цветной точкой.
+/// "air 42, good" with a coloured dot.
 struct WAir: View {
   let aqi: Int
   var short = false
@@ -409,7 +409,7 @@ private struct WeatherTile: View {
                 Text("↑ " + WFmt.temp(w.hi) + "  ↓ " + WFmt.temp(w.lo)).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.7)).wDigits()
                 if let a = w.aqi { WAir(aqi: a) }
               }
-              // Open-Meteo, CC BY 4.0: подпись источника обязательна.
+              // Open-Meteo, CC BY 4.0: crediting the source is required.
               Text("Open-Meteo").wNote()
             }
           }
@@ -450,7 +450,7 @@ private struct WeatherTile: View {
   }
 }
 
-// MARK: Нагрузка Mac
+// MARK: Mac load
 
 private struct LoadTile: View {
   let full: Bool
@@ -480,7 +480,7 @@ private struct LoadTile: View {
     }
   }
 
-  /// Число стоит в гнезде под образец (два знака у процентов, «9,8» у сети): единица и полоса не ездят, когда меняются цифры.
+  /// The number sits in a slot sized for the sample (two digits for percentages, "9.8" for network): the unit and bar don't move as digits change.
   private func column(_ label: String, _ value: String, _ sample: String, _ unit: String, _ bar: Double, note: String? = nil) -> some View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 0) {
@@ -512,7 +512,7 @@ private struct LoadTile: View {
   }
 }
 
-// MARK: Свой виджет (Быстрая команда)
+// MARK: Custom widget (Shortcut)
 
 private struct CustomTile: View {
   let cfg: WidgetConfig
@@ -561,7 +561,7 @@ private struct CustomTile: View {
   }
 }
 
-// MARK: Мировые часы
+// MARK: World clocks
 
 private struct ClocksTile: View {
   let cfg: WidgetConfig
@@ -597,7 +597,7 @@ private struct ClocksTile: View {
   }
 }
 
-// MARK: Восход и закат
+// MARK: Sunrise and sunset
 
 enum WSun {
   struct Info {
@@ -614,7 +614,7 @@ enum WSun {
     let sr1 = w.sunrise.count > 1 ? w.sunrise[1] : sr0.addingTimeInterval(86400)
     let ss1 = w.sunset.count > 1 ? w.sunset[1] : ss0.addingTimeInterval(86400)
     if now < sr0 {
-      // До рассвета: ночь началась вчерашним закатом (примерно на сутки раньше сегодняшнего).
+      // Before dawn: the night began with yesterday's sunset (roughly a day before today's).
       let start = ss0.addingTimeInterval(-86400)
       return Info(day: false, sunrise: sr0, sunset: ss0, progress: now.timeIntervalSince(start) / sr0.timeIntervalSince(start), passed: now.timeIntervalSince(start), left: sr0.timeIntervalSince(now))
     }
@@ -679,7 +679,7 @@ private struct SunTile: View {
   }
 }
 
-// MARK: Обратный отсчёт
+// MARK: Countdown
 
 enum WCountdown {
   struct Info { var left: Int; var total: Int; var passed: Int; var target: Date; var from: Date }
@@ -731,7 +731,7 @@ private struct CountdownTile: View {
   }
 }
 
-// MARK: PR в GitHub
+// MARK: GitHub PR
 
 enum WPR {
   static func status(_ pr: GitHubFeed.PR) -> (String, Color) {
@@ -786,7 +786,7 @@ private struct PRTile: View {
           .padding(.top, 4)
         } else {
           Text(text).font(.system(size: 15, weight: .bold)).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.8).padding(.top, 8)
-          // В половину плитки длинная строка не лезет (особенно по-английски): тогда без слова «проверки».
+          // A long line doesn't fit in a half tile (especially in English): then drop the word "checks".
           let ap = WPR.approvals(pr.approvals)
           ViewThatFits(in: .horizontal) {
             if pr.checks > 0, pr.state == "open" {
@@ -804,7 +804,7 @@ private struct PRTile: View {
   }
 }
 
-// MARK: Календарь
+// MARK: Calendar
 
 enum WCal {
   private static func fmt(_ template: String) -> DateFormatter {
@@ -813,13 +813,13 @@ enum WCal {
     f.setLocalizedDateFormatFromTemplate(template)
     return f
   }
-  /// «вс, 20 дек.» / «Sun, Dec 20».
+  /// «вс, 20 дек.» / "Sun, Dec 20".
   static func dateShort(_ d: Date) -> String { fmt("EEE d MMM").string(from: d).replacingOccurrences(of: ".", with: "") }
-  /// «воскресенье, 20 декабря» / «Sunday, December 20».
+  /// «воскресенье, 20 декабря» / "Sunday, December 20".
   static func dateLong(_ d: Date) -> String { fmt("EEEE d MMMM").string(from: d) }
   private static func weekday(_ d: Date) -> String { Lang.ru ? fmt("EEE").string(from: d).lowercased() : fmt("EEE").string(from: d) }
 
-  /// Когда событие: «14:00», «до 15:00» (уже идёт), «весь день», «завтра, 10:30», «ср, 10:30».
+  /// When the event is: "14:00", "until 15:00" (already running), "all day", "tomorrow, 10:30", "Wed, 10:30".
   static func when(_ e: CalendarFeed.Event, now: Date) -> String {
     let c = Calendar.current
     let today = c.startOfDay(for: now)
@@ -831,7 +831,7 @@ enum WCal {
     return n == 0 ? WFmt.clock(e.start) : name + ", " + WFmt.clock(e.start)
   }
 
-  /// «через 47 мин», «идёт» — только для сегодняшних событий со временем.
+  /// "in 47 min", "now": only for today's timed events.
   static func soon(_ e: CalendarFeed.Event, now: Date) -> String? {
     if e.allDay { return nil }
     if e.start <= now { return L("идёт") }
@@ -839,7 +839,7 @@ enum WCal {
     return L("через %@", WFmt.span(e.start.timeIntervalSince(now) + 59))
   }
 
-  /// Что писать, когда событий нет: нет доступа или пустая неделя.
+  /// What to say when there are no events: no access or an empty week.
   static var empty: String { CalendarStore.shared.access ? L("На неделе событий нет") : L("Нет доступа к календарю") }
 }
 

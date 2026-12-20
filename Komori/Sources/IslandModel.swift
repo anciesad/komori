@@ -4,19 +4,19 @@ import SwiftUI
 
 enum Page: Int, CaseIterable {
   case music, shelf, devices, timer, calendar
-  /// Лимиты нейросетей — в правом спутнике (Figma, флоу 12, 18.12).
+  /// AI limits live in the right satellite (Figma, flow 12, Dec 18).
   case limits
-  /// Созвон — вторая вкладка правого спутника (Figma, флоу 13, 18.12).
+  /// Call is the second tab of the right satellite (Figma, flow 13, Dec 18).
   case call
-  /// Перевод выделенного (Флоу 14): открывается хоткеем ⌃⌥T, без спутников.
+  /// Translate the selection (Flow 14): opened with the ⌃⌥T hotkey, without satellites.
   case translate
-  /// Вкладка «Перевод» с полем ввода — правый спутник, под «Лимитами» (Флоу 14, A, 18.12).
+  /// Translate tab with a text field: right satellite, under Limits (Flow 14, A, Dec 18).
   case translator
-  /// Виджеты — первая вкладка правого спутника (Figma, флоу 15, 20.12). В конце списка: номера старых вкладок не сдвигаются.
+  /// Widgets is the first tab of the right satellite (Figma, flow 15, Dec 20). Added at the end of the list so old tab numbers don't shift.
   case widgets
 
-  /// Вкладки острова — снизу, как в iOS (Figma, 17.12): Музыка · Полка · Таймер · Календарь.
-  /// «Зарядку» убрали (решение Alex, 16.12), баннеры подключения зарядки и AirPods остаются.
+  /// Island tabs at the bottom, like in iOS (Figma, Dec 17): Music · Shelf · Timer · Calendar.
+  /// The Charging page was removed (Alex's decision, Dec 16); the charging and AirPods connect banners stay.
   static let tabs: [Page] = [.music, .shelf, .timer, .calendar]
 
   var title: String {
@@ -56,11 +56,11 @@ struct HudState: Equatable {
   var muted = false
 }
 
-/// Событие устройства: сначала баннер 1900 мс, потом compact до 4200 мс.
+/// Device event: banner for 1900 ms first, then compact view until 4200 ms.
 struct DeviceEvent: Equatable {
   enum Kind: Equatable {
     case charging, unplugged, airpods
-    /// AirDrop отправлен (Figma, флоу 11): ✓ и значок AirDrop.
+    /// AirDrop sent (Figma, flow 11): ✓ and the AirDrop icon.
     case airdrop
   }
   var kind: Kind
@@ -68,7 +68,7 @@ struct DeviceEvent: Equatable {
   var start = Date()
 }
 
-/// Прилёт на полку: баннер 2200 мс, потом compact до 4200 мс.
+/// Shelf arrival: banner for 2200 ms, then compact view until 4200 ms.
 struct LimitResetEvent: Equatable {
   var agent: LimitAgent
   var window: LimitWindow
@@ -78,62 +78,62 @@ struct LimitResetEvent: Equatable {
 
 struct ShelfEvent: Equatable {
   var itemID: UUID
-  /// Сколько пришло разом (перетащили пачку) — показываем веер и счётчик, а не один файл.
+  /// How many arrived at once (a batch was dragged): show a fan and a counter instead of a single file.
   var count = 1
   var id = UUID()
   var start = Date()
 }
 
-/// Что несут к нотчу, пока кнопка мыши зажата.
+/// What is being carried to the notch while the mouse button is held.
 struct DropState: Equatable {
   var over = false
   var kind: ShelfItem.Kind
   var detail: String
   var url: URL?
   var count: Int
-  /// До трёх файлов для веера (Figma «Приём · несколько · A»).
+  /// Up to three files for the fan (Figma "Drop · several · A").
   var urls: [URL] = []
-  /// Все ли — картинки (для «3 картинки» / «3 файла»).
+  /// Whether all of them are images (for "3 images" / "3 files").
   var allImages = false
-  /// Курсор над карманом AirDrop справа (только для файлов).
+  /// The pointer is over the AirDrop pocket on the right (files only).
   var airdrop = false
 }
 
-/// Всё, что влияет на размер острова. Меняется только целиком через `apply`,
-/// поэтому пружина выбирается по правилу SPEC §3: peek → peek, страница → page, рост → morphOpen, иначе morphClose.
+/// Everything that affects the island's size. It only changes as a whole through `apply`,
+/// so the spring is picked by the SPEC §3 rule: peek → peek, page → page, growth → morphOpen, otherwise morphClose.
 struct IslandState: Equatable {
-  /// Первый запуск: шаг 0 — привет, 1…4 — разрешения, 5 — готово (Figma, раздел 08).
+  /// First launch: step 0 is hello, 1…4 permissions, 5 done (Figma, section 08).
   var onboard: Int?
   var onboardDenied = false
   var onboardH: CGFloat = 400
   var translateH: CGFloat = 200
   var translatorH: CGFloat = 244
-  /// Вкладка «Виджеты»: высота зависит от набора плиток и режима (правка, галерея, настройки).
+  /// Widgets tab: the height depends on the tile set and the mode (edit, gallery, settings).
   var widgetsH: CGFloat = 204
-  /// Полоса виджетов под плеером: сколько чипов (0 — полосы нет) и высота листа под открытым чипом.
+  /// Widget strip under the player: how many chips (0 = no strip) and the height of the sheet under an open chip.
   var stripN = 0
   var stripSheet: CGFloat = 0
   var expanded = false
   var peeking = false
   var musicActive = false
   var session = false
-  /// Эфир без перемотки: полосы нет, плеер ниже на её высоту.
+  /// Live stream without seeking: no progress bar, the player is lower by its height.
   var live = false
   var page: Page = .music
   var routeOpen = false
-  /// Лист таймера сна под плеером (Figma «Флоу 2», 17.12).
+  /// Sleep timer sheet under the player (Figma "Flow 2", Dec 17).
   var sleepOpen = false
   var hud: HudState?
-  /// Смена раскладки (Figma, флоу 1, 18.12): compact на 1,2 с с системной иконкой и кодом языка, приоритет как у HUD.
+  /// Layout switch (Figma, flow 1, Dec 18): compact view for 1.2 s with the system icon and the language code, same priority as the HUD.
   var layout: String?
-  /// Лимит нейросети: compact «осталось мало» (id агента) и баннер «Лимит снова 100%».
+  /// AI limit: "running low" compact view (agent id) and the "Limit back to 100%" banner.
   var limitLow: String?
-  /// Какое-то приложение держит микрофон: compact «в созвоне».
+  /// Some app holds the microphone: "in a call" compact view.
   var call = false
   var callTick = 0
-  /// Однострочный баннер: «слушает» или «Ждём снимок».
+  /// One-line banner: "listening" or "Waiting for photo".
   var lineBanner: LineBannerEvent?
-  /// Файл с iPhone лёг на полку.
+  /// A file from iPhone landed on the shelf.
   var photo: IPhoneResult?
   var limitReset: LimitResetEvent?
   var device: DeviceEvent?
@@ -141,23 +141,23 @@ struct IslandState: Equatable {
   var shelf: ShelfEvent?
   var shelfBanner = false
   var shelfCount = 0
-  /// Сколько строк полки выделено (пачка): > 0 — снизу панель из трёх кнопок.
+  /// How many shelf rows are selected (batch): > 0 shows a three-button bar at the bottom.
   var shelfSelected = 0
   var picker = false
   var drop: DropState?
   var trackToast = false
-  /// Название держится, пока курсор над компактом.
+  /// The title stays while the pointer is over the compact view.
   var toastHold = false
-  /// Таймер: nil — не запущен; иначе — что показывать (идёт / пауза / готово) и правое ухо компакта.
+  /// Timer: nil = not running; otherwise what to show (running / paused / done) and the compact view's right ear.
   var timer: TimerPhase?
-  /// Календарь: строк в сетке месяца и есть ли карточка ближайшего события.
+  /// Calendar: rows in the month grid and whether there is a next-event card.
   var calRows = 5
   var calCard = false
-  /// Баннер подключения календаря вместо карточки события (55 вместо 52).
+  /// Calendar connect banner instead of the event card (55 instead of 52).
   var calBanner = false
-  /// Число событий выбранного дня (список E1: 1 строка — 36, 2 — 74, 3+ — 112).
+  /// Number of events on the selected day (list E1: 1 row = 36, 2 = 74, 3+ = 112).
   var calList = 0
-  /// До ближайшего события ≤ 15 мин — компакт «10 мин».
+  /// ≤ 15 min to the next event: "10 min" compact view.
   var calSoon: String?
 }
 
@@ -177,32 +177,32 @@ final class IslandModel {
   var slidePages = false
   var eqHover = false
   var trackDir = 1
-  /// Раскрыли не мышью — автозакрытие по уходу курсора взводится, только когда курсор побывал над островом.
+  /// Expanded without the mouse: auto-close on pointer leave is armed only once the pointer has been over the island.
   var openedByPointer = true
-  /// Номер HUD-события: при каждом нажатии клавиши TTL продлевается.
+  /// HUD event number: each key press extends the TTL.
   @ObservationIgnored var hudUntil: CFTimeInterval = 0
   @ObservationIgnored var layoutUntil: CFTimeInterval = 0
   @ObservationIgnored var limitLowUntil: CFTimeInterval = 0
 
-  /// Осталось ≤15%: compact на 6 с, клик открывает «Лимиты».
+  /// ≤15% left: compact view for 6 s, click opens Limits.
   func showLimitLow(_ a: LimitAgent) {
     limitLowUntil = CACurrentMediaTime() + 6
     apply(T.morphOpen) { $0.limitLow = a.id; $0.peeking = false }
   }
 
-  /// Созвон начался или кончился: compact «в созвоне» и высота вкладки «Созвон».
+  /// A call started or ended: "in a call" compact view and the Call tab height.
   func syncCall() {
     let c = CallMonitor.shared.inCall
     apply(c ? T.morphOpen : T.morphClose) { $0.call = c; $0.callTick &+= 1 }
   }
 
-  /// Приложение начало слушать микрофон: баннер «слушает» на 2 с (не поверх compact «в созвоне»).
+  /// An app started listening to the microphone: "listening" banner for 2 s (not over the "in a call" compact view).
   func showListening(_ a: CallMonitor.App) {
     guard !s.expanded, !s.call || CallMonitor.shared.micApps.count > 1 else { return }
     apply(T.morphOpen) { $0.lineBanner = LineBannerEvent(kind: .listening(a)) }
   }
 
-  /// Фокус включили или выключили (Флоу 14): компакт на 2 с вместо системного уведомления.
+  /// Focus turned on or off (Flow 14): compact view for 2 s instead of the system notification.
   func showFocus(_ m: FocusMonitor.Mode, on: Bool) {
     guard !s.expanded else { return }
     apply(T.morphOpen) { $0.lineBanner = LineBannerEvent(kind: .focus(name: m.name, symbol: m.symbol, tint: m.tint, on: on)) }
@@ -212,7 +212,7 @@ final class IslandModel {
     apply(T.morphOpen) { $0.expanded = false; $0.lineBanner = LineBannerEvent(kind: .waitingPhoto) }
   }
 
-  /// Пришёл файл с iPhone (или съёмку отменили — nil).
+  /// A file arrived from iPhone (or the capture was cancelled: nil).
   func finishPhoto(_ r: IPhoneResult?) {
     guard let r else {
       if case .waitingPhoto = s.lineBanner?.kind { apply { $0.lineBanner = nil } }
@@ -231,20 +231,20 @@ final class IslandModel {
       $0.peeking = false
     }
   }
-  /// Системная иконка текущей раскладки (template), обновляется вместе с кодом.
+  /// System icon of the current input source (template), updated together with the code.
   @ObservationIgnored var layoutIcon: NSImage?
 
   @ObservationIgnored var lastLayoutChange: CFTimeInterval = 0
 
   func showLayout(code: String, icon: NSImage?) {
     if !code.hasPrefix("caps:") { lastLayoutChange = CACurrentMediaTime() }
-    // Остров открыт или курсор на нём (peek): компакт раскладки не показываем — иначе остров дёргался
-    // между компактом и открытием по наведению (Alex, 18.12). Курсор и так на острове, смену видно в системе.
+    // The island is open or the pointer is on it (peek): don't show the layout compact view, otherwise the island jerked
+    // between the compact view and hover-open (Alex, Dec 18). The pointer is on the island anyway, and the system shows the switch.
     guard !s.expanded, !s.peeking else { return }
     layoutUntil = CACurrentMediaTime() + 1.2
     layoutIcon = icon
     if s.layout != nil {
-      // Уже на экране — повторное переключение: меняем код и перезапускаем 1,2 с, без новой анимации появления.
+      // Already on screen, switched again: change the code and restart the 1.2 s, without a new appear animation.
       withAnimation(T.spring(T.contentIn)) { s.layout = code }
     } else {
       apply { $0.layout = code; $0.peeking = false }
@@ -260,7 +260,7 @@ final class IslandModel {
     self.hasNotch = hasNotch
   }
 
-  // Удобный доступ для вью
+  // Convenient access for views
   var expanded: Bool { s.expanded }
   var page: Page { s.page }
   var routeOpen: Bool { s.routeOpen }
@@ -270,24 +270,24 @@ final class IslandModel {
   var device: DeviceEvent? { s.device }
   var shelfEvent: ShelfEvent? { s.shelf }
   var picker: Bool { s.picker }
-  /// Цвет под лупой прямо сейчас (живой образец в компакте пипетки).
+  /// The colour under the loupe right now (live swatch in the eyedropper compact view).
   var pickerLive: NSColor?
   var drop: DropState? { s.drop }
   let store = ShelfStore.shared
-  /// Строка полки под курсором — для Space / ⌘C / Delete.
+  /// The shelf row under the pointer, for Space / ⌘C / Delete.
   var shelfHover: UUID?
-  /// Свайп строки полки: какая строка и насколько уехала влево (≤ 0); tracking — палец ещё на трекпаде.
+  /// Shelf row swipe: which row and how far it moved left (≤ 0); tracking = finger still on the trackpad.
   var shelfSwipe: ShelfSwipe?
-  /// Открыли остров с компакта/баннера «прилетело на полку» — эта строка выделена, пока не наведут на другую.
+  /// The island was opened from the "landed on the shelf" compact view/banner: this row stays highlighted until another one is hovered.
   var shelfFocus: UUID?
 
-  /// Временная compact-активность (устройство, прилёт на полку, пипетка) — музыка уходит в круг справа.
+  /// Temporary compact activity (device, shelf arrival, eyedropper): music moves to the circle on the right.
   func hasTemp(_ st: IslandState) -> Bool {
     st.device != nil || st.shelf != nil || st.limitLow != nil || st.call || st.picker || st.timer?.compact != nil || st.calSoon != nil
   }
   var hasTemp: Bool { hasTemp(s) }
 
-  // MARK: - Производные
+  // MARK: - Derived values
 
   func phase(_ st: IslandState) -> Phase {
     if st.onboard != nil { return .onboarding }
@@ -298,8 +298,8 @@ final class IslandModel {
     if st.limitReset != nil || st.photo != nil || st.lineBanner != nil { return .banner }
     if st.device != nil && st.deviceBanner { return .banner }
     if st.shelf != nil && st.shelfBanner && st.device == nil { return .banner }
-    // Пипетка: курсор после нажатия ещё над островом, но подглядывание (рост на peekDelta) здесь не нужно —
-    // компакт остаётся высотой чёлки.
+    // Eyedropper: after the click the pointer is still over the island, but peeking (growing by peekDelta) isn't wanted here:
+    // the compact view stays at notch height.
     if st.peeking && !st.picker { return .peek }
     if hasTemp(st) || st.musicActive { return .compact }
     return .idle
@@ -308,8 +308,8 @@ final class IslandModel {
   var phase: Phase { phase(s) }
 
   func baseSize(_ st: IslandState) -> CGSize {
-    // Зарядка: справа «95%» и батарейка — уху нужно больше места, иначе её режет камера.
-    // Пипетка: справа образец и HEX — ухо тоже шире.
+    // Charging: "95%" and the battery on the right need a wider ear, otherwise the camera cuts it off.
+    // Eyedropper: swatch and HEX on the right, so the ear is wider too.
     if let raw = st.layout {
       let code = raw.hasPrefix("caps:") ? "ABC" : raw
       let e = max(18, ceil((code as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold)]).width))
@@ -328,15 +328,15 @@ final class IslandModel {
 
   var baseSize: CGSize { baseSize(s) }
 
-  /// Адаптивная ширина compact (Figma, 17.12): ухо = отступ 5 + контент E (мин. 22) + зазор 6 до зоны камеры.
-  /// Левое ухо той же ширины — остров всегда по центру. «13:12» → 287, «10 мин» → 311, батарейка → 277.
-  /// Однострочный баннер (AirPods): высота 40, отступ 8, E = max(фото 24, батарейка 37) → 287 (Figma, 17.12).
-  /// Баннер устройства — обычный compact высотой выреза (Alex, 18.12: «все делаем компакты»):
-  /// ухо = 5 + E + 6, E = max(фото 22, батарейка 32).
+  /// Adaptive compact width (Figma, Dec 17): ear = padding 5 + content E (min 22) + 6 gap to the camera zone.
+  /// The left ear has the same width so the island is always centred. "13:12" → 287, "10 min" → 311, battery → 277.
+  /// One-line banner (AirPods): height 40, padding 8, E = max(photo 24, battery 37) → 287 (Figma, Dec 17).
+  /// A device banner is a regular compact view at notch height (Alex, Dec 18: "make everything compact"):
+  /// ear = 5 + E + 6, E = max(photo 22, battery 32).
   static let lineBannerE: CGFloat = 32
   static var lineBanner: CGSize { CGSize(width: T.notch.width + 2 * ear(lineBannerE), height: T.notch.height) }
   static func ear(_ e: CGFloat) -> CGFloat { T.compactInset + max(T.compactSlot, e) + 6 }
-  /// E для текста справа: ширина строки + паддинги по 3.
+  /// E for text on the right: line width + 3 padding on each side.
   static func textEar(_ s: String, size: CGFloat = 13) -> CGFloat {
     ear(ceil((s as NSString).size(withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: .semibold)]).width) + 6)
   }
@@ -363,7 +363,7 @@ final class IslandModel {
   func pageHeight(_ st: IslandState) -> CGFloat {
     switch st.page {
     case .music:
-      // Снизу панель вкладок: +48 (отступ 8 + вкладки 40), низ острова 12 — тот же.
+      // Tab bar at the bottom: +48 (padding 8 + tabs 40); the island's bottom padding stays 12.
       if !st.session { return T.emptyMusicHeight + T.tabBarH }
       return (st.routeOpen ? routeHeight : T.musicHeight + (st.sleepOpen ? SleepSheet.h : 0)) - (st.live ? Self.liveCut : 0) + T.tabBarH
         + (Self.stripShown(st) ? Self.stripH + (st.stripSheet > 0 ? 8 + st.stripSheet : 0) : 0)
@@ -388,13 +388,13 @@ final class IslandModel {
     }
   }
 
-  /// Полоса виджетов: чипы 32 под кнопками плеера с отступом 12 — низ острова остаётся 12.
+  /// Widget strip: 32 chips under the player buttons with a 12 gap; the island's bottom padding stays 12.
   static let stripH: CGFloat = 44
-  /// Полоса видна, пока под плеером не открыт «где играет» или таймер сна: им нужно то же место.
+  /// The strip is visible unless "playing on" or the sleep timer is open under the player: they need the same space.
   static func stripShown(_ st: IslandState) -> Bool { st.session && st.stripN > 0 && !st.routeOpen && !st.sleepOpen }
 
-  /// Высота «где играет» зависит от числа выводов: 198 + отступ 8 + громкость 36 + строки по 44 (зазор 2) + низ 12.
-  /// Высота строки полосы (26) и зазора под ней (8): у эфира её нет.
+  /// "Playing on" height depends on the number of outputs: 198 + padding 8 + volume 36 + rows of 44 (gap 2) + bottom 12.
+  /// Height of the progress row (26) and the gap below it (8): a live stream doesn't have it.
   static let liveCut: CGFloat = 34
 
   var routeHeight: CGFloat {
@@ -409,7 +409,7 @@ final class IslandModel {
     case .peek: T.rPeek
     case .expanded, .drop, .onboarding: T.rExpanded
     case .banner:
-      // Однострочные баннеры h40 — радиус 20, как у баннера AirPods; «Ждём снимок» — обычный compact.
+      // One-line h40 banners: radius 20, like the AirPods banner; "Waiting for photo" is a regular compact view.
       if s.hud != nil { T.rHud }
       else if s.limitReset == nil && s.photo == nil, s.lineBanner != nil { T.rCompact }
       else if s.device != nil && s.deviceBanner { T.rCompact }
@@ -418,18 +418,18 @@ final class IslandModel {
   }
 
   var shoulder: CGFloat {
-    // Однострочные баннеры теперь compact — плечи как у compact.
+    // One-line banners are compact now, so the shoulders match the compact view.
     if phase == .banner, s.hud == nil, s.limitReset == nil, s.photo == nil, s.lineBanner != nil || (s.device != nil && s.deviceBanner) { return T.shoulderIdle }
     return phase == .expanded || phase == .banner || phase == .drop || phase == .onboarding ? T.shoulderExpanded : T.shoulderIdle
   }
 
-  /// Вторая активность в круге справа: музыка, когда остров занят временной compact-активностью.
+  /// Second activity in the circle on the right: music, while the island is busy with a temporary compact activity.
   var splitMusic: Bool {
     (phase == .compact || phase == .peek) && hasTemp && s.musicActive
   }
 
-  /// Ключ контента: при смене ключа старый контент уходит, новый входит.
-  /// Музыка в compact и в раскрытом виде — один слой: элементы перелетают.
+  /// Content key: when the key changes, the old content leaves and the new one enters.
+  /// Music in compact and expanded form is one layer: elements fly between them.
   var contentKey: String {
     switch phase {
     case .banner:
@@ -462,9 +462,9 @@ final class IslandModel {
     }
   }
 
-  // MARK: - Изменение состояния
+  // MARK: - State changes
 
-  /// Одна точка входа: пружина выбирается по росту площади, если не задана явно.
+  /// Single entry point: the spring is picked by area growth unless given explicitly.
   func apply(_ spring: T.SpringTok? = nil, _ mutate: (inout IslandState) -> Void) {
     var n = s
     mutate(&n)
@@ -477,7 +477,7 @@ final class IslandModel {
   func holdToast(_ on: Bool) {
     guard s.toastHold != on else { return }
     if on, np.title.isEmpty { return }
-    komoriLog("наведение на трек: \(on ? "показал" : "убрал") название")
+    komoriLog("hover on track: title \(on ? "shown" : "hidden")")
     apply(on ? T.morphOpen : nil) { $0.toastHold = on; $0.trackToast = on }
   }
 
@@ -490,9 +490,9 @@ final class IslandModel {
     openedByPointer = byPointer
     slidePages = false
     eqHover = false
-    // С компакта или баннера полки открываем полку на прилетевшем (правило 1).
-    // «Последнюю» (по умолчанию, Alex 18.12): всегда вкладка, открытая перед закрытием, даже с компакта.
-    // В остальных режимах компакт с активностью открывает свою вкладку.
+    // From the shelf compact view or banner, open the shelf on the new item (rule 1).
+    // "Last" (default, Alex Dec 18): always the tab that was open before closing, even from a compact view.
+    // In other modes a compact view with an activity opens its own tab.
     let pref = Prefs.shared.openTab
     let last = pref == "Последнюю"
     let arrived = page == nil && !last ? s.shelf?.itemID : nil
@@ -507,19 +507,19 @@ final class IslandModel {
     }
   }
 
-  // MARK: - Какую вкладку открыть (SPEC §«Открытие острова», решение Alex 16.12)
+  // MARK: - Which tab to open (SPEC "Opening the island", Alex's decision Dec 16)
 
-  /// Вкладку выбрали руками — держится ещё 30 с после закрытия, чтобы быстрое открыть-закрыть не сбивало.
+  /// A tab chosen by hand sticks for another 30 s after closing, so a quick open-close doesn't reset it.
   private var manualPage: Page?
   private var manualUntil: Date = .distantPast
 
-  /// Вкладка, открытая перед последним закрытием (переживает перезапуск).
+  /// The tab open before the last close (survives a restart).
   static var lastPage: Page? {
     get { (UserDefaults.standard.object(forKey: "lastPage") as? Int).flatMap(Page.init(rawValue:)) }
     set { UserDefaults.standard.set(newValue?.rawValue, forKey: "lastPage") }
   }
 
-  /// Вкладка активности, которая сейчас показана компактом (музыка, таймер, событие, AirPods). nil — компакта нет.
+  /// The activity tab currently shown as a compact view (music, timer, event, AirPods). nil = no compact view.
   func compactPage() -> Page? {
     guard phase == .compact || phase == .peek else { return nil }
     if s.device?.kind == .airpods { return .music }
@@ -532,14 +532,14 @@ final class IslandModel {
 
   func openPage() -> Page {
     let now = Date()
-    // 5. Ручной выбор.
+    // 5. Manual choice.
     if let m = manualPage, now < manualUntil { return m }
-    // 1. Свежее событие: прилёт на полку меньше минуты назад; AirPods — к плееру (выбор вывода звука).
+    // 1. Fresh event: something landed on the shelf less than a minute ago; AirPods go to the player (output choice).
     if let first = store.items.first, now.timeIntervalSince(first.created) < 60 { return .shelf }
     if s.device?.kind == .airpods { return .music }
-    // 2–3. Играет музыка или пауза меньше 5 минут — плеер.
+    // 2–3. Music playing or paused for less than 5 minutes: the player.
     if s.session && (np.playing || now.timeIntervalSince(np.lastPlayingAt) < 300) { return .music }
-    // 4. Ничего не играет: полка, если в ней что-то есть, иначе последний плеер.
+    // 4. Nothing playing: the shelf if it has something, otherwise the last player.
     return store.items.isEmpty ? .music : .shelf
   }
 
@@ -564,7 +564,7 @@ final class IslandModel {
     manualUntil = .distantFuture
     pageDir = p.rawValue > s.page.rawValue ? 1 : -1
     slidePages = true
-    // Сначала меняем тип перехода, затем страницу (иначе уходящий слой возьмёт старый переход).
+    // Change the transition type first, then the page (otherwise the leaving layer takes the old transition).
     DispatchQueue.main.async {
       self.apply(T.page) {
         $0.routeOpen = false
@@ -580,8 +580,8 @@ final class IslandModel {
     setPage(all[(i + d + all.count) % all.count])
   }
 
-  /// Чип в полосе плеера ведёт в сам виджет (Alex, 20.12): у крипты, погоды и нагрузки — на страницу деталей,
-  /// у календаря — на вкладку календаря, у остальных — к их плитке на вкладке виджетов.
+  /// A chip in the player strip leads to the widget itself (Alex, Dec 20): crypto, weather and load go to the details page,
+  /// calendar to the calendar tab, everything else to its tile on the widgets tab.
   func openWidget(_ c: WidgetConfig) {
     let w = WidgetStore.shared
     holdOpen()
@@ -597,7 +597,7 @@ final class IslandModel {
     }
   }
 
-  /// «Назад» на вкладке виджетов; из деталей, открытых чипом плеера, — обратно в плеер.
+  /// "Back" on the widgets tab; from details opened by a player chip, back to the player.
   func widgetsBack() {
     let w = WidgetStore.shared
     let home = w.mode == .detail && w.detailFromPlayer
@@ -606,13 +606,13 @@ final class IslandModel {
     if home { setPage(.music) }
   }
 
-  /// Виджеты → состояние острова: высота вкладки и полоса под плеером.
+  /// Widgets → island state: tab height and the strip under the player.
   func syncWidgets() {
     let w = WidgetStore.shared
     let h = WidgetsPage.height(w)
     let strip = w.strip
     let sheet = w.stripOpen.flatMap { id in strip.first { $0.id == id } }.map { WidgetStrip.sheetHeight($0) } ?? 0
-    // Остров уменьшается под курсором — не закрываемся.
+    // The island shrinks under the pointer: don't close.
     if s.expanded, (s.page == .widgets && h < s.widgetsH) || sheet < s.stripSheet || strip.count < s.stripN { holdOpen() }
     apply(T.page) {
       $0.widgetsH = h
@@ -634,7 +634,7 @@ final class IslandModel {
     apply { $0.routeOpen = open; $0.sleepOpen = false }
   }
 
-  /// Таймер → состояние острова (раз в тик и после нажатий).
+  /// Timer → island state (every tick and after presses).
   func syncTimer() {
     TimerStore.shared.tick()
     let t = TimerStore.shared.phase
@@ -644,10 +644,10 @@ final class IslandModel {
   }
 
   private var calCheckedAt = Date.distantPast
-  /// Календарь: раз в минуту перечитываем события; карточка, строки сетки и компакт «10 мин».
+  /// Calendar: re-read events once a minute; card, grid rows and the "10 min" compact view.
   func syncCalendar() {
     let c = CalendarStore.shared
-    // Пока висит баннер подключения — проверяем чаще: вернулись из Настроек, и всё подтянулось.
+    // While the connect banner is showing, check more often: back from Settings and everything comes in.
     if Date().timeIntervalSince(c.refreshedAt) > (c.connect != nil ? 3 : 60) { c.refresh() }
     let card = true
     let rows = c.rows
@@ -659,12 +659,12 @@ final class IslandModel {
     apply { $0.calCard = card; $0.calRows = rows; $0.calSoon = soon; $0.calBanner = banner; $0.calList = list }
   }
 
-  /// Синхронизация с «Сейчас играет»: появление/уход compact анимируется пружиной контейнера.
+  /// Sync with Now Playing: the compact view appearing/leaving is animated by the container spring.
   func syncMusic() {
-    // Трек сменился, пока остров в компакте: на пару секунд показываем название под нотчем.
+    // The track changed while the island is compact: show the title under the notch for a couple of seconds.
     Lyrics.shared.sync(np)
     let key = np.title + "\u{1}" + np.artist
-    // Включили музыку после паузы (хоткей, AirPods) — тоже показываем, что заиграло.
+    // Music started after a pause (hotkey, AirPods): show what started playing too.
     let started = np.playing && !wasPlaying
     if np.playing != wasPlaying { AudioLevels.shared.setActive(np.playing) }
     wasPlaying = np.playing
@@ -672,7 +672,7 @@ final class IslandModel {
       let first = lastTrackKey.isEmpty
       lastTrackKey = key
       if !first && !np.title.isEmpty && (np.showsCompact || np.playing) && (phase == .compact || phase == .idle) && !hasTemp {
-        // Один круг бегущей строки без пауз (Alex, 16.12): закрываем, когда начало вернулось на место.
+        // One marquee loop without pauses (Alex, Dec 16): close when the start is back in place.
         let w = ((np.title + "  " + np.artist) as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold)]).width
         let box = notch.width + 2 * T.compactSide - 24
         let plan = Marquee<EmptyView>.oncePlan(textW: w)
@@ -693,17 +693,17 @@ final class IslandModel {
     }
   }
 
-  // MARK: - HUD и устройства
+  // MARK: - HUD and devices
 
   private var powerEventAt: CFTimeInterval = 0
 
   func showHUD(_ h: HudState) {
-    // macOS сам меняет яркость, когда подключают или снимают зарядку. Это не действие человека:
-    // 4 с после события зарядки HUD яркости не показываем, баннер зарядки важнее.
+    // macOS changes the brightness by itself when the charger is connected or removed. That's not a user action:
+    // for 4 s after a charging event the brightness HUD isn't shown; the charging banner matters more.
     if h.kind == .brightness, CACurrentMediaTime() - powerEventAt < 4 { return }
     hudUntil = CACurrentMediaTime() + T.hudHide / 1000
     if s.hud != nil {
-      // Уже на экране — меняем только значение, без морфинга контейнера.
+      // Already on screen: change only the value, without morphing the container.
       withAnimation(T.spring(T.contentIn)) { s.hud = h }
     } else {
       apply { $0.hud = h; $0.peeking = false }
@@ -715,22 +715,22 @@ final class IslandModel {
     apply(T.morphOpen) {
       if kind == .charging || kind == .unplugged, $0.hud?.kind == .brightness { $0.hud = nil }
       $0.device = DeviceEvent(kind: kind)
-      // Зарядка — только компакт, без раскрытого баннера (решение Alex, 16.12). AirPods — с баннером.
+      // Charging is compact only, without the expanded banner (Alex's decision, Dec 16). AirPods get a banner.
       $0.deviceBanner = !$0.expanded && (kind == .airpods || kind == .airdrop)
       $0.peeking = false
     }
   }
 
-  // MARK: - Полка
+  // MARK: - Shelf
 
   func syncShelf() {
-    // Удалённые строки из выделения убираем.
+    // Remove deleted rows from the selection.
     let ids = Set(store.items.map(\.id))
     if !shelfSelection.isSubset(of: ids) { shelfSelection.formIntersection(ids) }
     apply { $0.shelfCount = store.items.count; $0.shelfSelected = shelfSelection.count }
   }
 
-  // MARK: Первый запуск (Figma, раздел 08)
+  // MARK: First launch (Figma, section 08)
 
   func startOnboarding() {
     clearSelection()
@@ -743,7 +743,7 @@ final class IslandModel {
     }
   }
 
-  /// Шаг вперёд; уже выданные разрешения пропускаем сами.
+  /// Step forward; permissions already granted are skipped automatically.
   func onboardNext() {
     guard var step = s.onboard else { return }
     step += 1
@@ -765,7 +765,7 @@ final class IslandModel {
     apply(T.contentIn) { $0.translateH = h }
   }
 
-  /// «Скопировать» в переводе: остров сворачивается в компакт «Скопировано» на 1,5 с.
+  /// "Copy" in Translate: the island collapses into a "Copied" compact view for 1.5 s.
   func translatedCopied() {
     collapse()
     apply(T.morphOpen) { $0.lineBanner = LineBannerEvent(kind: .translated) }
@@ -782,14 +782,14 @@ final class IslandModel {
     apply(T.morphClose) { $0.onboard = nil; $0.onboardDenied = false }
   }
 
-  // MARK: Пачка (Figma, раздел 09)
+  // MARK: Batch (Figma, section 09)
 
-  /// Выделенные строки полки. ⌘-клик добавляет/убирает, ⇧-клик — диапазон от последнего, Esc снимает.
+  /// Selected shelf rows. ⌘-click adds/removes, ⇧-click selects a range from the last one, Esc clears.
   var shelfSelection: Set<UUID> = [] {
     didSet { if oldValue.count != shelfSelection.count { apply(T.contentIn) { $0.shelfSelected = shelfSelection.count } } }
   }
   var shelfAnchor: UUID?
-  /// Пачку тащат наружу — выбранные строки бледнеют.
+  /// The batch is being dragged out: the selected rows fade.
   var batchDragging = false
 
   var selecting: Bool { !shelfSelection.isEmpty }
@@ -806,9 +806,9 @@ final class IslandModel {
     }
   }
 
-  /// Остров сжался под курсором (удалили пачку, очистили полку) — не закрываемся из-за этого.
+  /// The island shrank under the pointer (batch deleted, shelf cleared): don't close because of that.
   @ObservationIgnored var holdOpenUntil: CFTimeInterval = 0
-  /// Высота, которую остров реально занял на экране (меряется из вида), и ключ принудительной перерисовки.
+  /// The height the island actually takes on screen (measured from the view), and a key to force a redraw.
   @ObservationIgnored var renderedHeight: CGFloat = 0
   var redrawKey = 0
   func redraw() { withAnimation(T.spring(T.morphClose)) { redrawKey += 1 } }
@@ -823,7 +823,7 @@ final class IslandModel {
   var selectedItems: [ShelfItem] { store.items.filter { shelfSelection.contains($0.id) } }
 
   func shelfArrived(_ item: ShelfItem, count: Int = 1) {
-    // Копия с iPhone (Флоу 14): свой компакт с иконкой iPhone, для ссылки — баннер «iPhone / только что».
+    // Copied on iPhone (Flow 14): its own compact view with the iPhone icon; for a link, the "iPhone / just now" banner.
     if item.source == .iphone {
       apply(T.morphOpen) {
         $0.shelfCount = store.items.count
@@ -841,12 +841,12 @@ final class IslandModel {
     }
     apply(T.morphOpen) {
       $0.shelfCount = store.items.count
-      // Над раскрытой полкой новая строка просто въезжает в список.
+      // Over the expanded shelf, the new row simply slides into the list.
       guard !$0.expanded else { return }
       $0.shelf = ShelfEvent(itemID: item.id, count: count)
-      // Обычное копирование (⌘C) — частое и тихое: сразу компакт в одну строку, без раскрытого баннера.
-      // Копирование и пипетка — свой выбор, по умолчанию только компакт (Alex, 17.12).
-      // Всё, что пришло через буфер обмена (в том числе слой или картинка, скопированные в Figma), — тоже «копирование».
+      // Regular copying (⌘C) is frequent and quiet: straight to a one-line compact view, without the expanded banner.
+      // Copying and the eyedropper have their own setting, compact only by default (Alex, Dec 17).
+      // Anything that came through the clipboard (including a layer or image copied in Figma) also counts as "copying".
       let quick = [.clipboard, .eyedropper, .figma].contains(item.source)
       $0.shelfBanner = (quick ? Prefs.shared.copyBanner : Prefs.shared.arrivalBanner) == "Полный баннер"
       $0.peeking = false
@@ -868,14 +868,14 @@ final class IslandModel {
   func setDrop(_ d: DropState?) {
     guard d != s.drop else { return }
     if let d, s.drop != nil {
-      // Над островом / мимо — только подсветка рамки, без морфинга контейнера.
+      // Over the island / outside: only the border highlight, without morphing the container.
       withAnimation(T.spring(T.press)) { s.drop = d }
       return
     }
     apply { $0.drop = d; $0.peeking = false }
   }
 
-  /// Истечение TTL (вызывается из тика контроллера).
+  /// TTL expiry (called from the controller's tick).
   func expireTimers() {
     let now = CACurrentMediaTime()
     if s.trackToast && ((now >= toastUntil && !s.toastHold) || s.expanded || s.peeking || hasTemp || s.hud != nil) {
@@ -930,7 +930,7 @@ struct ShelfSwipe: Equatable {
   var id: UUID
   var dx: CGFloat
   var tracking: Bool
-  /// Открытая кнопка «Удалить» — 76 pt; дальше 150 pt — отпустил, и строка удаляется (как в Почте).
+  /// The open "Delete" button is 76 pt; past 150 pt, release and the row is deleted (like in Mail).
   static let reveal: CGFloat = 76
   static let deleteAt: CGFloat = 150
 }

@@ -5,7 +5,7 @@ import EventKit
 import ServiceManagement
 import SwiftUI
 
-/// Настройки (Figma, раздел 10). Хранятся в UserDefaults, читаются там, где поведение.
+/// Settings (Figma, section 10). Stored in UserDefaults, read where the behaviour lives.
 @Observable
 final class Prefs {
   static let shared = Prefs()
@@ -13,49 +13,49 @@ final class Prefs {
 
   private func b(_ k: String, _ def: Bool) -> Bool { d.object(forKey: k) as? Bool ?? def }
 
-  // Основные
+  // General
   var hoverOpen: Bool { didSet { d.set(hoverOpen, forKey: "p.hoverOpen") } }
   var hoverDelay: Int { didSet { d.set(hoverDelay, forKey: "p.hoverDelay"); T.hoverOpen = Double(hoverDelay) } }
-  /// «Как в системе» / «Всегда» / «Никогда».
+  /// "As in system" / "Always" / "Never".
   var reduceMotion: String { didSet { d.set(reduceMotion, forKey: "p.reduceMotion"); applyMotion() } }
-  /// Экран без выреза: «Рисовать нотч 185×32» / «Не показывать».
+  /// Screen without a notch: "Draw notch 185×32" / "Don't show".
   var noNotchScreens: String { didSet { d.set(noNotchScreens, forKey: "p.noNotch"); onScreensChange?() } }
   var openTab: String { didSet { d.set(openTab, forKey: "p.openTab") } }
-  /// Не показывать остров на скриншотах и записи экрана (по умолчанию выключено, как у других утилит нотча).
+  /// Hide the island from screenshots and screen recordings (off by default, like other notch utilities).
   var hideFromCapture: Bool { didSet { d.set(hideFromCapture, forKey: "p.hideCapture"); onWindowsChange?() } }
-  /// Остров поверх экрана блокировки.
+  /// The island above the lock screen.
   var lockScreen: Bool { didSet { d.set(lockScreen, forKey: "p.lockScreen"); onWindowsChange?() } }
-  /// Высота острова: на экране с вырезом 0 — «как вырез», на экране без выреза — от 24 до 40, по умолчанию 32.
+  /// Island height: on a notched screen 0 means "same as the notch"; on a screen without a notch 24 to 40, default 32.
   var heightNotch: Int { didSet { d.set(heightNotch, forKey: "p.heightNotch"); onScreensChange?() } }
   var heightPlain: Int { didSet { d.set(heightPlain, forKey: "p.heightPlain"); onScreensChange?() } }
   @ObservationIgnored var onWindowsChange: (() -> Void)?
 
-  /// Язык интерфейса: "en" (по умолчанию) или "ru".
+  /// Interface language: "en" (default) or "ru".
   var language: String { didSet { d.set(language, forKey: "p.language"); onLanguageChange?() } }
   @ObservationIgnored var onLanguageChange: (() -> Void)?
 
-  // Полка
+  // Shelf
   var catchFigma: Bool { didSet { d.set(catchFigma, forKey: "p.catchFigma") } }
-  /// Читать ли лимиты агента (Alex, 18.12): по умолчанию всё включено.
+  /// Whether to read each agent's limits (Alex, Dec 18): everything is on by default.
   var limitsClaude: Bool { didSet { d.set(limitsClaude, forKey: "p.limits.claude"); LimitsStore.shared.refresh() } }
   var limitsChatGPT: Bool { didSet { d.set(limitsChatGPT, forKey: "p.limits.chatgpt"); LimitsStore.shared.refresh() } }
   var catchDownloads: Bool { didSet { d.set(catchDownloads, forKey: "p.catchDownloads") } }
   var catchScreens: Bool { didSet { d.set(catchScreens, forKey: "p.catchScreens") } }
   var catchClipboard: Bool { didSet { d.set(catchClipboard, forKey: "p.catchClipboard") } }
-  /// Копии с iPhone (общий буфер) — на полку с пометкой и компактом. По умолчанию включено (Alex, 18.12).
+  /// Copies from iPhone (Universal Clipboard) go to the shelf with a label and a compact view. On by default (Alex, Dec 18).
   var iphoneClipboard: Bool { didSet { d.set(iphoneClipboard, forKey: "p.iphoneClipboard") } }
-  /// Часы хранения: 1, 24, 168.
+  /// Retention hours: 1, 24, 168.
   var keepHours: Int { didSet { d.set(keepHours, forKey: "p.keepHours") } }
-  /// «Только для файлов» / «Всегда» / «Никогда».
-  /// Файлы (скриншоты, Figma, Загрузки, перетащенное): полный баннер или только компакт.
+  /// "Files only" / "Always" / "Never".
+  /// Files (screenshots, Figma, Downloads, dropped): full banner or compact only.
   var arrivalBanner: String { didSet { d.set(arrivalBanner, forKey: "p.banner") } }
-  /// Копирование в буфер и пипетка (Alex, 17.12): по умолчанию только компакт.
+  /// Copying to the clipboard and the eyedropper (Alex, Dec 17): compact only by default.
   var copyBanner: String { didSet { d.set(copyBanner, forKey: "p.copyBanner") } }
   var aiNames: Bool { didSet { d.set(aiNames, forKey: "p.aiNames") } }
 
-  // Музыка
+  // Music
   var liveEq: Bool { didSet { d.set(liveEq, forKey: "p.liveEq") } }
-  /// Текст песни под названием (LRCLIB).
+  /// Lyrics under the title (LRCLIB).
   var lyrics: Bool { didSet { d.set(lyrics, forKey: "p.lyrics"); Lyrics.shared.sync(NowPlaying.shared) } }
 
   var onboarded: Bool { didSet { d.set(onboarded, forKey: "p.onboarded") } }
@@ -66,7 +66,7 @@ final class Prefs {
     get { SMAppService.mainApp.status == .enabled }
     set {
       do { if newValue { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } }
-      catch { komoriLog("вход в систему: \(error.localizedDescription)") }
+      catch { komoriLog("login item: \(error.localizedDescription)") }
       loginTick += 1
     }
   }
@@ -94,7 +94,7 @@ final class Prefs {
     iphoneClipboard = b("p.iphoneClipboard", true)
     keepHours = d.object(forKey: "p.keepHours") as? Int ?? 24
     let oldBanner = d.string(forKey: "p.banner")
-    // Раньше тут при каждом запуске снова ставился «Полный баннер», и выбор «Только компакт» терялся (Alex, 17.12).
+    // This used to reset to "Full banner" on every launch, losing the "Compact only" choice (Alex, Dec 17).
     arrivalBanner = ["Полный баннер", "Только компакт"].contains(oldBanner ?? "") ? oldBanner! : (oldBanner == "Никогда" ? "Только компакт" : "Полный баннер")
     copyBanner = d.string(forKey: "p.copyBanner") ?? "Только компакт"
     aiNames = b("p.aiNames", true)
@@ -114,7 +114,7 @@ final class Prefs {
   }
 }
 
-/// Четыре доступа из первого запуска и настроек: что выдано и куда идти за остальным.
+/// The four permissions from first launch and settings: what's granted and where to go for the rest.
 @Observable
 final class Permissions: NSObject, CBCentralManagerDelegate {
   static let shared = Permissions()
@@ -203,7 +203,7 @@ final class Permissions: NSObject, CBCentralManagerDelegate {
     granted[.calendar] = EKEventStore.authorizationStatus(for: .event) == .fullAccess && EKEventStore.authorizationStatus(for: .reminder) == .fullAccess
   }
 
-  /// Пока открыт первый запуск или настройки — раз в секунду смотрим, не выдали ли доступ.
+  /// While first launch or settings are open, check once a second whether access was granted.
   func watch(_ on: Bool) {
     timer?.invalidate(); timer = nil
     refresh()
@@ -211,7 +211,7 @@ final class Permissions: NSObject, CBCentralManagerDelegate {
     timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.refresh() }
   }
 
-  /// Запросить: системный диалог там, где он есть, иначе — Настройки на нужной странице.
+  /// Request: the system dialog where there is one, otherwise System Settings on the right page.
   func request(_ k: Kind) {
     switch k {
     case .accessibility:
@@ -221,14 +221,14 @@ final class Permissions: NSObject, CBCentralManagerDelegate {
       if CBManager.authorization == .notDetermined { bt = CBCentralManager(delegate: self, queue: .main) }
       else { NSWorkspace.shared.open(k.settingsURL) }
     case .folders:
-      // Первое чтение папки само вызывает вопрос macOS — два раза, про Загрузки и про Рабочий стол.
+      // The first folder read triggers the macOS prompt by itself: twice, for Downloads and for Desktop.
       let fm = FileManager.default
       _ = try? fm.contentsOfDirectory(atPath: fm.urls(for: .downloadsDirectory, in: .userDomainMask)[0].path)
       _ = try? fm.contentsOfDirectory(atPath: fm.urls(for: .desktopDirectory, in: .userDomainMask)[0].path)
     case .screen:
       if !CGRequestScreenCaptureAccess() { NSWorkspace.shared.open(k.settingsURL) }
     case .calendar:
-      // Два системных вопроса подряд: календари, потом напоминания. Уже запрещённое — открываем Настройки.
+      // Two system prompts in a row: calendars, then reminders. If already denied, open System Settings.
       let denied: Set<EKAuthorizationStatus> = [.denied, .restricted]
       if denied.contains(EKEventStore.authorizationStatus(for: .event)) || denied.contains(EKEventStore.authorizationStatus(for: .reminder)) {
         NSWorkspace.shared.open(k.settingsURL)

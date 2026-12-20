@@ -4,7 +4,7 @@ import SwiftUI
 let green = Color(red: 0x34 / 255, green: 0xC7 / 255, blue: 0x59 / 255)
 let red = Color(red: 0xFF / 255, green: 0x45 / 255, blue: 0x3A / 255)
 
-/// Фото устройств (PNG из littlebyteorg/apple-device-images).
+/// Device photos (PNGs from littlebyteorg/apple-device-images).
 struct DeviceImage: View {
   let name: String
   let size: CGFloat
@@ -20,7 +20,7 @@ struct DeviceImage: View {
   }
 }
 
-/// Кольцо заряда.
+/// Charge ring.
 struct Ring: View {
   let value: Double
   var size: CGFloat = 18
@@ -40,7 +40,7 @@ struct Ring: View {
   }
 }
 
-// MARK: - HUD громкости и яркости (320×58)
+// MARK: - Volume and brightness HUD (320×58)
 
 struct HudView: View {
   let hud: HudState
@@ -48,7 +48,7 @@ struct HudView: View {
   var body: some View {
     let v = hud.muted ? 0 : hud.value
     VStack(spacing: 3) {
-      // Верхняя строка — только в «ушах»: слева живая иконка, справа число.
+      // The top row lives only in the "ears": a live icon on the left, the number on the right.
       HStack {
         Group {
           switch hud.kind {
@@ -73,7 +73,7 @@ struct HudView: View {
   }
 }
 
-/// Полоса 8 pt с 15 делениями.
+/// An 8 pt bar with 15 segments.
 struct HudBar: View {
   let value: Double
   var body: some View {
@@ -96,7 +96,7 @@ struct HudBar: View {
   }
 }
 
-/// Динамик: выкл → одна волна → две волны.
+/// Speaker: off → one wave → two waves.
 struct SpeakerIcon: View {
   let v: Double
   var body: some View {
@@ -110,7 +110,7 @@ struct SpeakerIcon: View {
   }
 }
 
-/// Подсветка клавиатуры: Linear, когда выключена, Bold и ярче с уровнем.
+/// Keyboard backlight: Linear when off, Bold and brighter with the level.
 struct KeyboardLightIcon: View {
   let v: Double
   var body: some View {
@@ -125,7 +125,7 @@ struct KeyboardLightIcon: View {
   }
 }
 
-/// Солнце: лучи растут и ярче, иконка поворачивается на уровень × 90°.
+/// Sun: the rays grow and get brighter, the icon rotates by level × 90°.
 struct SunIcon: View {
   let v: Double
   var body: some View {
@@ -137,8 +137,8 @@ struct SunIcon: View {
   }
 }
 
-// MARK: - Баннер устройства: одна строка, как зарядка в Dynamic Island (400×40)
-// Слева иконка устройства, справа «55 %» и батарейка того же цвета. Камера в центре свободна.
+// MARK: - Device banner: one line, like charging in Dynamic Island (400×40)
+// Device icon on the left, "55 %" and a battery of the same colour on the right. The camera in the centre stays clear.
 
 struct DeviceBannerView: View {
   let event: DeviceEvent
@@ -149,7 +149,7 @@ struct DeviceBannerView: View {
   var body: some View {
     HStack(spacing: 0) {
       if event.kind == .airdrop {
-        // AirDrop отправлен: слева ✓, справа системный значок AirDrop.
+        // AirDrop sent: ✓ on the left, the system AirDrop icon on the right.
         Image(systemName: "checkmark.circle.fill").font(.system(size: 20)).foregroundStyle(.white)
           .scaleEffect(shown || T.reducedMotion ? 1 : 0.5).opacity(shown ? 1 : 0)
           .animation(T.spring(T.released), value: shown)
@@ -161,7 +161,7 @@ struct DeviceBannerView: View {
         .opacity(shown ? 1 : 0)
         .animation(T.spring(T.released), value: shown)
       Spacer(minLength: 0)
-      // Процент — только внутри батарейки (Figma, 17.12): 32×15, без «%».
+      // The percentage lives only inside the battery (Figma, Dec 17): 32×15, no "%".
       PillBattery(level: level, color: tint, fill: shown, w: 32, h: 15, radius: 4.5,
                   number: Int((level * 100).rounded()))
         .stagger(shown, 1)
@@ -179,14 +179,14 @@ struct DeviceBannerView: View {
     }
   }
 
-  /// Зелёный — заряжается или всё хорошо; белый приглушённый — от батареи; красный — меньше 20 %.
+  /// Green: charging or all good; dimmed white: on battery; red: below 20 %.
   private var tint: Color {
     if level < 0.2 && event.kind != .charging { return red }
     return event.kind == .unplugged ? .white.opacity(0.6) : green
   }
 }
 
-/// Батарейка как в iOS: светлая заливка уровня, остаток — та же краска приглушённо, носик справа.
+/// Battery like in iOS: a light level fill, the rest in the same paint dimmed, the nub on the right.
 struct PillBattery: View {
   let level: Double
   let color: Color
@@ -194,7 +194,7 @@ struct PillBattery: View {
   var w: CGFloat = 32
   var h: CGFloat = 17
   var radius: CGFloat = 5
-  /// Число процента внутри корпуса (Figma, раздел 03, 17.12): чёрное, SF Pro Bold 10, по центру.
+  /// The percentage number inside the body (Figma, section 03, Dec 17): black, SF Pro Bold 10, centred.
   var number: Int? = nil
 
   var body: some View {
@@ -221,7 +221,7 @@ struct PillBattery: View {
   }
 }
 
-/// Строки баннера появляются каскадом (y 6 → 0).
+/// Banner rows appear in a cascade (y 6 → 0).
 extension View {
   func stagger(_ shown: Bool, _ i: Int) -> some View {
     self
@@ -231,7 +231,7 @@ extension View {
   }
 }
 
-/// Батарея: заполняется от 0 до уровня, молния влетает пружиной и центрируется по зелёному уровню.
+/// Battery: fills from 0 to the level, the bolt flies in with a spring and centres on the green level.
 struct BatteryGlyph: View {
   let level: Double
   let charging: Bool
@@ -267,7 +267,7 @@ struct BatteryGlyph: View {
   }
 }
 
-// MARK: - Compact устройства
+// MARK: - Device compact view
 
 struct DeviceCompactView: View {
   let event: DeviceEvent
@@ -303,9 +303,9 @@ struct DeviceCompactView: View {
       let avg = ((pods.left ?? 1) + (pods.right ?? 1)) / 2
       Ring(value: avg, size: 18, color: avg < 0.2 ? red : green)
     case .charging, .unplugged:
-      // Процент и батарейка, которая заливается до уровня при появлении (как в референсе с iOS).
+      // Percentage and a battery that fills up to the level when it appears (as in the iOS reference).
       let tint: Color = power.level < 0.2 && event.kind != .charging ? red : (event.kind == .charging ? green : .white.opacity(0.6))
-      // Без «%»: число внутри батарейки 27×13 (Figma, раздел 03, Alex 17.12).
+      // No "%": the number is inside a 27×13 battery (Figma, section 03, Alex Dec 17).
       PillBattery(level: power.level, color: tint, fill: filled, w: 27, h: 13, radius: 4,
                   number: Int((power.level * 100).rounded()))
         .padding(.horizontal, 3)
@@ -314,12 +314,12 @@ struct DeviceCompactView: View {
   }
 }
 
-// MARK: - Страница «Зарядка»
+// MARK: - Charging page
 
 struct DevicesPage: View {
   static let height: CGFloat = 32 + 8 + 124 + T.pad
   @Bindable var model: IslandModel
-  // Плитки появляются вместе со страницей тем же переходом, что плеер и полка, — без своей лесенки.
+  // Tiles appear together with the page using the same transition as the player and the shelf, without their own stagger.
   private let shown = true
 
   var body: some View {
@@ -426,9 +426,9 @@ struct DeviceTile: View {
   }
 }
 
-// MARK: - Круг split
+// MARK: - Split circle
 
-/// Вторая активность — круг ⌀32 справа, «отпочковывается» от острова.
+/// The second activity is a ⌀32 circle on the right that "buds off" the island.
 struct SplitBubble: View {
   let np: NowPlaying
   var body: some View {
@@ -446,7 +446,7 @@ struct SplitBubble: View {
   }
 }
 
-/// Compact смены раскладки: слева системная иконка раскладки (как в строке меню), справа код языка.
+/// Layout-switch compact view: the system layout icon on the left (as in the menu bar), the language code on the right.
 struct LayoutCompactView: View {
   let code: String
   let icon: NSImage?
@@ -458,7 +458,7 @@ struct LayoutCompactView: View {
     HStack(spacing: 0) {
       Group {
         if caps {
-          // Caps Lock: вкл — capslock.fill и «ABC» белым, выкл — capslock и «abc» на 55%.
+          // Caps Lock: on is capslock.fill and "ABC" in white, off is capslock and "abc" at 55%.
           Image(systemName: on ? "capslock.fill" : "capslock").font(.system(size: 15, weight: .semibold))
         } else if let icon {
           Image(nsImage: icon).renderingMode(.template).resizable().interpolation(.high).aspectRatio(contentMode: .fit)

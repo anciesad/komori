@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Первый запуск (Figma, раздел 08): остров вырастает из нотча — привет, четыре разрешения
-/// (каждое можно пропустить), «не выдано» со ссылкой в Настройки, «готово» — и сворачивается в нотч.
+/// First launch (Figma, section 08): the island grows out of the notch: hello, four permissions
+/// (each can be skipped), "not granted" with a link to System Settings, "done", and it collapses into the notch.
 struct OnboardView: View {
   @Bindable var model: IslandModel
   private let perms = Permissions.shared
@@ -28,7 +28,7 @@ struct OnboardView: View {
     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { model.onboardHeight($0) }
     .frame(maxHeight: .infinity, alignment: .top)
     .foregroundStyle(.white)
-    // Выдали доступ — сами идём дальше. Вернулись к острову без доступа — показываем «не выдано».
+    // Access granted: move on by ourselves. Came back to the island without access: show "not granted".
     .onChange(of: kind.flatMap { perms.granted[$0] }) { _, ok in
       if ok == true, askedAt != nil { askedAt = nil; model.onboardNext() }
     }
@@ -38,7 +38,7 @@ struct OnboardView: View {
     }
   }
 
-  // MARK: Шапка: «Komori» слева, справа «Привет», точки шагов или «Готово».
+  // MARK: Header: "Komori" on the left, on the right "Hello", step dots or "Done".
 
   private var header: some View {
     HStack {
@@ -62,7 +62,7 @@ struct OnboardView: View {
     .padding(.bottom, 6)
   }
 
-  // MARK: Страницы
+  // MARK: Pages
 
   @ViewBuilder private var page: some View {
     if step == 0 {
@@ -142,11 +142,11 @@ struct OnboardView: View {
   ] }
 }
 
-// MARK: - Детали
+// MARK: - Details
 
 private struct Card<C: View>: View {
   let h: CGFloat
-  /// У картинки-привета фон — «рабочий стол», иначе чёрный остров на чёрном не видно.
+  /// The hello image has a "desktop" background, otherwise a black island on black isn't visible.
   var fill: Color = Color.white.opacity(0.07)
   @ViewBuilder let content: () -> C
   var body: some View {
@@ -228,8 +228,8 @@ private struct WideButton: View {
   }
 }
 
-/// Вырез → компакт → раскрытый плеер. Картинки — эталонные кадры из Figma (раздел 01 и 03, рыбная песня
-/// «Тёплый свет»), они один в один с приложением. Масштаб общий, 0,32 от настоящего размера.
+/// Notch → compact → expanded player. The images are reference frames from Figma (sections 01 and 03, placeholder song
+/// «Тёплый свет»), matching the app one to one. A shared scale of 0.32 of the real size.
 private struct GrowIllustration: View {
   static let k: CGFloat = 0.32
   private func shot(_ name: String, _ w: CGFloat, _ h: CGFloat) -> some View {
@@ -252,7 +252,7 @@ private struct GrowIllustration: View {
   }
 }
 
-/// Системный диалог-набросок: значок Komori с бейджем доступа, строки текста, две кнопки.
+/// Sketch of a system dialog: the Komori icon with an access badge, lines of text, two buttons.
 private struct DialogIllustration: View {
   let kind: Permissions.Kind
   var body: some View {
@@ -279,7 +279,7 @@ private struct DialogIllustration: View {
   }
 }
 
-/// «Не выдано»: строка Komori с выключенным переключателем, как в Настройках.
+/// "Not granted": the Komori row with its switch off, as in System Settings.
 private struct DeniedSwitch: View {
   var body: some View {
     HStack(spacing: 10) {

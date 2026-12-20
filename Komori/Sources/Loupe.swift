@@ -1,13 +1,13 @@
 import AppKit
 import ScreenCaptureKit
 
-/// Своя пипетка вместо NSColorSampler (на macOS 27 системная лупа у Komori не возвращает цвет).
-/// Снимок экрана замораживается, поверх — прозрачное окно с круглой лупой 11×11 пикселей и HEX.
-/// Клик — цвет, Esc или правый клик — отмена. Ответ приходит ровно один раз.
+/// Our own eyedropper instead of NSColorSampler (on macOS 27 the system loupe doesn't return a colour to Komori).
+/// The screen capture is frozen, with a transparent window on top showing a round 11×11 pixel loupe and the HEX.
+/// Click picks the colour, Esc or right-click cancels. The answer arrives exactly once.
 @MainActor
 final class Loupe {
   static let shared = Loupe()
-  /// Цвет под курсором, пока лупа открыта — для живого образца в нотче.
+  /// The colour under the pointer while the loupe is open, for the live swatch in the notch.
   var onHover: ((NSColor) -> Void)?
   private var window: LoupeWindow?
   private var done: ((NSColor?) -> Void)?
@@ -16,11 +16,11 @@ final class Loupe {
   func pick(on screen: NSScreen, _ completion: @escaping (NSColor?) -> Void) {
     finish(nil)
     done = completion
-    // Ни одного вызова прав (CGPreflight/CGRequest/снимок) на главном потоке: SkyLight ждёт tccd
-    // без таймаута, и на главном потоке это вешало весь остров.
+    // Not a single permission call (CGPreflight/CGRequest/capture) on the main thread: SkyLight waits for tccd
+    // with no timeout, and on the main thread this froze the whole island.
     Task { @MainActor in
       guard let image = await Self.capture(screen) else {
-        komoriLog("пипетка: снимка нет — закрываю")
+        komoriLog("eyedropper: no screenshot, closing")
         finish(nil)
         return
       }
@@ -28,8 +28,8 @@ final class Loupe {
     }
   }
 
-  /// Снимок экрана в фоне и с таймаутом: проверка прав в SkyLight может ждать tccd бесконечно,
-  /// и на главном потоке это вешало весь остров.
+  /// Screen capture in the background with a timeout: SkyLight's permission check can wait for tccd forever,
+  /// and on the main thread this froze the whole island.
   private static func capture(_ screen: NSScreen) async -> CGImage? {
     typealias Fn = @convention(c) (CGDirectDisplayID) -> Unmanaged<CGImage>?
     guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID,
@@ -44,10 +44,10 @@ final class Loupe {
         resumed = true
         cont.resume(returning: img)
       }
-      // ScreenCaptureKit: права проверяет replayd. Старые CG-вызовы (CGPreflight, CGDisplayCreateImage)
-      // на macOS 27 у Komori висят в SkyLight на проверке прав без ответа.
-      // Снимок через системную утилиту screencapture: у Komori на macOS 27 и CG-вызовы, и ответы
-      // ScreenCaptureKit внутри процесса не возвращаются, а утилита отрабатывает за доли секунды.
+      // ScreenCaptureKit: replayd checks the permissions. The old CG calls (CGPreflight, CGDisplayCreateImage)
+      // hang for Komori on macOS 27 inside SkyLight's permission check, with no answer.
+      // Capture through the system screencapture tool: for Komori on macOS 27 both the CG calls and the in-process
+      // ScreenCaptureKit replies never return, while the tool finishes in a fraction of a second.
       DispatchQueue.global(qos: .userInteractive).async {
         let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("komori-loupe.png")
         try? FileManager.default.removeItem(at: url)
@@ -55,15 +55,15 @@ final class Loupe {
         p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
         let n = (NSScreen.screens.firstIndex(where: { ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID) == id }) ?? 0) + 1
         p.arguments = ["-x", "-D", "\(n)", url.path]
-        do { try p.run() } catch { komoriLog("пипетка: screencapture не запустился"); resume(nil); return }
+        do { try p.run() } catch { komoriLog("eyedropper: screencapture didn't start"); resume(nil); return }
         p.waitUntilExit()
         let img = CGImageSourceCreateWithURL(url as CFURL, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
-        if img == nil { komoriLog("пипетка: снимка нет, код \(p.terminationStatus)") }
+        if img == nil { komoriLog("eyedropper: no screenshot, code \(p.terminationStatus)") }
         resume(img)
       }
       DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
         lock.lock(); let late = !resumed; lock.unlock()
-        if late { komoriLog("пипетка: снимок экрана не ответил за 3 с") }
+        if late { komoriLog("eyedropper: the screenshot didn't respond within 3 s") }
         resume(nil)
       }
     }
@@ -91,7 +91,7 @@ final class Loupe {
       return e
     }
     refresh(screen)
-    komoriLog("пипетка: лупа показана, окно \(w.frame), экран \(screen.frame), снимок \(image.width)×\(image.height)")
+    komoriLog("eyedropper: loupe shown, window \(w.frame), screen \(screen.frame), snapshot \(image.width)×\(image.height)")
   }
 
   private func finish(_ c: NSColor?) {
@@ -117,7 +117,7 @@ final class LoupeWindow: NSPanel {
     isOpaque = false
     backgroundColor = .clear
     hasShadow = false
-    // Сама лупа не попадает в снимки — так снимок можно обновлять, пока она открыта.
+    // The loupe itself is excluded from captures, so the capture can be refreshed while it's open.
     sharingType = .none
     acceptsMouseMovedEvents = true
     collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
@@ -131,7 +131,7 @@ final class LoupeView: NSView {
   private var image: CGImage
   private var rep: NSBitmapImageRep
 
-  /// Свежий снимок экрана: лупа живая, а не застывший кадр момента открытия.
+  /// A fresh screen capture: the loupe is live, not a frozen frame from the moment it opened.
   func update(_ img: CGImage) {
     image = img
     rep = NSBitmapImageRep(cgImage: img)
@@ -161,7 +161,7 @@ final class LoupeView: NSView {
     addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeAlways, .inVisibleRect], owner: self))
     follow?.invalidate()
     guard window != nil else { return }
-    // Окно фонового приложения не всегда получает mouseMoved — следим за курсором сами, 120 Гц.
+    // A background app's window doesn't always get mouseMoved, so we track the pointer ourselves at 120 Hz.
     let t = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] _ in self?.trackCursor() }
     RunLoop.main.add(t, forMode: .common)
     follow = t
@@ -187,7 +187,7 @@ final class LoupeView: NSView {
   override func rightMouseDown(with e: NSEvent) { onPick?(nil) }
   override func keyDown(with e: NSEvent) { if e.keyCode == 53 { onPick?(nil) } else { super.keyDown(with: e) } }
 
-  /// Пиксель снимка под точкой вида (у снимка начало сверху слева).
+  /// The capture pixel under a view point (the capture's origin is top left).
   private func pixel(_ p: CGPoint) -> (Int, Int) {
     let x = Int((p.x * scale).rounded(.down))
     let y = Int(((bounds.height - p.y) * scale).rounded(.down))
@@ -215,7 +215,7 @@ final class LoupeView: NSView {
     ctx.addPath(circle); ctx.clip()
     ctx.interpolationQuality = .none
     if let sub = image.cropping(to: crop) {
-      // Края экрана: обрезанный кусок меньше 11×11 — ставим его на своё место в сетке.
+      // Screen edges: a cropped piece smaller than 11×11 is placed at its spot in the grid.
       let dx = CGFloat(Int(crop.minX) < 0 ? -Int(crop.minX) : 0) * cell
       let dyTop = CGFloat(Int(crop.minY) < 0 ? -Int(crop.minY) : 0) * cell
       let dst = CGRect(x: r.minX + dx, y: r.maxY - dyTop - CGFloat(sub.height) * cell,
@@ -232,7 +232,7 @@ final class LoupeView: NSView {
     ctx.strokePath()
     ctx.restoreGState()
 
-    // Центральный пиксель и обводка круга.
+    // Centre pixel and the circle outline.
     let c = CGRect(x: r.minX + CGFloat(half) * cell, y: r.minY + CGFloat(half) * cell, width: cell, height: cell)
     ctx.setLineWidth(1.5)
     ctx.setStrokeColor(NSColor.black.cgColor); ctx.stroke(c.insetBy(dx: -0.75, dy: -0.75))
@@ -240,7 +240,7 @@ final class LoupeView: NSView {
     ctx.addPath(CGPath(ellipseIn: r.insetBy(dx: 1, dy: 1), transform: nil))
     ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.9).cgColor); ctx.setLineWidth(2); ctx.strokePath()
 
-    // HEX под лупой.
+    // HEX under the loupe.
     if let col = color(at: p) {
       Loupe.shared.onHover?(col.usingColorSpace(.sRGB) ?? col)
       let hex = (col.usingColorSpace(.sRGB) ?? col).hexString

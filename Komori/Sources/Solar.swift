@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Иконки Solar (iconify, MIT/CC BY 4.0) из SVG в Resources/Icons.
-/// Правило дизайнера: неактивные — Linear, активные — Bold, в плеере — Bold Duotone.
+/// Solar icons (iconify, MIT/CC BY 4.0) from the SVGs in Resources/Icons.
+/// The designer's rule: inactive is Linear, active is Bold, in the player Bold Duotone.
 enum SolarCache {
   private static var cache: [String: NSImage] = [:]
 
@@ -12,7 +12,7 @@ enum SolarCache {
     if let url = Res.url("Icons/\(name).svg"), let i = NSImage(contentsOf: url) {
       img = i
     } else {
-      NSLog("Komori: нет иконки \(name)")
+      NSLog("Komori: missing icon \(name)")
       img = NSImage(size: NSSize(width: 24, height: 24))
     }
     img.isTemplate = true

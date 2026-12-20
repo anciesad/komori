@@ -3,7 +3,7 @@ import CoreAudio
 import Foundation
 import Observation
 
-/// Выводы звука и громкость через CoreAudio: настоящие устройства, настоящая системная громкость.
+/// Audio outputs and volume through CoreAudio: real devices, real system volume.
 @Observable
 final class AudioOutputs {
   static let shared = AudioOutputs()
@@ -39,7 +39,7 @@ final class AudioOutputs {
     volume = Double(Self.volume(of: id) ?? Float(volume))
   }
 
-  /// Громкость меняют из самого острова (ползунок) — HUD в этот момент не нужен.
+  /// The volume is being changed from the island itself (slider), so no HUD is needed right now.
   @ObservationIgnored var selfChangeUntil = Date.distantPast
 
   func setVolume(_ v: Double) {
@@ -65,7 +65,7 @@ final class AudioOutputs {
     muted = on
   }
 
-  /// Подписка на смену устройства, громкости и списка — нужна и HUD (этап 2).
+  /// Subscription to device, volume and device-list changes; the HUD needs it too (stage 2).
   @ObservationIgnored var onVolumeChange: ((Double, Bool) -> Void)?
 
   private func startListening() {
@@ -107,7 +107,7 @@ final class AudioOutputs {
   }
 
   private func refreshCurrent() {
-    selfChangeUntil = Date().addingTimeInterval(0.6) // смена устройства меняет громкость — это не нажатие клавиши
+    selfChangeUntil = Date().addingTimeInterval(0.6) // switching devices changes the volume; that is not a key press
     current = Self.defaultOutput()
     volume = Double(Self.volume(of: current) ?? Float(volume))
     muted = Self.isMuted(current)
@@ -151,7 +151,7 @@ final class AudioOutputs {
     return ids.compactMap { id in
       guard hasOutput(id), let name = string(id, kAudioObjectPropertyName) else { return nil }
       let transport = uint(id, kAudioDevicePropertyTransportType)
-      // Виртуальные и агрегатные устройства (Zoom, Teams, BlackHole) в списке не нужны.
+      // Virtual and aggregate devices (Zoom, Teams, BlackHole) don't belong in the list.
       if transport == kAudioDeviceTransportTypeVirtual || transport == kAudioDeviceTransportTypeAggregate { return nil }
       let lower = name.lowercased()
       let kind: Device.Kind

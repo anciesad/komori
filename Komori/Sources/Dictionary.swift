@@ -4,8 +4,8 @@ import NaturalLanguage
 import SwiftUI
 import Translation
 
-/// Определение языка для перевода: короткие слова («dog») распознаватель путает с редкими языками.
-/// Ограничиваем выбор языками, которые умеет системный перевод, и подсказываем английский и язык системы.
+/// Language detection for translation: the recogniser confuses short words ("dog") with rare languages.
+/// Limit the choice to languages the system translator supports, and hint English and the system language.
 enum LangDetect {
   static func detect(_ text: String, supported: [Locale.Language]) -> Locale.Language? {
     let r = NLLanguageRecognizer()
@@ -15,7 +15,7 @@ enum LangDetect {
     r.languageHints = [NLLanguage("en"): 0.4, NLLanguage(sys): 0.4]
     r.processString(text)
     let best = r.languageHypotheses(withMaximum: 1).first
-    // Неуверенно (одно-два слова): решаем по письму — кириллица = язык системы с кириллицей или русский, латиница = английский.
+    // Uncertain (one or two words): decide by script: Cyrillic = the system's Cyrillic language or Russian, Latin = English.
     if best == nil || best!.value < 0.5 {
       let cyr = text.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
       let latin = text.unicodeScalars.contains { ("a"..."z").contains(Character($0).lowercased().first!) }
@@ -26,8 +26,8 @@ enum LangDetect {
   }
 }
 
-/// Другие значения слова из словарей macOS («Словарь», двуязычные Oxford): публичный DCSCopyTextDefinition, офлайн.
-/// Работает, когда для языка слова включён двуязычный словарь; иначе пусто — остаётся только перевод.
+/// More meanings of a word from macOS dictionaries (Dictionary, bilingual Oxford): public DCSCopyTextDefinition, offline.
+/// Works when a bilingual dictionary is enabled for the word's language; otherwise empty and only the translation remains.
 enum WordSenses {
   private static var cache: [String: [String]] = [:]
 
@@ -38,21 +38,21 @@ enum WordSenses {
     let all = cache[key] ?? {
       let r = DCSCopyTextDefinition(nil, w as CFString, CFRange(location: 0, length: (w as NSString).length))
       let cyr = ["ru", "uk", "be", "bg", "sr", "kk"].contains(target.languageCode?.identifier ?? "")
-      // EN → кириллица: англо-русский Oxford. RU → EN: тот же словарь в обратную сторону — работает,
-      // если в «Словаре» «Русский — английский» стоит выше толкового «Русского».
+      // EN → Cyrillic: English–Russian Oxford. RU → EN: the same dictionary in reverse; it works
+      // if in Dictionary "Russian–English" is placed above the monolingual "Russian".
       let text = r.map { $0.takeRetainedValue() as String } ?? ""
       let srcCyr = w.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
       let dst = target.languageCode?.identifier ?? ""
       let src = srcCyr ? "ru" : (LangDetect.detect(w, supported: []).flatMap { $0.languageCode?.identifier } ?? "en")
-      // EN ↔ RU — проверенные разборы; остальные пары — общий разбор по письму и языку.
+      // EN ↔ RU: tested parsers; other pairs use generic parsing by script and language.
       let v = cyr && src == "en" ? parse(text, word: w)
         : (src == "ru" && dst == "en" ? ruParse(text) : genericParse(text, word: w, src: src, dst: dst))
-      if !v.isEmpty { cache[key] = v } // пустое не запоминаем: словари могли переставить
+      if !v.isEmpty { cache[key] = v } // don't cache empty results: dictionaries may have been reordered
       return v
     }()
     let m = main.lowercased().trimmingCharacters(in: .punctuationCharacters)
     let out = Array(all.filter { $0.lowercased() != m }.prefix(6))
-    // Меньше двух чистых вариантов — чипы не показываем.
+    // Fewer than two clean options: don't show chips.
     return out.count >= 2 ? out : []
   }
 
@@ -61,13 +61,13 @@ enum WordSenses {
     return r.map { $0.takeRetainedValue() as String }
   }
 
-  /// Русско-английская статья → короткие английские переводы.
+  /// Russian–English entry → short English translations.
   static func ruParse(_ raw: String, depth: Int = 0) -> [String] {
     var s = raw.replacingOccurrences(of: "\u{0301}", with: "")
     let posRx = "(?:(?:masculine|feminine|neuter|plural) noun|(?:imperfective|perfective) verb|adjective|adverb|pronoun|preposition|conjunction|particle|interjection|predicative|numeral)"
-    // Только русско-английская статья: в ней есть помета части речи по-английски.
+    // Only a Russian–English entry: it has a part-of-speech label in English.
     guard let posR = s.range(of: posRx, options: .regularExpression) else { return [] }
-    // «imperfective verb of уменьшить» — статья-ссылка: берём переводы у видовой пары.
+    // "imperfective verb of уменьшить" is a cross-reference entry: take the translations from the aspect pair.
     let tail = String(s[posR.upperBound...]).trimmingCharacters(in: .whitespaces)
     if depth == 0, tail.hasPrefix("of "), let ref = tail.dropFirst(3).split(separator: " ").first, let d = def(String(ref)) {
       return ruParse(d, depth: 1)
@@ -96,15 +96,15 @@ enum WordSenses {
     return out
   }
 
-  /// Текст статьи → основные короткие переводы главных значений (1–2 слова): без транскрипции, помет,
-  /// примеров, фразовых значений и совершенного вида. Пока для переводов на кириллицу (англо-русский Oxford).
+  /// Entry text → the main short translations of the main senses (1–2 words): no transcription, labels,
+  /// examples, phrasal meanings and perfective forms. For now, for translations into Cyrillic (English–Russian Oxford).
   static func parse(_ raw: String, word: String) -> [String] {
     var s = raw.replacingOccurrences(of: "\u{0301}", with: "")
     guard let first = s.firstIndex(of: "|"), let second = s[s.index(after: first)...].firstIndex(of: "|") else { return [] }
     s = String(s[s.index(after: second)...])
     let pos = "noun|verb|adjective|adverb|pronoun|preposition|conjunction|interjection|exclamation|abbreviation"
     func rx(_ p: String) -> NSRegularExpression { try! NSRegularExpression(pattern: p) }
-    // Примеры: после ▸ до начала следующего значения — номер, часть речи или приклеенная помета «вес(lower)».
+    // Examples: after ▸ up to the start of the next sense: a number, a part of speech or an attached label like «вес(lower)».
     let marker = rx("(\\s\\d{1,2}\\s|\\S\\((?=[a-z])|\\s(?:transitive |intransitive |plural )?(?:\(pos))\\s)")
     let chunks = s.components(separatedBy: "▸")
     var kept = chunks[0]
@@ -117,12 +117,12 @@ enum WordSenses {
     }
     var k = kept
     func rep(_ p: String, _ w: String) { k = k.replacingOccurrences(of: p, with: w, options: .regularExpression) }
-    // Значения только с примерами («4 (informal): lucky dog …») — пропускаем.
+    // Senses that are only examples ("4 (informal): lucky dog …") are skipped.
     rep("\\)\\s*:.*?(?=\\s\\d{1,2}\\s\\(|\\s;\\s|$)", ";")
-    // Глаголы: «(уменьшать (impf))/ (уменьшить (pf))» — берём только несовершенный вид.
+    // Verbs: «(уменьшать (impf))/ (уменьшить (pf))»: take only the imperfective.
     rep("/\\s*\\([^()]*\\(pf\\)[^()]*\\)", "")
     rep("\\((?:impf|pf|indet|det|m|f|nt|n|attr|m pl|f pl|pl|informal|figurative|colloquial)\\)", "")
-    // Скобки с переводом внутри — раскрываем, пометы на латинице и грамматику («до чего») — убираем.
+    // Brackets with a translation inside are unwrapped; Latin-script labels and grammar («до чего») are removed.
     rep("\\(([А-Яа-яЁё][А-Яа-яЁё\\s-]*?)\\s*\\)(?=\\s*(?:;|,|$|\\s\\d|\\s\\())", "$1")
     rep("\\([^()]*\\)", ";")
     rep("(?:^|\\s)\\d{1,2}(?=\\s)", ";")
@@ -141,7 +141,7 @@ enum WordSenses {
   }
 }
 
-/// Чипы значений (Figma «Перевод · одно слово»): white 8%, r8, pad 5/9, 12 Medium white 85%, перенос, gap 6. Клик копирует.
+/// Sense chips (Figma "Translate · single word"): white 8%, r8, pad 5/9, 12 Medium white 85%, wrapping, gap 6. Click copies.
 struct SenseChips: View {
   let senses: [String]
   let copied: (String) -> Void
@@ -170,7 +170,7 @@ private struct SenseChip: View {
   }
 }
 
-/// Простая раскладка «в строку с переносом».
+/// A simple wrapping row layout.
 struct FlowRows: Layout {
   var spacing: CGFloat = 6
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -197,11 +197,11 @@ struct FlowRows: Layout {
   }
 }
 
-/// Двуязычные словари Apple для пары «язык ↔ английский» (каталог MobileAsset словарей macOS, 18.12)
-/// и подсказка «Включите другие значения слова», когда нужный словарь выключен или стоит не первым.
+/// Apple's bilingual dictionaries for "language ↔ English" pairs (macOS dictionary MobileAsset catalogue, Dec 18)
+/// and the "Turn on more word meanings" hint when the needed dictionary is off or not first in order.
 enum DictSetup {
   static let ids: [String: String] = ["ar": "com.apple.dictionary.ar-en.oup", "bn": "com.apple.dictionary.bn-en.oup", "ca": "com.apple.dictionary.ca-en.oup", "cs": "com.apple.dictionary.cs-en.oup", "da": "com.apple.dictionary.da-en.oup", "de": "com.apple.dictionary.OxfordGerman", "el": "com.apple.dictionary.el-en.oup", "es": "com.apple.dictionary.OxfordSpanish", "fi": "com.apple.dictionary.fi-en.oup", "fr": "com.apple.dictionary.OxfordFrench", "he": "com.apple.dictionary.he-en.oup", "hi": "com.apple.dictionary.hi-en.oup", "hr": "com.apple.dictionary.hr-en.oup", "hu": "com.apple.dictionary.hu-en.oup", "id": "com.apple.dictionary.id-en.oup", "it": "com.apple.dictionary.OxfordItalian", "ja": "com.apple.dictionary.ja-en.WISDOM", "kk": "com.apple.dictionary.kk-en.oup", "ko": "com.apple.dictionary.ko-en.NewAce", "ms": "com.apple.dictionary.ms-en.oup", "nl": "com.apple.dictionary.nl-en.oup", "no": "com.apple.dictionary.no-en.oup", "pl": "com.apple.dictionary.pl-en.oup", "pt": "com.apple.dictionary.pt-en.oup", "ru": "com.apple.dictionary.OxfordRussian", "sk": "com.apple.dictionary.sk-en.oup", "sv": "com.apple.dictionary.sv-en.oup", "th": "com.apple.dictionary.th-en.oup", "tr": "com.apple.dictionary.tr-en.oup", "uk": "com.apple.dictionary.uk-en.oup", "vi": "com.apple.dictionary.vi-en.oup", "zh": "com.apple.dictionary.zh_CN-en.OCD"]
-  /// Где Komori уже умеет разбирать статьи: EN → кириллица и RU → EN.
+  /// Where Komori can already parse entries: EN → Cyrillic and RU → EN.
   private static func parsable(src: String, dst: String) -> Bool {
     (src == "en" && ids[dst] != nil) || (dst == "en" && ids[src] != nil)
   }
@@ -213,7 +213,7 @@ enum DictSetup {
     set { UserDefaults.standard.set(newValue, forKey: "dict.hintHidden") }
   }
 
-  /// Порядок включённых словарей в приложении «Словарь» (его же настройки; только читаем).
+  /// Order of enabled dictionaries in the Dictionary app (its own settings; read only).
   private static var active: [String] {
     CFPreferencesAppSynchronize("com.apple.DictionaryServices" as CFString)
     return CFPreferencesCopyAppValue("DCSActiveDictionaries" as CFString, "com.apple.DictionaryServices" as CFString) as? [String] ?? []
@@ -225,20 +225,20 @@ enum DictSetup {
     return ids[s == "en" ? d : s]
   }
 
-  /// Состояние для пары: nil — словаря нет или всё настроено.
+  /// State for a pair: nil means there is no dictionary or everything is set up.
   static func hint(src: Locale.Language, dst: Locale.Language) -> Hint? {
     guard let id = id(src: src, dst: dst) else { return nil }
     let s = src.languageCode?.identifier ?? "", d = dst.languageCode?.identifier ?? ""
     let other = s == "en" ? d : s
     let name = (Lang.locale.localizedString(forLanguageCode: other)?.capitalized ?? other) + " — " +
       (Lang.locale.localizedString(forLanguageCode: "en") ?? "English")
-    // Википедия и словарь Apple не мешают: в них почти нет обычных слов.
+    // Wikipedia and Apple's dictionary don't get in the way: they have almost no ordinary words.
     let list = active.filter { !$0.contains("wikipedia") && $0 != "com.apple.dictionary.AppleDictionary" }
     guard let i = list.firstIndex(of: id) else { return Hint(name: name, enabled: false) }
     return i == 0 ? nil : Hint(name: name, enabled: true)
   }
 
-  /// Для настроек: включено ли для ru ↔ en (основная пара).
+  /// For settings: whether ru ↔ en (the main pair) is enabled.
   static var settingsStatus: Hint? {
     hint(src: Locale.Language(identifier: "en"), dst: Locale.Language(identifier: Locale.current.language.languageCode?.identifier ?? "ru"))
   }
@@ -250,7 +250,7 @@ enum DictSetup {
   }
 }
 
-/// Блок «Включите другие значения слова» (Figma 188:18956): white 5%, r8, pad 10, gap 8; два шага и «Открыть Словарь».
+/// "Turn on more word meanings" block (Figma 188:18956): white 5%, r8, pad 10, gap 8; two steps and "Open Dictionary".
 struct DictHintView: View {
   let hint: DictSetup.Hint
   let close: () -> Void
@@ -296,7 +296,7 @@ struct DictHintView: View {
 }
 
 
-// MARK: - Общий разбор двуязычных статей
+// MARK: - Generic parsing of bilingual entries
 
 enum Script { case latin, cyrillic, cjk, kana, hangul, other }
 func script(of lang: String) -> Script {
@@ -323,21 +323,21 @@ func matches(_ t: String, _ s: Script) -> Bool {
   }
 }
 
-/// Любая двуязычная статья (текст DCS): примеры после ▸ отбрасываем, пометы в скобках убираем,
-/// оставляем короткие куски на языке перевода (по письму и, для одинакового письма, по распознаванию языка).
+/// Any bilingual entry (DCS text): examples after ▸ are dropped, bracketed labels removed,
+/// short pieces in the target language are kept (by script and, when the script is the same, by language detection).
 func genericParse(_ raw: String, word: String, src: String, dst: String) -> [String] {
   var s = raw.replacingOccurrences(of: "\u{0301}", with: "")
   let chunks = s.components(separatedBy: "▸")
   var k = chunks[0]
-  // Японский WISDOM: пример заканчивается точкой («a beautiful woman.pretty …»), дальше снова переводы.
+  // Japanese WISDOM: an example ends with a full stop ("a beautiful woman.pretty …"), then translations follow again.
   let jp = src == "ja" || dst == "ja"
-  // Начало следующего значения: номер, ①…⑳ (китайский), приклеенная помета «вес(lower)», у японского — точка.
+  // Start of the next sense: a number, ①…⑳ (Chinese), an attached label like «вес(lower)», a full stop in Japanese.
   let marker = try! NSRegularExpression(pattern: jp ? "(\\s\\d{1,2}\\s|[\u{2460}-\u{2473}]|\\S\\((?=[a-z])|\\.(?=\\S))" : "(\\s\\d{1,2}\\s|[\u{2460}-\u{2473}]|\\S\\((?=[a-z]))")
   for c in chunks.dropFirst() {
     let ns = c as NSString
     if let m = marker.firstMatch(in: c, range: NSRange(location: 0, length: ns.length)) {
       let st = ns.substring(with: m.range).first.map { !$0.isWhitespace && $0 != "(" } == true ? m.range.location + 1 : m.range.location
-      // WORD CHOICE в японском — описание оттенков, не переводы: пропускаем кусок целиком.
+      // WORD CHOICE in Japanese describes nuances, not translations: skip the whole piece.
       if jp && c.contains("WORD CHOICE") { continue }
       k += " ; " + ns.substring(from: st)
     }
@@ -345,7 +345,7 @@ func genericParse(_ raw: String, word: String, src: String, dst: String) -> [Str
   s = k
   if jp, let r = s.range(of: "WORD CHOICE") { s = String(s[..<r.lowerBound]) + ";" + (s[r.upperBound...].components(separatedBy: ".").last ?? "") }
   if dst == "en" { s = s.folding(options: .diacriticInsensitive, locale: nil) } // góod-lòoking → good-looking
-  // Части речи и пометы — разделители (китайский: «美丽 měilì adjective beautiful»).
+  // Parts of speech and labels act as separators (Chinese: «美丽 měilì adjective beautiful»).
   s = s.replacingOccurrences(of: "\\b(?:masculine |feminine |neuter |plural |transitive |intransitive |reflexive )?(?:noun|verb|adjective|adverb|pronoun|preposition|conjunction|interjection|exclamation|abbreviation|countable|uncountable|invariable|informal|formal|ironic|figurative|colloquial|dated|literary|pejorative|slang)\\b", with: ";", options: .regularExpression)
   for p in ["‹[^›]*›", "\\([^()]*\\)", "（[^（）]*）", "【[^】]*】", "〔[^〕]*〕", "\\[[^\\]]*\\]", "«[^»]*»", "《[^》]*》", "\\|[^|]*\\|"] {
     s = s.replacingOccurrences(of: p, with: ";", options: .regularExpression)
@@ -364,7 +364,7 @@ func genericParse(_ raw: String, word: String, src: String, dst: String) -> [Str
     guard matches(t, ds), t.lowercased() != word.lowercased() else { continue }
     if words.contains(where: { stop.contains($0.lowercased()) }) { continue }
     if ds == ss {
-      // Одно письмо (например, немецкий ↔ английский): различаем языки распознаванием.
+      // Same script (e.g. German ↔ English): tell the languages apart with language detection.
       let r = NLLanguageRecognizer()
       r.languageConstraints = [NLLanguage(src), NLLanguage(dst)]
       r.processString(t)

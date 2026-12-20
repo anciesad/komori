@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import Carbon.HIToolbox
 
-/// Сочетание клавиш: Carbon-код клавиши + Carbon-модификаторы. Пустое (key < 0) = выключено.
+/// Keyboard shortcut: Carbon key code + Carbon modifiers. Empty (key < 0) = disabled.
 struct Combo: Codable, Equatable {
   var key: Int
   var mods: Int
@@ -17,7 +17,7 @@ struct Combo: Codable, Equatable {
     if f.contains(.control) { m |= controlKey }
     if f.contains(.option) { m |= optionKey }
     if f.contains(.shift) { m |= shiftKey }
-    let fn = (0x60...0x7A).contains(Int(e.keyCode)) // F-клавиши можно без модификаторов
+    let fn = (0x60...0x7A).contains(Int(e.keyCode)) // F-keys are allowed without modifiers
     guard m & (cmdKey | controlKey | optionKey) != 0 || fn else { return nil }
     self.init(key: Int(e.keyCode), mods: m)
   }
@@ -40,7 +40,7 @@ struct Combo: Codable, Equatable {
       kVK_F9: "F9", kVK_F10: "F10", kVK_F11: "F11", kVK_F12: "F12", kVK_F13: "F13", kVK_F14: "F14", kVK_F15: "F15",
       kVK_F16: "F16", kVK_F17: "F17", kVK_F18: "F18", kVK_F19: "F19", kVK_F20: "F20"]
     if let n = special[k] { return n }
-    // Буква по текущей раскладке ASCII-совместимой (ABC/US), чтобы ⌘I не превращалось в ⌘Ш.
+    // The letter in the current ASCII-compatible layout (ABC/US), so ⌘I doesn't turn into ⌘Ш.
     guard let src = TISCopyCurrentASCIICapableKeyboardLayoutInputSource()?.takeRetainedValue(),
           let ptr = TISGetInputSourceProperty(src, kTISPropertyUnicodeKeyLayoutData) else { return "?" }
     let data = Unmanaged<CFData>.fromOpaque(ptr).takeUnretainedValue() as Data
@@ -57,9 +57,9 @@ struct Combo: Codable, Equatable {
   }
 }
 
-/// Глобальные сочетания через Carbon RegisterEventHotKey: работают без «Универсального доступа»
-/// и не видят остальных нажатий (в отличие от глобального монитора клавиш).
-/// Каждое — по имени, со значением по умолчанию; своё сочетание хранится в UserDefaults и меняется в настройках.
+/// Global shortcuts through Carbon RegisterEventHotKey: they work without Accessibility
+/// and don't see other key presses (unlike a global key monitor).
+/// Each one has a name and a default; a custom shortcut is stored in UserDefaults and changed in settings.
 @Observable final class HotKeys {
   static let shared = HotKeys()
 
@@ -106,7 +106,7 @@ struct Combo: Codable, Equatable {
     apply(n)
   }
 
-  /// Новое сочетание из настроек. nil — вернуть по умолчанию. Возвращает имя, у которого такое уже стоит.
+  /// New shortcut from settings. nil restores the default. Returns the name that already uses this shortcut.
   @discardableResult
   func set(_ n: Name, _ c: Combo?) -> Name? {
     let new = c ?? n.defaultCombo
@@ -115,11 +115,11 @@ struct Combo: Codable, Equatable {
     if c == nil { UserDefaults.standard.removeObject(forKey: "hotkey." + n.rawValue) }
     else if let d = try? JSONEncoder().encode(new) { UserDefaults.standard.set(d, forKey: "hotkey." + n.rawValue) }
     apply(n)
-    komoriLog("хоткей \(n.rawValue): \(new.isNone ? "выключен" : new.label)")
+    komoriLog("hotkey \(n.rawValue): \(new.isNone ? "off" : new.label)")
     return nil
   }
 
-  /// Пока пишем новое сочетание — свои хоткеи снимаем, иначе Carbon съест нажатие до записи.
+  /// While a new shortcut is being recorded, our hotkeys are unregistered, otherwise Carbon eats the key press before recording.
   func suspend(_ on: Bool) {
     suspended = on
     for n in Name.allCases { apply(n) }
@@ -133,11 +133,11 @@ struct Combo: Codable, Equatable {
     let id = UInt32(Name.allCases.firstIndex(of: n)! + 1)
     let st = RegisterEventHotKey(UInt32(c.key), UInt32(c.mods), EventHotKeyID(signature: OSType(0x5348_4D41), id: id), // 'SHMA'
                                  GetApplicationEventTarget(), 0, &ref)
-    if st != noErr { komoriLog("хоткей \(n.rawValue): не зарегистрирован (\(st))") }
+    if st != noErr { komoriLog("hotkey \(n.rawValue): not registered (\(st))") }
     refs[n] = ref
   }
 
-  /// Для отладки (komorictl hotkey): нажать сочетание программно.
+  /// For debugging (komorictl hotkey): press the shortcut programmatically.
   func fire(_ n: Name) { actions[n]?() }
 
   private func installHandler() {
@@ -159,8 +159,8 @@ struct Combo: Codable, Equatable {
   }
 }
 
-/// Поле записи сочетания, как в системных настройках: клик — «Нажмите сочетание», Esc — отмена,
-/// ⌫ — выключить, крестик сбоку — вернуть по умолчанию.
+/// Shortcut recorder field, like in System Settings: click shows "Press shortcut", Esc cancels,
+/// ⌫ disables it, the cross on the side restores the default.
 struct HotKeyRecorder: View {
   let name: HotKeys.Name
   var keys = HotKeys.shared
@@ -211,8 +211,8 @@ struct HotKeyRecorder: View {
   }
 }
 
-/// Подсветка клавиатуры через частный CoreBrightness.KeyboardBrightnessClient (как делают другие утилиты нотча).
-/// Нет класса или клавиатуры с подсветкой — просто ничего не делаем.
+/// Keyboard backlight through the private CoreBrightness.KeyboardBrightnessClient (as other notch utilities do).
+/// No class or no backlit keyboard: just do nothing.
 enum KeyboardLight {
   private static let client: NSObject? = {
     _ = dlopen("/System/Library/PrivateFrameworks/CoreBrightness.framework/CoreBrightness", RTLD_NOW)
@@ -244,7 +244,7 @@ enum KeyboardLight {
     _ = f(c, sel, Float(max(0, min(1, v))), id)
   }
 
-  /// Шаг клавишами подсветки; возвращает новый уровень для HUD.
+  /// One step with the backlight keys; returns the new level for the HUD.
   static func change(_ d: Double) -> Double? {
     guard let cur = level else { return nil }
     let n = max(0, min(1, (cur / abs(d)).rounded() * abs(d) + d))

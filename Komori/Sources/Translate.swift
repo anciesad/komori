@@ -3,16 +3,16 @@ import NaturalLanguage
 import SwiftUI
 import Translation
 
-/// Перевод выделенного (Флоу 14, вариант A). Выделил текст в любом приложении, ⌃⌥T — остров раскрывается
-/// в страницу «Перевод»: оригинал сверху, перевод под ним, «Скопировать» и «Заменить».
-/// Перевод офлайн через системный Translation; язык оригинала определяем сами, целевой по умолчанию — язык системы.
+/// Translate the selection (Flow 14, option A). Select text in any app, press ⌃⌥T and the island expands
+/// into the Translate page: the original on top, the translation below, Copy and Replace.
+/// Offline translation through the system Translation framework; we detect the source language ourselves, the target defaults to the system language.
 @Observable
 final class Translator {
   static let shared = Translator()
 
   enum State: Equatable {
     case idle, working, done
-    /// Нет языкового пакета: какой язык нужен.
+    /// No language pack: which language is needed.
     case needsPack(Locale.Language)
     case failed(String)
   }
@@ -22,17 +22,17 @@ final class Translator {
   var senses: [String] = []
   var state: State = .idle
   var from: Locale.Language?
-  /// Куда переводим на самом деле: если оригинал уже на выбранном языке — на английский (или на русский).
+  /// The actual target language: if the original is already in the chosen language, translate into English (or Russian).
   var actual: Locale.Language?
   var to: Locale.Language {
     didSet { UserDefaults.standard.set(to.minimalIdentifier, forKey: "translate.to"); if !source.isEmpty { run() } }
   }
-  /// Языки, на которые можно переводить (для меню в шапке).
+  /// Languages available as targets (for the header menu).
   var targets: [Locale.Language] = []
-  /// Для «Скачать»: SwiftUI-конфигурация, под которой система покажет загрузку пакета.
+  /// For "Download": a SwiftUI configuration under which the system shows the pack download.
   var download: TranslationSession.Configuration?
 
-  /// Поле, где было выделение: туда «Заменить» подставит перевод.
+  /// The field where the selection was: Replace puts the translation there.
   @ObservationIgnored private var field: AXUIElement?
   @ObservationIgnored private var app: NSRunningApplication?
   @ObservationIgnored private var task: Task<Void, Never>?
@@ -48,9 +48,9 @@ final class Translator {
     }
   }
 
-  // MARK: Выделение
+  // MARK: Selection
 
-  /// Забрать выделенный текст: сначала через Универсальный доступ, иначе копированием ⌘C с возвратом буфера.
+  /// Grab the selected text: through Accessibility first, otherwise by copying with ⌘C and restoring the clipboard.
   func grabSelection(_ done: @escaping (String?) -> Void) {
     app = NSWorkspace.shared.frontmostApplication
     field = nil
@@ -65,7 +65,7 @@ final class Translator {
         done(s); return
       }
     }
-    // Браузеры и Electron часто не отдают выделение — копируем сами и возвращаем буфер как был.
+    // Browsers and Electron often don't expose the selection: copy it ourselves and restore the clipboard.
     let pb = NSPasteboard.general
     let saved = Self.snapshot(pb)
     let before = pb.changeCount
@@ -78,7 +78,7 @@ final class Translator {
     }
   }
 
-  // MARK: Перевод
+  // MARK: Translation
 
   func start(_ text: String) {
     source = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -92,7 +92,7 @@ final class Translator {
     let detected = LangDetect.detect(text, supported: targets)
     from = detected
     senses = []
-    // Текст уже на целевом языке — переводим на английский (или на русский, если цель английский).
+    // The text is already in the target language: translate into English (or Russian, if the target is English).
     var target = to
     if let d = detected, d.languageCode == to.languageCode {
       target = Locale.Language(identifier: to.languageCode?.identifier == "en" ? "ru" : "en")
@@ -114,7 +114,7 @@ final class Translator {
           self.senses = WordSenses.lookup(text, target: target, main: res.targetText)
           self.state = .done
         } catch {
-          komoriLog("перевод: \(error.localizedDescription)")
+          komoriLog("translate: \(error.localizedDescription)")
           self.state = .failed(L("Не получилось перевести"))
         }
       case .supported:
@@ -126,18 +126,18 @@ final class Translator {
     }
   }
 
-  /// «Скачать»: системное окно загрузки пакета. Его нельзя вешать на прозрачную панель острова
-  /// (под ним был серый квадрат, и окно закрывалось пустым) — открываем своё обычное окно, лист ложится на него.
+  /// "Download": the system language pack download window. It can't be attached to the island's transparent panel
+  /// (there was a grey square under it and the window closed empty), so we open our own regular window and the sheet lands on it.
   func requestDownload(_ close: @escaping () -> Void) {
     guard case .needsPack(let src) = state else { return }
     close()
     PackWindow.shared.show(TranslationSession.Configuration(source: src, target: to)) { [weak self] ok in
-      komoriLog("перевод: пакет \(ok ? "скачан" : "не скачан")")
+      komoriLog("translate: pack \(ok ? "downloaded" : "not downloaded")")
       if ok { self?.run() }
     }
   }
 
-  // MARK: Действия
+  // MARK: Actions
 
   func copy(_ text: String? = nil) {
     let pb = NSPasteboard.general
@@ -146,11 +146,11 @@ final class Translator {
     ShelfStore.shared.ignoreClipboard(for: 1.2)
   }
 
-  /// Подставить перевод на место выделения: через Универсальный доступ, иначе вставкой ⌘V с возвратом буфера.
+  /// Put the translation in place of the selection: through Accessibility, otherwise by pasting with ⌘V and restoring the clipboard.
   func replace(after: @escaping () -> Void) {
     let text = result
     if let f = field, AXUIElementSetAttributeValue(f, kAXSelectedTextAttribute as CFString, text as CFString) == .success {
-      komoriLog("перевод: заменил через доступ")
+      komoriLog("translate: replaced through Accessibility")
       after(); return
     }
     app?.activate()
@@ -162,12 +162,12 @@ final class Translator {
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
       Self.key(9, .maskCommand) // V
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { Self.restore(pb, saved) }
-      komoriLog("перевод: заменил вставкой")
+      komoriLog("translate: replaced by pasting")
       after()
     }
   }
 
-  // MARK: Помощники
+  // MARK: Helpers
 
   static func name(_ l: Locale.Language) -> String {
     Lang.locale.localizedString(forIdentifier: l.minimalIdentifier)?.capitalized ?? l.minimalIdentifier
@@ -175,7 +175,7 @@ final class Translator {
   static func code(_ l: Locale.Language?) -> String {
     (l?.languageCode?.identifier ?? "?").uppercased()
   }
-  /// Название языка в родительном падеже для «Нужен языковой пакет японского».
+  /// The language name in the Russian genitive case, for «Нужен языковой пакет японского».
   static func genitive(_ l: Locale.Language) -> String {
     guard Lang.ru else { return name(l) }
     let n = name(l).lowercased()
@@ -209,7 +209,7 @@ final class Translator {
   }
 }
 
-// MARK: - Страница «Перевод»
+// MARK: - Translate page
 
 struct TranslatePage: View {
   @Bindable var model: IslandModel
@@ -306,7 +306,7 @@ struct TranslatePage: View {
   }
 }
 
-/// Кнопка внизу перевода: h36, иконка 16 + подпись 13 Semibold. Наружные нижние углы 20, остальные 12.
+/// Button under the translation: h36, icon 16 + label 13 Semibold. Outer bottom corners 20, the rest 12.
 private struct TrButton: View {
   let icon: String
   let title: String
@@ -323,7 +323,7 @@ private struct TrButton: View {
       .frame(maxWidth: .infinity)
       .frame(height: 36)
       .background(callShape(corner)
-        // Одна кнопка — один вид: «Скопировать» и «Заменить» одинаковые (Alex, 18.12).
+        // One button, one look: Copy and Replace are identical (Alex, Dec 18).
         .fill(Color.white.opacity(hover ? 0.12 : 0.08)))
       .contentShape(Rectangle())
     }
@@ -332,7 +332,7 @@ private struct TrButton: View {
   }
 }
 
-/// «EN → RU ⌄» в правом ухе: системное меню выбора языка перевода.
+/// "EN → RU ⌄" in the right ear: the system menu for picking the target language.
 private struct LangButton: View {
   var tr = Translator.shared
   @State private var hover = false
@@ -347,7 +347,7 @@ private struct LangButton: View {
         item.representedObject = l.minimalIdentifier
         menu.addItem(item)
       }
-      // Обычное всплывающее меню, не контекстное: в контекстное AppKit добавлял «iPhone» и «Сделать фото» (Alex, 18.12).
+      // A regular pop-up menu, not a context menu: AppKit added "iPhone" and "Take Photo" to the context menu (Alex, Dec 18).
       if let e = NSApp.currentEvent, let v = e.window?.contentView {
         menu.popUp(positioning: nil, at: v.convert(e.locationInWindow, from: nil), in: v)
       }
@@ -376,7 +376,7 @@ private final class MenuAction: NSObject {
 }
 
 
-/// Обычное окно для системной загрузки языкового пакета: .translationTask показывает лист на нём.
+/// A regular window for the system language pack download: .translationTask shows a sheet on it.
 final class PackWindow: NSObject, NSWindowDelegate {
   static let shared = PackWindow()
   private var window: NSWindow?
@@ -421,7 +421,7 @@ private struct PackView: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .translationTask(config) { session in
       do { try await session.prepareTranslation(); await MainActor.run { done(true) } }
-      catch { komoriLog("перевод: загрузка \(error.localizedDescription)"); await MainActor.run { done(false) } }
+      catch { komoriLog("translate: download \(error.localizedDescription)"); await MainActor.run { done(false) } }
     }
   }
 }

@@ -1,8 +1,8 @@
 import AppKit
 
-/// Режим фокуса (Флоу 14). Официально приложению доступно только «фокус вкл./выкл.» и только с ключом Apple,
-/// поэтому слушаем системный журнал donotdisturbd: «Inserted new assertion» (включили) и «Assertion invalidated»
-/// (выключили), в строке есть modeIdentifier. Доступов не нужно, ничего не пишем.
+/// Focus mode (Flow 14). Officially an app can only see "focus on/off", and only with an Apple entitlement,
+/// so we listen to the donotdisturbd system log: "Inserted new assertion" (turned on) and "Assertion invalidated"
+/// (turned off); the line contains modeIdentifier. No permissions needed, nothing is written.
 final class FocusMonitor {
   static let shared = FocusMonitor()
   struct Mode: Equatable { let id: String; let name: String; let symbol: String; let tint: NSColor }
@@ -27,11 +27,11 @@ final class FocusMonitor {
       guard !d.isEmpty, let s = String(data: d, encoding: .utf8) else { return }
       DispatchQueue.main.async { self?.feed(s) }
     }
-    // Журнал закрылся (перезапуск службы) — поднимаем снова.
+    // The log stream closed (service restart): start it again.
     p.terminationHandler = { [weak self] _ in
       DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self?.proc = nil; self?.start() }
     }
-    do { try p.run(); proc = p; komoriLog("фокус: слушаю журнал") } catch { komoriLog("фокус: журнал не открылся \(error.localizedDescription)") }
+    do { try p.run(); proc = p; komoriLog("focus: listening to the log") } catch { komoriLog("focus: the log didn't open \(error.localizedDescription)") }
   }
 
   func stop() { proc?.terminationHandler = nil; proc?.terminate(); proc = nil }
@@ -53,15 +53,15 @@ final class FocusMonitor {
       let m = Self.mode(id)
       guard m != current else { return }
       current = m
-      komoriLog("фокус: включён \(id)")
+      komoriLog("focus: on \(id)")
       onChange?(m, true)
     } else if line.contains("Assertion invalidated") {
-      // Смена режима = выключение старого и сразу включение нового: ждём чуть-чуть, чтобы не мигать «выкл.».
+      // Switching modes = the old one turning off and the new one on right away: wait a moment so "off" doesn't flash.
       offWork?.cancel()
       let w = DispatchWorkItem { [weak self] in
         guard let self, let m = self.current else { return }
         self.current = nil
-        komoriLog("фокус: выключен \(id)")
+        komoriLog("focus: off \(id)")
         self.onChange?(m, false)
       }
       offWork = w
@@ -69,10 +69,10 @@ final class FocusMonitor {
     }
   }
 
-  /// Системные режимы: название, символ и цвет как в Пункте управления. Свои режимы — «Фокус» с луной.
+  /// System modes: name, symbol and colour as in Control Centre. Custom modes show as "Focus" with a moon.
   static func mode(_ id: String) -> Mode {
     let m = baseMode(id)
-    // Символа нет в этой версии системы — луна.
+    // The symbol isn't available in this OS version: use the moon.
     return NSImage(systemSymbolName: m.symbol, accessibilityDescription: nil) == nil ? Mode(id: m.id, name: m.name, symbol: "moon.fill", tint: m.tint) : m
   }
 

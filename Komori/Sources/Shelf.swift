@@ -9,7 +9,7 @@ import Vision
 import FoundationModels
 #endif
 
-/// Элемент полки. Отвечает на два вопроса: что это и как попало.
+/// A shelf item. It answers two questions: what it is and how it got here.
 @Observable
 final class ShelfItem: Identifiable {
   enum Kind: String, Codable {
@@ -49,7 +49,7 @@ final class ShelfItem: Identifiable {
 
   enum Source: String, Codable {
     case figma, downloads, screenshot, clipboard, dropped, eyedropper, iphone
-    case komori = "shima"  // старое имя приложения: так записано в сохранённой полке
+    case komori = "shima"  // the app's old name: this is how it's stored in the saved shelf
 
     var short: String {
       switch self {
@@ -100,26 +100,26 @@ final class ShelfItem: Identifiable {
   var text: String?
   var hex: String?
   var created: Date
-  /// Имя придумано по содержимому (рядом показываем ✦).
+  /// The name was generated from the content (shown with ✦ next to it).
   var autoNamed = false
   var transparentBG = false
-  /// Копия из Figma: тип слоя словами («Экземпляр», «Текст») вместо kind.title и главный цвет для заглушки.
+  /// Copy from Figma: the layer type in words ("Instance", "Text") instead of kind.title, and the main colour for the placeholder.
   var label: String?
   var tint: String?
-  /// Копия из Figma: исходный HTML буфера (в нём слои fig-kiwi) — чтобы вставить или перетащить слой обратно в Figma.
+  /// Copy from Figma: the original clipboard HTML (it holds the fig-kiwi layers), to paste or drag the layer back into Figma.
   var clipURL: URL?
   var figmaHTML: String? { clipURL.flatMap { try? String(contentsOf: $0, encoding: .utf8) } }
 
-  // Результаты анализа (на устройстве)
+  // Analysis results (on device)
   var thumbnail: NSImage?
   var lines: [String]?
   var qr: URL?
   var hasSubject = false
-  /// Куда смотреть при кадрировании превью (0…1, от левого верхнего угла). nil — центр.
-  /// Скриншоты и UI — (0, 0): текст начинается слева сверху. Фото — центр главного объекта по Vision.
+  /// Where to look when cropping the preview (0…1, from the top left corner). nil = centre.
+  /// Screenshots and UI: (0, 0), text starts at the top left. Photos: the centre of the main object per Vision.
   var focus: CGPoint?
   var busy = false
-  /// Быстрое действие в работе: 0…1 и что делаем («Сжимаю»).
+  /// A quick action in progress: 0…1 and what we're doing ("Compressing").
   var progress: Double?
   var progressLabel: String?
   var flash: String?
@@ -169,17 +169,17 @@ final class ShelfItem: Identifiable {
   }
 }
 
-/// Полка: ловит буфер, экспорт в Загрузки, скриншоты, файлы, брошенные на нотч, и цвета с пипетки.
+/// Shelf: catches the clipboard, exports to Downloads, screenshots, files dropped on the notch, and eyedropper colours.
 @Observable
 final class ShelfStore {
   static let shared = ShelfStore()
 
   var items: [ShelfItem] = []
-  /// Новый элемент прилетел — остров показывает баннер.
+  /// A new item arrived: the island shows a banner.
   @ObservationIgnored var onArrive: ((ShelfItem, Int) -> Void)?
-  /// Без баннера прилёта: у файла с iPhone свой баннер.
+  /// No arrival banner: a file from iPhone has its own banner.
   @ObservationIgnored var quietArrivals = false
-  /// Пачка файлов, брошенная разом: одно уведомление на всю пачку, а не по файлу.
+  /// A batch of files dropped at once: one notification for the whole batch, not one per file.
   @ObservationIgnored private var batch: (left: Int, total: Int, item: ShelfItem?)?
 
   private func flushBatch() {
@@ -187,16 +187,16 @@ final class ShelfStore {
     batch = nil
     if let it = b.item { onArrive?(it, b.total - max(0, b.left)) }
   }
-  /// Число элементов изменилось — высота страницы пересчитывается пружиной.
+  /// The item count changed: the page height is recomputed with a spring.
   @ObservationIgnored var onChange: (() -> Void)?
-  /// Тащим строку с полки наружу — зону приёма не показываем.
+  /// A row is being dragged out of the shelf: don't show the drop zone.
   @ObservationIgnored var draggingOut = false
   @ObservationIgnored private var origins: Set<String> = []
   var lastPicked: NSColor?
 
   @ObservationIgnored private var pbCount = NSPasteboard.general.changeCount
   @ObservationIgnored private var ownCount = -1
-  /// Перевод копирует и возвращает буфер сам — эти изменения на полку не ловим.
+  /// Translate copies and restores the clipboard itself: those changes aren't caught by the shelf.
   @ObservationIgnored private var ignoreUntil = Date.distantPast
   func ignoreClipboard(for t: TimeInterval) { ignoreUntil = Date().addingTimeInterval(t) }
   @ObservationIgnored private var pbTimer: Timer?
@@ -213,7 +213,7 @@ final class ShelfStore {
     pbTimer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in self?.pollPasteboard() }
     RunLoop.main.add(pbTimer!, forMode: .common)
 
-    // Для отладки без системных запросов доступа: defaults write io.github.anciesad.komori noFolderWatch -bool YES
+    // To debug without system permission prompts: defaults write io.github.anciesad.komori noFolderWatch -bool YES
     guard !UserDefaults.standard.bool(forKey: "noFolderWatch") else { return }
     let fm = FileManager.default
     let downloads = fm.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
@@ -244,7 +244,7 @@ final class ShelfStore {
     return n.hasPrefix("снимок экрана") || n.hasPrefix("screenshot") || n.hasPrefix("screen shot")
   }
 
-  // MARK: - Буфер
+  // MARK: - Clipboard
 
   private func pollPasteboard() {
     let pb = NSPasteboard.general
@@ -254,20 +254,20 @@ final class ShelfStore {
     guard Date() >= ignoreUntil else { return }
     let types = pb.types ?? []
     let raw = types.map(\.rawValue)
-    // Копия с iPhone (общий буфер): macOS помечает её типом com.apple.is-remote-clipboard (проверено 18.12).
-    // Ловим её всегда, если включено «Буфер с iPhone на полку», даже когда обычный буфер не ловим.
+    // A copy from iPhone (Universal Clipboard): macOS marks it with the com.apple.is-remote-clipboard type (checked Dec 18).
+    // Always catch it if "iPhone clipboard to shelf" is on, even when the regular clipboard isn't caught.
     let remote = raw.contains("com.apple.is-remote-clipboard") && Prefs.shared.iphoneClipboard
     let src: ShelfItem.Source = remote ? .iphone : .clipboard
-    // Пароли и прочее скрытое не трогаем.
+    // Passwords and other concealed content are left alone.
     if raw.contains(where: { $0.contains("Concealed") || $0.contains("Transient") || $0.contains("onepassword") || $0.contains("AutoGenerated") }) { return }
 
     let html = pb.string(forType: .html) ?? ""
     let isFigma = raw.contains { $0.lowercased().contains("figma") } || html.contains("figmeta")
     if isFigma {
       guard Prefs.shared.catchFigma else { return }
-      // Имя, тип, размер, слои, текст и цвет — из бинарной копии слоёв в буфере (fig-kiwi), без интернета.
+      // Name, type, size, layers, text and colour come from the binary copy of the layers on the clipboard (fig-kiwi), no internet.
       let clip = FigmaClip.parse(html: html)
-      if clip == nil { komoriLog("figma: не разобрал буфер, \(html.count) символов") }
+      if clip == nil { komoriLog("figma: couldn't parse the clipboard, \(html.count) characters") }
       let name = clip?.name ?? Self.figmaName(html: html) ?? L("Слой из Figma")
       let isComponent = clip?.isComponent ?? (html.contains("\"componentId\"") || html.lowercased().contains("component"))
       let item = ShelfItem(kind: isComponent ? .component : .frame, source: .figma, name: name, detail: L("вставится слоем"))
@@ -286,9 +286,9 @@ final class ShelfStore {
           if c.layers > 1 { parts.append(FigmaClip.layersNoun(c.layers)) }
         }
         item.detail = parts.joined(separator: " · ")
-        komoriLog("figma: \(c.type) «\(c.name)» \(item.detail) цвет \(item.tint ?? "—")")
+        komoriLog("figma: \(c.type) \"\(c.name)\" \(item.detail) colour \(item.tint ?? "—")")
       }
-      // Figma кладёт в буфер и картинку слоя — если есть, сохраняем превью.
+      // Figma also puts the layer's image on the clipboard: if it's there, save the preview.
       if let img = NSImage(pasteboard: pb), let url = savePNG(img, name: name) {
         item.fileURL = url
         item.detail = "\(Int(img.pixelSize.width))×\(Int(img.pixelSize.height)) · " + L("вставится слоем")
@@ -325,7 +325,7 @@ final class ShelfStore {
   }
 
   static func figmaName(html: String) -> String? {
-    // В HTML от Figma имя слоя иногда лежит в data-metadata/figmeta (base64 JSON). Достаём, если получится.
+    // In Figma's HTML the layer name is sometimes in data-metadata/figmeta (base64 JSON). Extract it if possible.
     guard let r = html.range(of: "(figmeta)"), let e = html.range(of: "(/figmeta)", range: r.upperBound..<html.endIndex) else { return nil }
     let b64 = String(html[r.upperBound..<e.lowerBound])
     guard let data = Data(base64Encoded: b64), let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
@@ -334,7 +334,7 @@ final class ShelfStore {
     return nil
   }
 
-  /// Строка — одна веб-ссылка (с iPhone часто копируют именно ссылки).
+  /// The string is a single web link (links are what people often copy on iPhone).
   static func webLink(_ s: String) -> URL? {
     let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !t.contains(" "), !t.contains("\n"), let u = URL(string: t), let sc = u.scheme?.lowercased(), ["http", "https"].contains(sc), u.host != nil else { return nil }
@@ -343,7 +343,7 @@ final class ShelfStore {
 
   static func normalizeHex(_ s: String) -> String? {
     let t = s.trimmingCharacters(in: .whitespaces)
-    // С решёткой — 3/6/8 знаков; без неё — только 6 знаков и хотя бы одна буква a–f (иначе это просто число).
+    // With a hash: 3/6/8 characters; without it: only 6 characters and at least one letter a–f (otherwise it's just a number).
     let withHash = t.range(of: "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$", options: .regularExpression) != nil
     let bare = t.range(of: "^[0-9a-fA-F]{6}$", options: .regularExpression) != nil && t.rangeOfCharacter(from: CharacterSet(charactersIn: "abcdefABCDEF")) != nil
     guard withHash || bare else { return nil }
@@ -358,7 +358,7 @@ final class ShelfStore {
     return f.string(from: Date())
   }
 
-  // MARK: - Добавление
+  // MARK: - Adding
 
   func addFile(_ url: URL, source: ShelfItem.Source) {
     var source = source
@@ -374,15 +374,15 @@ final class ShelfStore {
     case "heic", "tiff", "gif", "webp": kind = .image
     default: kind = .file
     }
-    // В Загрузках ловим только экспорт картинок (png, jpg, svg, pdf).
+    // In Downloads we only catch image exports (png, jpg, svg, pdf).
     if source == .downloads && ![.png, .jpg, .svg, .pdf].contains(kind) { return }
     let key = url.standardizedFileURL.path
     guard !origins.contains(key) else { return }
     origins.insert(key)
     let name = url.deletingPathExtension().lastPathComponent
     let dir = self.dir
-    // Картинки копируем к себе: оригинал можно двигать и удалять, а полке не нужен доступ к папке повторно.
-    // Всё чтение — в фоне (первый доступ к Рабочему столу/Загрузкам ждёт ответа на системный запрос).
+    // Images are copied into our folder: the original can be moved and deleted, and the shelf doesn't need folder access again.
+    // All reads run in the background (the first access to Desktop/Downloads waits for the answer to the system prompt).
     Task.detached(priority: .userInitiated) {
       var local = url
       if kind != .file {
@@ -416,7 +416,7 @@ final class ShelfStore {
   }
 
   func add(_ item: ShelfItem, after original: ShelfItem? = nil) {
-    // Новое на полке — прошлую очистку уже не вернуть: стираем файлы.
+    // Something new on the shelf: the previous clear can no longer be undone, so delete the files.
     if undo?.all == true { commitUndo() }
     withAnimation(T.spring(original == nil ? T.contentIn : T.released)) {
       if let o = original, let i = items.firstIndex(where: { $0.id == o.id }) {
@@ -440,8 +440,8 @@ final class ShelfStore {
     }
   }
 
-  /// Последнее удалённое (одна строка или вся полка) — можно вернуть 6 с: «Вернуть» на полке или ⌘Z.
-  /// Файлы стираем только потом.
+  /// The last removal (one row or the whole shelf) can be undone for 6 s: "Undo" on the shelf or ⌘Z.
+  /// Files are only deleted afterwards.
   struct Removed { var items: [ShelfItem]; var indices: [Int]; var all = false
     var label: String { items.count == 1 ? items[0].name : "\(items.count) \(Self.plural(items.count))" }
     static func plural(_ n: Int) -> String {
@@ -453,10 +453,10 @@ final class ShelfStore {
     }
   }
   var undo: Removed?
-  /// Строки, которые сейчас тают при очистке полки: id → очередь (0 — первая сверху).
+  /// Rows currently melting away while the shelf is cleared: id → order (0 = first from the top).
   var vanish: [UUID: Int] = [:]
   @ObservationIgnored private var gen = 0
-  /// Возврат очищенной полки: строки, которые ещё не проявились, и их очередь.
+  /// Restoring a cleared shelf: rows that haven't appeared yet and their order.
   var appear: [UUID: Int] = [:]
   var appearOrder: [UUID: Int] = [:]
   static let vanishStep = 0.04
@@ -470,7 +470,7 @@ final class ShelfStore {
     armUndo()
   }
 
-  /// Удалить пачку: одна плашка «Удалено · N элементов · Вернуть».
+  /// Delete a batch: one "Deleted · N items · Undo" bar.
   func remove(_ some: [ShelfItem]) {
     let ids = Set(some.map(\.id))
     let pairs = items.enumerated().filter { ids.contains($1.id) }
@@ -483,7 +483,7 @@ final class ShelfStore {
     armUndo()
   }
 
-  /// Скопировать пачку: все файлы и тексты одним копированием.
+  /// Copy a batch: all files and texts in one copy.
   func copy(_ some: [ShelfItem]) {
     let pb = NSPasteboard.general
     pb.clearContents()
@@ -497,21 +497,21 @@ final class ShelfStore {
     pbCount = pb.changeCount
   }
 
-  /// Очистить всю полку — без подтверждения, но с «Вернуть».
+  /// Clear the whole shelf: no confirmation, but with "Undo".
   func removeAll() {
     guard !items.isEmpty, vanish.isEmpty else { return }
     commitUndo()
     appear = [:]
     appearOrder = [:]
     let all = items
-    // Исчезновение (Alex, 16.12): строки по очереди сверху вниз тают — прозрачность, лёгкое размытие,
-    // чуть уменьшаются и всплывают на 6 pt; потом остров плавно садится до пустой полки.
+    // Disappearing (Alex, Dec 16): rows melt one by one from top to bottom: transparency, a light blur,
+    // slightly smaller and floating up 6 pt; then the island smoothly settles down to the empty shelf.
     let visible = 6
     vanish = Dictionary(uniqueKeysWithValues: all.enumerated().map { ($1.id, min($0, visible)) })
-    // Остров начинает садиться, пока последние строки ещё догорают, — без пустой паузы.
+    // The island starts settling while the last rows are still fading, with no empty pause.
     let total = Double(min(all.count, visible) - 1) * Self.vanishStep + Self.vanishDur * 0.7
-    // Поколение (Alex, 16.12): частые «Очистить»/«Вернуть» не должны ловить чужие отложенные шаги —
-    // устаревший таймер прошлой очистки снимал флаг посреди новой, и высота острова застревала.
+    // Generation (Alex, Dec 16): frequent Clear/Undo must not pick up someone else's pending steps:
+    // a stale timer from a previous clear reset the flag in the middle of a new one, and the island height got stuck.
     gen += 1
     let g = gen
     DispatchQueue.main.asyncAfter(deadline: .now() + total) { [weak self] in
@@ -522,14 +522,14 @@ final class ShelfStore {
         self.items.removeAll { all.map(\.id).contains($0.id) }
         self.undo = Removed(items: all, indices: Array(all.indices), all: true)
       }
-      // Флаг снимаем, когда строк уже нет в раскладке — иначе они на кадр проявляются снова.
+      // Reset the flag once the rows are already gone from the layout, otherwise they reappear for a frame.
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { if g == self.gen { self.vanish = [:] } }
       self.save()
       self.onChange?()
-      // Высоту пересчитываем ещё раз, когда всё улеглось.
+      // Recompute the height once more after everything has settled.
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { self.onChange?() }
     }
-    // Очистку всей полки можно вернуть, пока на полку не легло новое (Alex, 16.12) — без таймера.
+    // Clearing the whole shelf can be undone until something new lands on the shelf (Alex, Dec 16), with no timer.
   }
 
   private func armUndo() {
@@ -541,7 +541,7 @@ final class ShelfStore {
   }
 
   func restoreRemoved() {
-    // «Вернуть», пока строки ещё тают: просто отменяем очистку, строки проявляются обратно.
+    // "Undo" while the rows are still melting: just cancel the clear and the rows come back.
     if undo == nil, !vanish.isEmpty, items.contains(where: { vanish[$0.id] != nil }) {
       gen += 1
       withAnimation(T.spring(T.contentIn)) { vanish = [:] }
@@ -554,8 +554,8 @@ final class ShelfStore {
     let g = gen
     vanish = [:]
     if u.all {
-      // Зеркало исчезновения (Alex, 16.12): остров вырастает, текст пустой полки гаснет, потом строки
-      // проявляются сверху вниз с тем же шагом — из размытия, чуть меньше и сверху, оседая на место.
+      // Mirror of disappearing (Alex, Dec 16): the island grows, the empty-shelf text fades, then the rows
+      // appear top to bottom with the same step: out of a blur, slightly smaller and from above, settling into place.
       let order = Dictionary(uniqueKeysWithValues: u.items.enumerated().map { ($1.id, min($0, 6)) })
       appearOrder = order
       appear = order
@@ -563,7 +563,7 @@ final class ShelfStore {
         for (it, i) in zip(u.items, u.indices) { items.insert(it, at: min(i, items.count)) }
         undo = nil
       }
-      // Строки начинают проявляться, пока текст пустой полки ещё гаснет, — без чёрной паузы между ними.
+      // Rows start appearing while the empty-shelf text is still fading, with no black pause between them.
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { if g == self.gen { self.appear = [:] } }
       DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { if g == self.gen { self.appearOrder = [:] } }
     } else {
@@ -576,7 +576,7 @@ final class ShelfStore {
     onChange?()
   }
 
-  /// Удаление окончательное: убираем файл из своей папки.
+  /// Final deletion: remove the file from our folder.
   private func commitUndo() {
     undoWork?.cancel()
     guard let u = undo else { return }
@@ -601,7 +601,7 @@ final class ShelfStore {
     return url
   }
 
-  // MARK: - Хранение (24 часа)
+  // MARK: - Retention (24 hours)
 
   private var indexURL: URL { dir.appendingPathComponent("shelf.json") }
 
@@ -617,15 +617,15 @@ final class ShelfStore {
     items = fresh.map(ShelfItem.init)
     for i in items { Task { await prepare(i, quiet: true) } }
     if fresh.count != list.count { save() }
-    // Подчистка копий (Alex, 17.12): при запуске и раз в 10 минут.
+    // Copy cleanup (Alex, Dec 17): at launch and every 10 minutes.
     DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.sweep() }
     let t = Timer(timeInterval: 600, repeats: true) { [weak self] _ in self?.sweep() }
     RunLoop.main.add(t, forMode: .common)
   }
 
-  /// Строки старше «хранить» уходят с полки, а копии Komori, на которые больше не ссылается ни одна строка
-  /// (и не ждут «Вернуть»), — в Корзину. Трогаем только файлы внутри папки Komori/Shelf, оригиналы — никогда.
-  /// Файлы, попавшие в папку меньше 10 минут назад, не трогаем: их может ещё копировать фон.
+  /// Rows older than the retention period leave the shelf, and Komori's copies no longer referenced by any row
+  /// (and not waiting for "Undo") go to the Trash. Only files inside the Komori/Shelf folder are touched, never the originals.
+  /// Files that entered the folder less than 10 minutes ago are left alone: a background task may still be copying them.
   func sweep() {
     let keep = Double(Prefs.shared.keepHours) * 3600
     let old = items.filter { Date().timeIntervalSince($0.created) >= keep }
@@ -633,7 +633,7 @@ final class ShelfStore {
       items.removeAll { Date().timeIntervalSince($0.created) >= keep }
       save()
       onChange?()
-      komoriLog("полка: истекло \(old.count), убрал")
+      komoriLog("shelf: \(old.count) expired, removed")
     }
     var used = Set(items.compactMap { $0.fileURL?.standardizedFileURL.path })
     for it in items { if let c = it.clipURL { used.insert(c.standardizedFileURL.path) } }
@@ -647,12 +647,12 @@ final class ShelfStore {
       guard Date().timeIntervalSince(added) > 600 else { continue }
       if (try? fm.trashItem(at: f, resultingItemURL: nil)) != nil { n += 1 }
     }
-    if n > 0 { komoriLog("полка: в Корзину \(n) старых копий") }
+    if n > 0 { komoriLog("shelf: \(n) old copies moved to the Trash") }
   }
 
-  // MARK: - Анализ на устройстве
+  // MARK: - On-device analysis
 
-  /// Превью, текст (Vision), QR, объект для «Удалить фон», авто-имя скриншота.
+  /// Preview, text (Vision), QR, the object for "Remove background", auto-naming screenshots.
   func prepare(_ item: ShelfItem, quiet: Bool = false) async {
     await makeThumbnail(item)
     guard let cg = item.cgImage else { return }
@@ -665,18 +665,18 @@ final class ShelfStore {
     qr.symbologies = [.qr]
     let fg = VNGenerateForegroundInstanceMaskRequest()
     let sal = VNGenerateObjectnessBasedSaliencyImageRequest()
-    // Своя очередь, а не пул Swift concurrency: распознавание текста иногда зависает намертво,
-    // и в пуле это останавливало всё остальное (превью полки, пипетку).
+    // Our own queue, not the Swift concurrency pool: text recognition sometimes hangs for good,
+    // and in the pool that stalled everything else (shelf previews, the eyedropper).
     await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
       Self.visionQueue.async {
-        // По отдельности: если один запрос упадёт, остальные всё равно отработают.
+        // Separately: if one request fails, the others still run.
         for r in [text, qr, fg, sal] as [VNRequest] {
           do { try handler.perform([r]) } catch { komoriLog("Vision \(type(of: r)) — \(error.localizedDescription)") }
         }
         cont.resume()
       }
     }
-    komoriLog("анализ \(item.name): текст \(text.results?.count ?? -1), qr \(qr.results?.count ?? -1), объект \(fg.results?.first?.allInstances.count ?? -1)")
+    komoriLog("analysis \(item.name): text \(text.results?.count ?? -1), qr \(qr.results?.count ?? -1), object \(fg.results?.first?.allInstances.count ?? -1)")
     let lines = (text.results ?? []).compactMap { $0.topCandidates(1).first?.string }
     let qrURL = (qr.results ?? []).compactMap { $0.payloadStringValue }.compactMap { URL(string: $0) }.first { $0.scheme != nil }
     let subject = fg.results?.first
@@ -688,30 +688,30 @@ final class ShelfStore {
       item.hasSubject = subject.map { Self.subjectIsReal($0) } ?? false
       item.focus = Self.focus(for: item, lines: lines.count, salient: sal.results?.first?.salientObjects ?? [])
     }
-    // Авто-имя скриншота: через ~1 с «Снимок экрана 14.52» меняется на имя по содержимому.
+    // Screenshot auto-name: after ~1 s "Screenshot 14.52" changes to a name based on the content.
     if item.kind == .screenshot && !item.autoNamed && !quiet && !lines.isEmpty {
       try? await Task.sleep(for: .milliseconds(900))
       await rename(item)
     }
   }
 
-  /// Точка кадрирования превью: интерфейс — от левого верхнего угла, фото — по центру заметных объектов.
+  /// Preview crop point: interfaces from the top left corner, photos at the centre of the salient objects.
   static func focus(for item: ShelfItem, lines: Int, salient: [VNRectangleObservation]) -> CGPoint? {
     if item.kind == .screenshot || item.kind == .frame || item.kind == .component || lines >= 6 { return .zero }
     guard !salient.isEmpty else { return nil }
     let box = salient.map(\.boundingBox).reduce(salient[0].boundingBox) { $0.union($1) }
-    // Vision считает от левого нижнего угла.
+    // Vision counts from the bottom left corner.
     return CGPoint(x: box.midX, y: 1 - box.midY)
   }
 
-  /// На скриншотах интерфейса «объект» находится почти всегда — считаем его настоящим, только если он не на весь кадр.
+  /// On interface screenshots an "object" is found almost always: treat it as real only if it doesn't fill the whole frame.
   static func subjectIsReal(_ o: VNInstanceMaskObservation) -> Bool {
     !o.allInstances.isEmpty && o.allInstances.count <= 3
   }
 
   static let visionQueue = DispatchQueue(label: "komori.vision", qos: .utility, attributes: .concurrent)
 
-  /// Быстрое превью картинки через ImageIO — без Quick Look, за миллисекунды.
+  /// Fast image preview through ImageIO: no Quick Look, in milliseconds.
   static func quickThumb(_ url: URL, max: Int = 320) -> NSImage? {
     guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
           let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, [
@@ -723,7 +723,7 @@ final class ShelfStore {
   }
 
   func makeThumbnail(_ item: ShelfItem) async {
-    // Интерфейс кадрируем от левого верхнего угла сразу, ещё до Vision — чтобы баннер прилёта уже был правильным.
+    // Crop interfaces from the top left corner right away, before Vision, so the arrival banner is already correct.
     if item.focus == nil && [.screenshot, .frame, .component].contains(item.kind) {
       await MainActor.run { item.focus = .zero }
     }
@@ -743,7 +743,7 @@ final class ShelfStore {
     }
   }
 
-  /// «Переименовать по содержимому»: Foundation Models на устройстве по тексту из Vision, иначе — первая осмысленная строка.
+  /// "Rename from content": on-device Foundation Models using the text from Vision, otherwise the first meaningful line.
   func rename(_ item: ShelfItem) async {
     let lines = item.lines ?? []
     guard !lines.isEmpty, Prefs.shared.aiNames else { return }
@@ -752,22 +752,22 @@ final class ShelfStore {
     if #available(macOS 26.0, *) {
       let model = SystemLanguageModel.default
       if model.isAvailable {
-        let session = LanguageModelSession(instructions: "Ты придумываешь короткие понятные имена файлов для дизайнера. Отвечай только именем: 2–5 слов \(Lang.ru ? "по-русски" : "по-английски (in English)"), можно с тире, без кавычек, без расширения и без точки в конце.")
+        let session = LanguageModelSession(instructions: "You come up with short, clear file names for a designer. Reply with the name only: 2–5 words \(Lang.ru ? "in Russian (по-русски)" : "in English"), dashes are fine, no quotes, no extension and no trailing period.")
         let text = lines.prefix(40).joined(separator: "\n")
         do {
-          let r = try await session.respond(to: "Это текст со скриншота интерфейса. Придумай имя файла по смыслу экрана, например \(Lang.ru ? "«Тарифы — карточка Pro» или «Настройки — уведомления»" : "“Pricing — Pro card” or “Settings — notifications”").\n\n\(text)")
+          let r = try await session.respond(to: "This is text from an interface screenshot. Come up with a file name that says what the screen is about, for example \(Lang.ru ? "«Тарифы — карточка Pro» or «Настройки — уведомления»" : "“Pricing — Pro card” or “Settings — notifications”").\n\n\(text)")
           name = r.content.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"«».*"))).components(separatedBy: .newlines).first
-          komoriLog("авто-имя (Foundation Models): \(name ?? "-")")
+          komoriLog("auto-name (Foundation Models): \(name ?? "-")")
         } catch {
           komoriLog("Foundation Models: \(error)")
         }
       } else {
-        komoriLog("Foundation Models недоступна: \(model.availability)")
+        komoriLog("Foundation Models unavailable: \(model.availability)")
       }
     }
     #endif
     if name == nil || name!.isEmpty || name!.count > 48 {
-      // Запасной путь: первая «человеческая» строка — хотя бы два слова и 6 букв.
+      // Fallback: the first "human" line, with at least two words and 6 letters.
       let good = lines.first { l in
         let letters = l.unicodeScalars.filter { CharacterSet.letters.contains($0) }.count
         return letters >= 6 && l.split(separator: " ").count >= 2 && l.count <= 48
@@ -782,7 +782,7 @@ final class ShelfStore {
     }
   }
 
-  // MARK: - Действия
+  // MARK: - Actions
 
   @discardableResult
   func copy(_ item: ShelfItem) -> Bool {
@@ -795,7 +795,7 @@ final class ShelfStore {
     }
     if let h = item.hex { objs.append(h as NSString) }
     if let t = item.text { objs.append(t as NSString) }
-    // Слой из Figma — тот же HTML, что Figma кладёт сама: ⌘V в Figma вставит слой, а не картинку.
+    // A layer from Figma: the same HTML Figma puts there itself, so ⌘V in Figma pastes the layer, not an image.
     if let html = item.figmaHTML {
       let pi = NSPasteboardItem()
       pi.setString(html, forType: .html)
@@ -832,7 +832,7 @@ final class ShelfStore {
     }
   }
 
-  /// «Удалить фон»: VNGenerateForegroundInstanceMaskRequest → PNG на прозрачном фоне. Исходник остаётся.
+  /// "Remove background": VNGenerateForegroundInstanceMaskRequest → PNG on a transparent background. The original stays.
   func removeBackground(_ item: ShelfItem) {
     guard let obs = item.subjectObservation, let handler = item.visionHandler else { return }
     item.busy = true
@@ -845,7 +845,7 @@ final class ShelfStore {
         let ctx = CIContext()
         png = ctx.pngRepresentation(of: ci, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)
       }
-      // Кольцо обработки крутится не меньше 650 мс — так видно, что что-то произошло.
+      // The progress ring spins for at least 650 ms, so it's visible that something happened.
       let wait = max(0, 0.65 - Date().timeIntervalSince(started))
       try? await Task.sleep(for: .seconds(wait))
       await MainActor.run {
@@ -866,9 +866,9 @@ final class ShelfStore {
     add(ShelfItem(kind: .color, source: .eyedropper, name: hex, detail: "\(rgb.rgbString) · \(rgb.oklchString)", hex: hex))
   }
 
-  /// Перетаскивание наружу: настоящий файл, или текст / HEX.
+  /// Dragging out: a real file, or text / HEX.
   func provider(for item: ShelfItem) -> NSItemProvider {
-    // Слой из Figma тащим как HTML буфера Figma (в нём сами слои), а не как картинку-превью.
+    // A Figma layer is dragged as Figma's clipboard HTML (which holds the layers themselves), not as the preview image.
     if let html = item.figmaHTML, let data = html.data(using: .utf8) {
       let p = NSItemProvider()
       p.registerDataRepresentation(forTypeIdentifier: UTType.html.identifier, visibility: .all) { done in done(data, nil); return nil }
@@ -882,23 +882,23 @@ final class ShelfStore {
     return NSItemProvider(object: (item.hex ?? item.text ?? item.name) as NSString)
   }
 
-  /// Несут файл, который и так лежит на полке (тащат строку полки) — зону приёма не показываем.
+  /// The file being carried is already on the shelf (a shelf row is being dragged): don't show the drop zone.
   func isOnShelf(_ pb: NSPasteboard) -> Bool {
     guard let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty else { return false }
     let have = Set(items.compactMap { $0.fileURL?.standardizedFileURL.path })
     return urls.allSatisfy { have.contains($0.standardizedFileURL.path) }
   }
 
-  /// Принять брошенное на нотч прямо из pasteboard перетаскивания.
+  /// Accept what was dropped on the notch straight from the drag pasteboard.
   func accept(_ pb: NSPasteboard) -> Bool {
     if var urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
-      // То, что уже лежит на полке, второй раз не кладём.
+      // Don't add what's already on the shelf a second time.
       let have = Set(items.compactMap { $0.fileURL?.standardizedFileURL.path })
       urls.removeAll { have.contains($0.standardizedFileURL.path) }
       if urls.isEmpty { return false }
       if urls.count > 1 {
         batch = (urls.count, urls.count, nil)
-        // Страховка: если какой-то файл не лёг на полку, показываем то, что пришло.
+        // Safety net: if some file didn't land on the shelf, show what arrived.
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.flushBatch() }
       }
       for u in urls.reversed() { addFile(u, source: .dropped) }
@@ -922,13 +922,13 @@ final class ShelfStore {
     return false
   }
 
-  /// Что несут к нотчу (до отпускания): тип, подробности и превью.
+  /// What's being carried to the notch (before release): type, details and preview.
   static func kind(of u: URL) -> ShelfItem.Kind {
     let ext = u.pathExtension.lowercased()
     return ["png"].contains(ext) ? .png : ["jpg", "jpeg"].contains(ext) ? .jpg : ext == "svg" ? .svg : ext == "pdf" ? .pdf : ["heic", "gif", "tiff", "webp"].contains(ext) ? .image : .file
   }
 
-  /// Зона приёма по списку файлов. Несколько — веер: «3 × PNG · 4,8 МБ», а если типы разные — «2 PNG · 1 PDF · 4,8 МБ».
+  /// Drop zone from the file list. Several files show a fan: "3 × PNG · 4.8 MB", or for mixed types "2 PNG · 1 PDF · 4.8 MB".
   static func dropState(_ urls: [URL], over: Bool) -> DropState? {
     guard let u = urls.first else { return nil }
     if urls.count == 1 { return DropState(over: over, kind: kind(of: u), detail: fileDetail(u), url: u, count: 1, urls: [u], allImages: kind(of: u) != .file) }
@@ -955,7 +955,7 @@ final class ShelfStore {
     return nil
   }
 
-  /// Принять брошенное на нотч.
+  /// Accept what was dropped on the notch.
   func accept(_ providers: [NSItemProvider]) -> Bool {
     var any = false
     for p in providers {
@@ -994,7 +994,7 @@ final class ShelfStore {
   }
 }
 
-/// Слежка за папкой: новые файлы (не скрытые, не недокачанные).
+/// Folder watching: new files (not hidden, not partially downloaded).
 final class FolderWatcher {
   private var source: DispatchSourceFileSystemObject?
   private var seen: Set<String> = []
@@ -1003,7 +1003,7 @@ final class FolderWatcher {
 
   private let queue = DispatchQueue(label: "komori.folder", qos: .utility)
 
-  /// Всё чтение папки — в фоне: первое обращение к Загрузкам/Рабочему столу ждёт ответа на системный запрос доступа.
+  /// All folder reads run in the background: the first access to Downloads/Desktop waits for the answer to the system permission prompt.
   init(url: URL, onNew: @escaping (URL) -> Void) {
     self.url = url
     self.onNew = onNew
@@ -1014,7 +1014,7 @@ final class FolderWatcher {
       guard fd >= 0 else { return }
       let src = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .rename], queue: self.queue)
       src.setEventHandler { [weak self] in
-        // Даём файлу дописаться.
+        // Let the file finish writing.
         self?.queue.asyncAfter(deadline: .now() + 0.6) { self?.scan() }
       }
       src.setCancelHandler { close(fd) }
@@ -1041,7 +1041,7 @@ final class FolderWatcher {
   }
 }
 
-// MARK: - Цвет
+// MARK: - Colour
 
 extension NSColor {
   convenience init?(hex: String) {
@@ -1067,7 +1067,7 @@ extension NSColor {
     return "rgb \(Int((c.redComponent * 255).rounded())) \(Int((c.greenComponent * 255).rounded())) \(Int((c.blueComponent * 255).rounded()))"
   }
 
-  /// OKLCH (Björn Ottosson): L в %, C, h в градусах.
+  /// OKLCH (Björn Ottosson): L in %, C, h in degrees.
   var oklchString: String {
     let c = usingColorSpace(.sRGB) ?? self
     func lin(_ x: CGFloat) -> Double { let v = Double(x); return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
@@ -1092,7 +1092,7 @@ extension NSImage {
   }
 }
 
-/// Отладочный журнал: ~/Library/Application Support/Komori/log.txt
+/// Debug log: ~/Library/Application Support/Komori/log.txt
 func komoriLog(_ s: String) {
   let url = ShelfStore.shared.dir.deletingLastPathComponent().appendingPathComponent("log.txt")
   let line = "\(Date()) \(s)\n"

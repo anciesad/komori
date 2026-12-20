@@ -2,20 +2,20 @@ import SwiftUI
 import AppKit
 import EventKit
 
-// MARK: - Таймер сна: пауза и сон Mac
+// MARK: - Sleep timer: pause and Mac sleep
 
-/// Сработал таймер сна (плеер или таймер с «Сон»): пауза, через 2 с — сон Mac (Alex, 17.12).
-/// `pmset sleepnow` работает без прав администратора; пауза перед ним — чтобы плеер успел остановиться.
+/// The sleep timer fired (player or a Sleep timer): pause, then after 2 s Mac sleep (Alex, Dec 17).
+/// `pmset sleepnow` works without admin rights; the pause before it gives the player time to stop.
 enum SleepAction {
   static var dryRun = false
-  /// Засыпание тихое (Alex, 17.12): без звука таймера — громкость плавно уходит в ноль за 3 с, пауза,
-  /// громкость возвращается как была (уже на паузе — ничего не слышно), через 2 с Mac засыпает.
+  /// Falling asleep is quiet (Alex, Dec 17): no timer sound, the volume fades smoothly to zero over 3 s, pause,
+  /// the volume returns to what it was (already paused, so nothing is heard), and after 2 s the Mac sleeps.
   static func fire(_ from: String) {
     let out = AudioOutputs.shared
     let start = out.volume
     let steps = 30, fade = 3.0
     let playing = NowPlaying.shared.playing && start > 0
-    komoriLog("таймер сна (\(from)): затухание \(playing ? "3 с" : "—"), пауза, через 2 с — сон Mac\(dryRun ? " [проверка, без сна]" : "")")
+    komoriLog("sleep timer (\(from)): fade \(playing ? "3 s" : "—"), pause, Mac sleep in 2 s\(dryRun ? " [dry run, no sleep]" : "")")
     if playing {
       for i in 1...steps {
         DispatchQueue.main.asyncAfter(deadline: .now() + fade * Double(i) / Double(steps)) {
@@ -34,41 +34,41 @@ enum SleepAction {
 
   private static func sleepMac() {
     let dry = dryRun
-    dryRun = false // проверка — только на один раз
+    dryRun = false // the check is one-shot only
     DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
       guard !dry else { return }
       let p = Process()
       p.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
       p.arguments = ["sleepnow"]
       p.terminationHandler = { pr in
-        komoriLog("pmset sleepnow: код \(pr.terminationStatus)")
-        // Запасной путь, если pmset отказал: System Events «sleep».
+        komoriLog("pmset sleepnow: code \(pr.terminationStatus)")
+        // Fallback if pmset refused: System Events "sleep".
         if pr.terminationStatus != 0 {
           DispatchQueue.main.async {
             var err: NSDictionary?
             NSAppleScript(source: "tell application \"System Events\" to sleep")?.executeAndReturnError(&err)
-            komoriLog("System Events sleep: \(err == nil ? "ок" : "\(err!)")")
+            komoriLog("System Events sleep: \(err == nil ? "ok" : "\(err!)")")
           }
         }
       }
-      do { try p.run() } catch { komoriLog("сон Mac не удался: \(error.localizedDescription)") }
+      do { try p.run() } catch { komoriLog("Mac sleep failed: \(error.localizedDescription)") }
     }
   }
 }
 
-// MARK: - Таймер (Figma, флоу 5, 17.12)
+// MARK: - Timer (Figma, flow 5, Dec 17)
 
-/// Что таймер показывает острову. Входит в IslandState, поэтому только простые значения.
+/// What the timer shows the island. It's part of IslandState, so simple values only.
 struct TimerPhase: Equatable {
   enum State: Equatable { case running, paused, done }
   var state: State
-  /// Текст правого уха компакта: «13:12», «Готово».
+  /// Compact view right-ear text: "13:12", "Done".
   var compact: String?
-  /// Доля прошедшего времени 0…1 (кольцо в компакте и контур панели).
+  /// Elapsed fraction 0…1 (the ring in the compact view and the panel outline).
   var progress: Double
 }
 
-let timerOrange = Color(red: 1, green: 0.624, blue: 0.039) // #ff9f0a — оранжевый только у таймера
+let timerOrange = Color(red: 1, green: 0.624, blue: 0.039) // #ff9f0a: orange is for the timer only
 
 @Observable
 final class TimerStore {
@@ -78,7 +78,7 @@ final class TimerStore {
   private(set) var end: Date?
   private(set) var pausedLeft: TimeInterval?
   private(set) var label = ""
-  /// Подпись под временем: «5 мин» растёт вместе с «+1 мин»; «Фокус» после добавления — «Фокус · 26 мин».
+  /// Label under the time: "5 min" grows with "+1 min"; "Focus" after adding becomes "Focus · 26 min".
   var caption: String {
     let m = Int((total / 60).rounded())
     if label == "Фокус" { return m == 25 ? L("Фокус") : L("Фокус · %d мин", m) }
@@ -86,14 +86,14 @@ final class TimerStore {
     return L("%d мин", m)
   }
   private(set) var doneAt: Date?
-  /// «Свой»: вместо пресетов — выбор минут (старый вариант, не показывается).
+  /// "Custom": a minute picker instead of presets (old variant, not shown).
   var editing = false
   var customMin = 10
-  /// Полукруг на пустой странице: выбранные минуты 1…60 (Figma 172:22302).
+  /// Half dial on the empty page: the selected minutes 1…60 (Figma 172:22302).
   var dialMin = 30
-  /// Тянут ручку по контуру: пока тянут, жест работает и над серединой панели.
+  /// The knob is dragged along the outline: while dragging, the gesture also works over the middle of the panel.
   var dialDragging = false
-  /// «Таймер сна»: когда таймер дойдёт до нуля — пауза музыки (Alex, 17.12).
+  /// "Sleep timer": when the timer reaches zero, pause the music (Alex, Dec 17).
   var sleep = false
 
   var active: Bool { end != nil || pausedLeft != nil }
@@ -112,7 +112,7 @@ final class TimerStore {
     doneAt = nil
     editing = false
     self.label = label
-    komoriLog("таймер: \(minutes) мин «\(label)»")
+    komoriLog("timer: \(minutes) min \"\(label)\"")
   }
 
   func pause() {
@@ -127,8 +127,8 @@ final class TimerStore {
     pausedLeft = nil
   }
 
-  /// Отмена останавливает таймер (и таймер сна в плеере — это он же), но переключатель «Сон» не трогает:
-  /// иначе после × и нового ▶ «Сон» молча выключался и Mac не засыпал (Alex, 17.12).
+  /// Cancel stops the timer (and the player's sleep timer, which is the same one), but doesn't touch the Sleep switch:
+  /// otherwise after × and a new ▶ Sleep silently turned off and the Mac didn't sleep (Alex, Dec 17).
   func cancel() {
     end = nil; pausedLeft = nil; doneAt = nil
   }
@@ -138,15 +138,15 @@ final class TimerStore {
     total += 60
   }
 
-  /// Раз в тик: таймер дошёл до нуля — звук и «Готово» на 10 с.
+  /// Every tick: the timer reached zero: sound and "Done" for 10 s.
   func tick() {
     if let e = end, e.timeIntervalSinceNow <= 0 {
       end = nil
       doneAt = Date()
-      // У таймера со «Сном» звука нет — тихое затухание и сон (Alex, 17.12).
+      // A Sleep timer has no sound: a quiet fade and sleep (Alex, Dec 17).
       if !sleep { NSSound(named: "Glass")?.play() }
-      komoriLog("таймер: готово")
-      if sleep { SleepAction.fire("таймер") }
+      komoriLog("timer: done")
+      if sleep { SleepAction.fire("timer") }
     }
     if let d = doneAt, Date().timeIntervalSince(d) > 10 { doneAt = nil }
   }
@@ -156,7 +156,7 @@ final class TimerStore {
     guard active else { return nil }
     let l = left()
     let p = total > 0 ? 1 - l / total : 0
-    // Прогресс шагами по 1/400 — чтобы состояние острова не менялось каждый кадр.
+    // Progress in steps of 1/400, so the island state doesn't change every frame.
     return TimerPhase(state: paused ? .paused : .running, compact: Self.fmt(l), progress: (p * 400).rounded() / 400)
   }
 
@@ -171,17 +171,17 @@ final class TimerStore {
   }
 }
 
-/// Контур прогресса (Figma 172:11965, 17.12): прямоугольник r32 внутри панели, сверху разрыв под зоной камеры —
-/// линия начинается справа от разрыва и идёт по часовой до левого края разрыва.
+/// Progress outline (Figma 172:11965, Dec 17): an r32 rectangle inside the panel with a gap at the top under the camera zone:
+/// the line starts to the right of the gap and runs clockwise to the gap's left edge.
 struct ContourShape: Shape {
-  /// Концентрично острову: 32 − 12 (поле) − 2 (середина линии) = 18 (Alex, 17.12).
+  /// Concentric with the island: 32 − 12 (margin) − 2 (line centre) = 18 (Alex, Dec 17).
   var r: CGFloat = 18
   var inset: CGFloat = 2
-  /// Полуширина разрыва сверху (зона камеры 185 → 92,5).
+  /// Half-width of the gap at the top (camera zone 185 → 92.5).
   var gapHalf: CGFloat = T.notch.width / 2
   func path(in full: CGRect) -> Path {
     let rect = full.insetBy(dx: inset, dy: inset)
-    // Суперэллипс: касание начинается в 1,28·r от угла, кубики как у continuous.
+    // Superellipse: the tangent starts at 1.28·r from the corner, curves as in continuous corners.
     let k = min(r * 1.528, rect.height / 2), c = k * 0.3
     var p = Path()
     p.move(to: CGPoint(x: rect.midX + gapHalf, y: rect.minY))
@@ -198,7 +198,7 @@ struct ContourShape: Shape {
   }
 }
 
-/// Крестик отмены (Figma: 12×12, линия 3, круглые концы).
+/// Cancel cross (Figma: 12×12, line 3, round caps).
 struct CrossMark: Shape {
   func path(in r: CGRect) -> Path {
     var p = Path()
@@ -208,7 +208,7 @@ struct CrossMark: Shape {
   }
 }
 
-/// Кнопка правого уха шапки: 26×24, иконка 16, наведение — плашка 7%.
+/// Header right-ear button: 26×24, icon 16, 7% plate on hover.
 struct HeadButton: View {
   let icon: String
   let tip: String
@@ -228,7 +228,7 @@ struct HeadButton: View {
   }
 }
 
-/// «+1 мин» в правом ухе: подписанная кнопка вместо голого плюса (Alex, 17.12). 24 высотой, текст 12 Semibold.
+/// "+1 min" in the right ear: a labelled button instead of a bare plus (Alex, Dec 17). 24 high, text 12 Semibold.
 struct AddMinuteButton: View {
   let action: () -> Void
   @State private var hover = false
@@ -252,8 +252,8 @@ struct TimerPage: View {
   private var store: TimerStore { TimerStore.shared }
 
   static func height(_ t: TimerPhase?) -> CGFloat {
-    // Пустой и идущий таймер — одна панель 132 (Figma «Таймер · не запущен · компактно», 184 всего):
-    // после «Старт» высота не меняется, кнопка остаётся под курсором.
+    // An empty and a running timer share one 132 panel (Figma "Timer · not running · compact", 184 in total):
+    // after Start the height doesn't change and the button stays under the pointer.
     32 + T.tabBarH + 8 + 132 + T.pad
   }
 
@@ -292,8 +292,8 @@ struct TimerPage: View {
   }
 }
 
-/// «Таймер сна» на странице таймера: включён — по окончании таймера музыка встаёт на паузу.
-/// Место в шапке временное — Figma ещё рисует точное расположение.
+/// "Sleep timer" on the timer page: when on, music pauses at the end of the timer.
+/// Its place in the header is temporary: Figma is still working out the exact layout.
 struct SleepToggle: View {
   @State private var hover = false
   var body: some View {
@@ -316,7 +316,7 @@ struct SleepToggle: View {
   }
 }
 
-/// Пустой таймер: полукруг, пресеты, «Старт».
+/// Empty timer: half dial, presets, Start.
 private struct DialSetup: View {
   @Bindable var model: IslandModel
   var body: some View {
@@ -356,9 +356,9 @@ private struct DialSetup: View {
   }
 }
 
-/// Пустой таймер, компактно (Figma 172:24107, вариант B): длительность тянется ручкой по контуру панели —
-/// той же линии, что потом сокращается как прогресс. 0 — правый край разрыва у камеры, 60 — левый, по часовой.
-/// Риски каждые 5 мин (без подписей), ручка к ним прилипает. ▶ стоит там, где после старта пауза, «Сон» — где ×.
+/// Empty timer, compact (Figma 172:24107, option B): the duration is dragged with a knob along the panel outline,
+/// the same line that later shrinks as progress. 0 is the right edge of the camera gap, 60 the left, clockwise.
+/// Ticks every 5 min (no labels), the knob snaps to them. ▶ sits where pause will be after starting, Sleep where × will be.
 private struct ContourSetup: View {
   @Bindable var model: IslandModel
   @State private var samples: [CGPoint] = []
@@ -373,22 +373,22 @@ private struct ContourSetup: View {
         shape.stroke(Color.white.opacity(0.12), style: StrokeStyle(lineWidth: 4, lineCap: .round))
         shape.trim(from: 0, to: f)
           .stroke(timerOrange, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-        // Риски: 5…55 мин, на 15/30/45 — длиннее и ярче.
+        // Ticks: 5…55 min, longer and brighter at 15/30/45.
         Path { p in
           for m in stride(from: 5, through: 55, by: 5) where m % 15 != 0 { Self.tick(&p, shape, rect, CGFloat(m) / 60, 3) }
         }.stroke(Color.white.opacity(0.22), style: StrokeStyle(lineWidth: 1, lineCap: .round))
         Path { p in
           for m in [15, 30, 45] { Self.tick(&p, shape, rect, CGFloat(m) / 60, 6) }
         }.stroke(Color.white.opacity(0.55), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
-        // Ручка 16 с чёрной обводкой 2 — поверх контура, не обрезается (поля панели 12 вокруг).
+        // A 16 knob with a black 2 outline, over the outline, not clipped (the panel has 12 margins around it).
         Circle().fill(.white)
           .overlay(Circle().stroke(.black, lineWidth: 2))
           .frame(width: 16, height: 16)
           .position(Self.point(shape, rect, f))
           .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
           .allowsHitTesting(false)
-        // Ручку тянут по полосе ±20 pt вокруг контура (Alex, 17.12): жест на отдельном слое под кнопками,
-        // иначе он перехватывал нажатие на ▶ и «Сон».
+        // The knob is dragged within a ±20 pt band around the outline (Alex, Dec 17): the gesture is on a separate layer under the buttons,
+        // otherwise it intercepted taps on ▶ and Sleep.
         Color.clear
           .contentShape(shape.stroke(style: StrokeStyle(lineWidth: 40, lineCap: .round)))
           .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("contour"))
@@ -445,7 +445,7 @@ private struct ContourSetup: View {
     let raw = CGFloat(best) / CGFloat(samples.count - 1) * 60
     var m = Int(raw.rounded())
     let snap = (raw / 5).rounded() * 5
-    if abs(raw - snap) < 1.2 { m = Int(snap) } // прилипание к рискам
+    if abs(raw - snap) < 1.2 { m = Int(snap) } // snapping to ticks
     m = min(60, max(1, m))
     let st = TimerStore.shared
     if m != st.dialMin {
@@ -463,18 +463,18 @@ private struct ContourSetup: View {
     shape.path(in: rect).trimmedPath(from: 0, to: max(0.0005, min(1, f))).currentPoint ?? .zero
   }
 
-  /// Риска внутрь панели: от 5 до 5 + len pt от середины линии контура.
+  /// A tick pointing into the panel: from 5 to 5 + len pt from the outline's centre line.
   static func tick(_ p: inout Path, _ shape: ContourShape, _ rect: CGRect, _ f: CGFloat, _ len: CGFloat) {
     let a = point(shape, rect, f - 0.003), b = point(shape, rect, f + 0.003), c = point(shape, rect, f)
     var tx = b.x - a.x, ty = b.y - a.y
     let l = max(0.001, (tx * tx + ty * ty).squareRoot()); tx /= l; ty /= l
-    let nx = -ty, ny = tx // по часовой в экранных координатах — нормаль внутрь
+    let nx = -ty, ny = tx // clockwise in screen coordinates: the normal points inwards
     p.move(to: CGPoint(x: c.x + nx * 5, y: c.y + ny * 5))
     p.addLine(to: CGPoint(x: c.x + nx * (5 + len), y: c.y + ny * (5 + len)))
   }
 }
 
-/// Белая ▶ 56 — на месте будущей паузы.
+/// White ▶ 56, where pause will be.
 private struct StartButton: View {
   let action: () -> Void
   @State private var hover = false
@@ -494,7 +494,7 @@ private struct StartButton: View {
   }
 }
 
-/// «Сон» 56 на месте будущего ×. Выкл — контурная луна 50%; вкл — полная оранжевая луна (Alex, 17.12).
+/// Sleep 56 where × will be. Off: outlined moon at 50%; on: a full orange moon (Alex, Dec 17).
 private struct SleepRound: View {
   @State private var hover = false
   var body: some View {
@@ -520,8 +520,8 @@ private struct SleepRound: View {
   }
 }
 
-/// Полукруг выбора длительности 0…60 мин (Figma 172:22302): дуга r160, оранжевый прогресс от левого края до ручки,
-/// риски каждые 5 мин (на 15/30/45 длиннее и с подписью), белая ручка 22. Тянется мышью, шаг — минута.
+/// Half dial for picking a duration of 0…60 min (Figma 172:22302): arc r160, orange progress from the left edge to the knob,
+/// ticks every 5 min (longer and labelled at 15/30/45), a white 22 knob. Dragged with the mouse in one-minute steps.
 struct DialPicker: View {
   static let h: CGFloat = 182
   @Binding var minutes: Int
@@ -532,10 +532,10 @@ struct DialPicker: View {
       let c = CGPoint(x: g.size.width / 2, y: 174)
       let a = angle(minutes)
       ZStack {
-        // Дорожка и прогресс
+        // Track and progress
         arc(from: .pi, to: 0, c).stroke(Color.white.opacity(0.12), style: StrokeStyle(lineWidth: 6, lineCap: .round))
         arc(from: .pi, to: a, c).stroke(timerOrange, style: StrokeStyle(lineWidth: 6, lineCap: .round))
-        // Риски
+        // Ticks
         ForEach(0...12, id: \.self) { i in
           let v = i * 5
           let major = v % 15 == 0
@@ -548,11 +548,11 @@ struct DialPicker: View {
               .position(pt(t, R + 12, c))
           }
         }
-        // Ручка
+        // Knob
         Circle().fill(Color.white).frame(width: 22, height: 22)
           .shadow(color: .black.opacity(0.3), radius: 3, y: 1)
           .position(pt(a, R, c))
-        // Время в центре
+        // Time in the centre
         VStack(spacing: 2) {
           HStack(spacing: 4) {
             Solar("bell-bold", size: 13).opacity(0.45)
@@ -591,7 +591,7 @@ struct DialPicker: View {
 
 private struct Tile<L: View>: View {
   var dim = false
-  /// У нижнего угла острова — угол 20 (концентрично 32 − 12).
+  /// At the island's bottom corner the corner is 20 (concentric: 32 − 12).
   var edge: HorizontalEdge? = nil
   let action: () -> Void
   @ViewBuilder let label: () -> L
@@ -634,7 +634,7 @@ private struct Presets: View {
   }
 }
 
-/// «Свой»: − минуты + и «Старт». Колёсико мыши над числом тоже крутит минуты.
+/// "Custom": − minutes + and Start. The mouse wheel over the number also changes the minutes.
 private struct CustomRow: View {
   @Bindable var model: IslandModel
   var body: some View {
@@ -673,8 +673,8 @@ private struct RunningPanel: View {
     let st = TimerStore.shared
     let paused = phase.state == .paused
     ZStack {
-      // Плашки под таймером нет (Alex, 17.12) — только контур прогресса.
-      // Дорожка и прогресс по контуру панели: 4 pt, круглые концы, по часовой от центра сверху.
+      // No plate under the timer (Alex, Dec 17), only the progress outline.
+      // Track and progress along the panel outline: 4 pt, round caps, clockwise from the top centre.
       ContourShape().stroke(Color.white.opacity(0.12), style: StrokeStyle(lineWidth: 4, lineCap: .round))
       ContourShape()
         .trim(from: 0, to: max(0.002, phase.progress))
@@ -737,7 +737,7 @@ private struct RoundButton: View {
   }
 }
 
-/// Компакт таймера: слева кольцо прогресса, справа время оранжевым.
+/// Timer compact view: a progress ring on the left, the time in orange on the right.
 struct TimerCompactView: View {
   let progress: Double
   let text: String
@@ -759,7 +759,7 @@ struct TimerCompactView: View {
   }
 }
 
-// MARK: - Календарь (Figma, флоу 6, 17.12)
+// MARK: - Calendar (Figma, flow 6, Dec 17)
 
 @Observable
 final class CalendarStore {
@@ -768,22 +768,22 @@ final class CalendarStore {
   private var storeMadeAt = Date()
   private(set) var access: Bool = EKEventStore.authorizationStatus(for: .event) == .fullAccess
   private(set) var denied: Bool = [.denied, .restricted].contains(EKEventStore.authorizationStatus(for: .event))
-  /// Сдвиг месяца от текущего.
+  /// Month offset from the current one.
   var monthOffset = 0
-  /// Выбранный день (nil — сегодня): карточка внизу показывает его события.
+  /// The selected day (nil = today): the card at the bottom shows its events.
   var selected: Date?
 
-  // MARK: Напоминания (подход подсмотрен у Boring Notch, реализация своя)
-  /// Напоминания с датой в видимой сетке, по ключу дня. Невыполненные просроченные показываем в «сегодня».
+  // MARK: Reminders (approach seen in Boring Notch, own implementation)
+  /// Reminders with a date in the visible grid, keyed by day. Overdue incomplete ones are shown under today.
   private(set) var reminders: [Int: [EKReminder]] = [:]
   private(set) var remindersAccess: Bool = EKEventStore.authorizationStatus(for: .reminder) == .fullAccess
   @ObservationIgnored private var remindersAsked = false
   @ObservationIgnored private var remindersLogged = false
   @ObservationIgnored private var reminderFetch: Any?
 
-  /// Отладка: три несохранённых напоминания на сегодня (в Напоминания ничего не пишется).
+  /// Debug: three unsaved reminders for today (nothing is written to Reminders).
   func fakeReminders() {
-    guard let cal0 = ek.defaultCalendarForNewReminders() else { komoriLog("напоминания: нет списка"); return }
+    guard let cal0 = ek.defaultCalendarForNewReminders() else { komoriLog("reminders: no list"); return }
     let c = Calendar.current
     let items: [(String, Int?, Bool, Int)] = [("Send the deck to Masha", 11, false, 0), ("Renew domain", nil, false, -2), ("Buy oat milk", 9, true, 0)]
     reminders[key(Date())] = items.map { t, h, done, dayShift in
@@ -799,7 +799,7 @@ final class CalendarStore {
     onRemindersChange?()
   }
 
-  /// Точки дня: события, затем невыполненные напоминания (цвет списка), всего до трёх.
+  /// Day dots: events, then incomplete reminders (list colour), up to three in total.
   func dayDots(_ d: Date) -> [Color] {
     let ev = dots[key(d)] ?? []
     let rem = reminders(on: d).filter { !$0.isCompleted }.map { Color(nsColor: $0.calendar.color ?? .white) }
@@ -813,12 +813,12 @@ final class CalendarStore {
   func requestRemindersIfNeeded() {
     let st = EKEventStore.authorizationStatus(for: .reminder)
     remindersAccess = st == .fullAccess
-    if !remindersLogged { remindersLogged = true; komoriLog("напоминания: статус \(st.rawValue)") }
+    if !remindersLogged { remindersLogged = true; komoriLog("reminders: status \(st.rawValue)") }
     guard st == .notDetermined, !remindersAsked else { return }
     remindersAsked = true
-    komoriLog("напоминания: прошу доступ")
+    komoriLog("reminders: requesting access")
     ek.requestFullAccessToReminders { ok, _ in
-      komoriLog("напоминания: доступ \(ok)")
+      komoriLog("reminders: access \(ok)")
       DispatchQueue.main.async { self.remindersAccess = ok; if ok { self.refreshReminders() } }
     }
   }
@@ -827,7 +827,7 @@ final class CalendarStore {
     guard remindersAccess, let a = grid.first, let b = cal.date(byAdding: .day, value: 1, to: grid.last!) else { reminders = [:]; return }
     let c = cal
     let today = c.startOfDay(for: Date())
-    // Невыполненные в сетке и все просроченные + выполненные сегодня (чтобы галочка не исчезала сразу).
+    // Incomplete ones in the grid, plus all overdue ones and those completed today (so the checkmark doesn't vanish at once).
     let open = ek.predicateForIncompleteReminders(withDueDateStarting: nil, ending: max(b, c.date(byAdding: .day, value: 1, to: today)!), calendars: nil)
     let done = ek.predicateForCompletedReminders(withCompletionDateStarting: today, ending: c.date(byAdding: .day, value: 1, to: today)!, calendars: nil)
     if let f = reminderFetch { ek.cancelFetchRequest(f) }
@@ -838,7 +838,7 @@ final class CalendarStore {
         for r in (items ?? []) + (doneItems ?? []) {
           guard let due = r.dueDateComponents.flatMap({ c.date(from: $0) }) else { continue }
           var day = c.startOfDay(for: due)
-          // Просроченное и не выполненное — в «сегодня».
+          // Overdue and incomplete go under today.
           if day < today && !r.isCompleted { day = today }
           guard day >= a || day == today else { continue }
           m[self.key(day), default: []].append(r)
@@ -848,7 +848,7 @@ final class CalendarStore {
         }
         DispatchQueue.main.async {
           let n = m.values.reduce(0) { $0 + $1.count }
-          if n != self.reminders.values.reduce(0, { $0 + $1.count }) { komoriLog("напоминания: \(n)") }
+          if n != self.reminders.values.reduce(0, { $0 + $1.count }) { komoriLog("reminders: \(n)") }
           self.reminders = m
           self.onRemindersChange?()
         }
@@ -861,7 +861,7 @@ final class CalendarStore {
     r.dueDateComponents.flatMap { Calendar.current.date(from: $0) }
   }
 
-  /// Время напоминания: «09:30», «весь день» без часа, «просрочено» — если срок в прошлом дне.
+  /// Reminder time: "09:30", "all day" without an hour, "overdue" if the due date is on a past day.
   func reminderTime(_ r: EKReminder) -> String {
     guard let d = Self.dueDate(r) else { return "" }
     if !r.isCompleted, cal.startOfDay(for: d) < cal.startOfDay(for: Date()) { return L("просрочено") }
@@ -870,23 +870,23 @@ final class CalendarStore {
     return f.string(from: d)
   }
 
-  /// Галочка: выполнить или вернуть. Список обновится по EKEventStoreChanged.
+  /// Checkmark: complete or undo. The list refreshes on EKEventStoreChanged.
   func toggle(_ r: EKReminder) {
     r.isCompleted.toggle()
-    do { try ek.save(r, commit: true) } catch { komoriLog("напоминание: не сохранилось \(error.localizedDescription)") }
+    do { try ek.save(r, commit: true) } catch { komoriLog("reminder: not saved \(error.localizedDescription)") }
     refreshReminders()
   }
 
   func events(on d: Date) -> [EKEvent] {
     guard access, let e = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: d)) else { return [] }
     let s = cal.startOfDay(for: d)
-    // Сверху — всё, что занимает день целиком (весь день или середина многодневного), дальше по времени.
+    // Things that take the whole day (all-day or the middle of a multi-day event) go first, then by time.
     return ek.events(matching: ek.predicateForEvents(withStart: s, end: e, calendars: nil))
       .sorted { (whole($0, s) ? 0 : 1, $0.startDate) < (whole($1, s) ? 0 : 1, $1.startDate) }
   }
 
-  /// Для виджета «Календарь»: всё, что ещё не кончилось, от начала сегодняшнего дня на `days` дней вперёд.
-  /// Сначала сегодняшние события на весь день, дальше по времени начала.
+  /// For the Calendar widget: everything that hasn't ended yet, from the start of today for `days` days ahead.
+  /// Today's all-day events first, then by start time.
   func upcoming(days: Int = 7) -> [EKEvent] {
     recheck()
     let now = Date()
@@ -902,14 +902,14 @@ final class CalendarStore {
     return e.isAllDay || (e.startDate <= dayStart && e.endDate >= end)
   }
 
-  /// Вторая строка события в списке дня (Alex, 17.12). Многодневное: в первый день «17:20 → 18 дек, 09:10»,
-  /// в середине «весь день», в последний «до 09:10». Многодневное «весь день» — «весь день · 2 из 3».
+  /// The event's second line in the day list (Alex, Dec 17). Multi-day: on the first day "17:20 → Dec 18, 09:10",
+  /// in the middle "all day", on the last day "until 09:10". A multi-day all-day event: "all day · 2 of 3".
   func timeLabel(_ e: EKEvent, on day: Date) -> String {
     let hm = DateFormatter(); hm.dateFormat = "HH:mm"
     let dm = DateFormatter(); dm.locale = Lang.locale; dm.dateFormat = Lang.ru ? "d MMM" : "MMM d"
     let s = cal.startOfDay(for: day)
     let firstDay = cal.startOfDay(for: e.startDate)
-    // Конец «включительно»: событие до 00:00 следующего дня заканчивается в этот день.
+    // Inclusive end: an event until 00:00 of the next day ends on this day.
     let lastDay = cal.startOfDay(for: e.endDate.addingTimeInterval(-1))
     let span = (cal.dateComponents([.day], from: firstDay, to: lastDay).day ?? 0) + 1
     if e.isAllDay {
@@ -930,13 +930,13 @@ final class CalendarStore {
   private(set) var dots: [Int: [Color]] = [:]
   private(set) var next: EKEvent?
   private(set) var refreshedAt = Date.distantPast
-  /// Есть ли аккаунт кроме iCloud/«На Mac» (Google, Exchange/Outlook и др.).
+  /// Whether there's an account besides iCloud/On My Mac (Google, Exchange/Outlook etc.).
   private(set) var hasExternal = true
   private var lastSrcLog = ""
 
   private var changeObs: NSObjectProtocol?
   init() { observe() }
-  /// Вернулись из «Интернет-аккаунтов» с новым аккаунтом — события подтягиваются сами.
+  /// Back from Internet Accounts with a new account: events come in by themselves.
   private func observe() {
     if let o = changeObs { NotificationCenter.default.removeObserver(o) }
     changeObs = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: ek, queue: .main) { [weak self] _ in
@@ -944,8 +944,8 @@ final class CalendarStore {
     }
   }
 
-  /// Шаг баннера подключения (Figma «Календарь · подключение»): нет доступа → «Разрешить»;
-  /// доступ есть, но только iCloud и нет ближайшего события → «Добавить» (Интернет-аккаунты). Иначе nil.
+  /// Connect banner step (Figma "Calendar · connect"): no access → "Allow";
+  /// access granted but only iCloud and no upcoming event → "Add" (Internet Accounts). Otherwise nil.
   enum Connect { case allow, addAccount }
   var connect: Connect? {
     if !access { return .allow }
@@ -953,7 +953,7 @@ final class CalendarStore {
     return nil
   }
 
-  /// «Разрешить»: системный запрос; если доступ уже запрещён — открываем Конфиденциальность → Календари.
+  /// "Allow": the system prompt; if access is already denied, open Privacy → Calendars.
   func allow() {
     if denied {
       NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars")!)
@@ -968,7 +968,7 @@ final class CalendarStore {
     }
   }
 
-  /// Пересчитать статус доступа (после возврата из Настроек).
+  /// Recompute the access status (after returning from System Settings).
   func recheck() {
     let st = EKEventStore.authorizationStatus(for: .event)
     access = st == .fullAccess
@@ -989,11 +989,11 @@ final class CalendarStore {
     return f.string(from: monthStart).capitalized + y
   }
 
-  /// Дни сетки (пн…вс), с хвостами соседних месяцев.
+  /// Grid days (Mon…Sun), with the tails of the neighbouring months.
   var grid: [Date] {
     let c = cal
     let first = monthStart
-    let wd = (c.component(.weekday, from: first) + 5) % 7 // пн = 0
+    let wd = (c.component(.weekday, from: first) + 5) % 7 // Mon = 0
     let start = c.date(byAdding: .day, value: -wd, to: first)!
     let days = c.range(of: .day, in: .month, for: first)!.count
     let rows = Int(ceil(Double(wd + days) / 7))
@@ -1021,14 +1021,14 @@ final class CalendarStore {
     refreshedAt = Date()
     recheck()
     guard access else { dots = [:]; next = nil; return }
-    // Долгоживущий EKEventStore не всегда видит аккаунт, добавленный в «Интернет-аккаунтах» (Alex, 17.12):
-    // пока ждём аккаунт — обновляем источники, а раз в 10 с пересоздаём хранилище.
+    // A long-lived EKEventStore doesn't always see an account added in Internet Accounts (Alex, Dec 17):
+    // while waiting for the account, refresh the sources, and recreate the store every 10 s.
     if !hasExternal {
       if Date().timeIntervalSince(storeMadeAt) > 10 { ek = EKEventStore(); storeMadeAt = Date(); observe() }
       else { ek.refreshSourcesIfNecessary() }
     }
     let srcLog = ek.sources.map { "\($0.title)[\($0.sourceType.rawValue)]:\($0.calendars(for: .event).count)" }.joined(separator: ", ")
-    if srcLog != lastSrcLog { lastSrcLog = srcLog; komoriLog("календарь: источники \(srcLog)") }
+    if srcLog != lastSrcLog { lastSrcLog = srcLog; komoriLog("calendar: sources \(srcLog)") }
     hasExternal = ek.calendars(for: .event).contains { c in
       let t = c.source.title.lowercased()
       switch c.source.sourceType {
@@ -1042,7 +1042,7 @@ final class CalendarStore {
     var d: [Int: [Color]] = [:]
     for e in ek.events(matching: ek.predicateForEvents(withStart: a, end: b, calendars: nil)) {
       let col = Color(nsColor: e.calendar.color ?? .white)
-      // Многодневное — точка на каждом дне, который оно занимает.
+      // Multi-day events: a dot on every day they span.
       var day = max(cal.startOfDay(for: e.startDate), a)
       let last = min(cal.startOfDay(for: e.endDate.addingTimeInterval(-1)), g.last!)
       while day <= last {
@@ -1061,14 +1061,14 @@ final class CalendarStore {
       .first
   }
 
-  /// Ссылка на созвон: URL события или первая ссылка Meet/Zoom/Teams в заметках и месте.
+  /// Call link: the event URL or the first Meet/Zoom/Teams link in the notes and location.
   func joinURL(_ e: EKEvent) -> URL? {
-    // Только ссылки на созвоны (Alex, 17.12): поле URL тоже проверяем — там бывает просто сайт.
+    // Call links only (Alex, Dec 17): the URL field is checked too, since it sometimes holds just a website.
     var text = [e.location, e.notes].compactMap { $0 }.joined(separator: " ")
     if let u = e.url { text = u.absoluteString + " " + text }
     let det = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
     var links = det?.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap(\.url) ?? []
-    // Схемы приложений (zoommtg://, msteams:) детектор ссылок не берёт — ищем их отдельно.
+    // The link detector doesn't pick up app schemes (zoommtg://, msteams:), so they're searched separately.
     if let rx = try? NSRegularExpression(pattern: #"(zoommtg|zoomus|msteams|webex|facetime|slack|discord)://[^\s<>"]+"#) {
       links += rx.matches(in: text, range: NSRange(text.startIndex..., in: text))
         .compactMap { Range($0.range, in: text).flatMap { URL(string: String(text[$0])) } }
@@ -1097,7 +1097,7 @@ final class CalendarStore {
     return false
   }
 
-  /// «через 40 мин», «идёт», «через 2 ч».
+  /// "in 40 min", "now", "in 2 h".
   func until(_ e: EKEvent) -> String {
     let m = Int((e.startDate.timeIntervalSinceNow / 60).rounded(.up))
     if m <= 0 { return L("идёт") }
@@ -1106,7 +1106,7 @@ final class CalendarStore {
     return r == 0 ? L("через %d ч", h) : L("через %d ч %d мин", h, r)
   }
 
-  /// Компакт: до события ≤ 15 мин — «10 мин»; началось — пропадает.
+  /// Compact view: ≤ 15 min to the event shows "10 min"; once it starts, it disappears.
   var soon: String? {
     guard let e = next else { return nil }
     let m = Int((e.startDate.timeIntervalSinceNow / 60).rounded(.up))
@@ -1139,7 +1139,7 @@ struct CalendarPage: View {
       Color.clear.frame(height: T.tabBarH)
 
       if !st.access {
-        // Без доступа — сетка всё равно видна, а вместо события — просьба открыть доступ.
+        // Without access the grid is still visible, and a request to grant access replaces the event.
         EmptyView()
       }
       Weekdays().padding(.horizontal, T.pad).padding(.top, 4)
@@ -1191,7 +1191,7 @@ private struct Grid: View {
           ForEach(0..<7, id: \.self) { c in
             DayTile(date: days[r * 7 + c]) { d in
               withAnimation(T.spring(T.press)) {
-                // Повторное нажатие или «сегодня» — снова ближайшее событие.
+                // A second tap or "today" goes back to the next event.
                 st.selected = (st.isToday(d) || st.selected.map { st.key($0) == st.key(d) } == true) ? nil : d
               }
               model.syncCalendar()
@@ -1213,7 +1213,7 @@ private struct DayTile: View {
     let st = CalendarStore.shared
     let mine = st.isThisMonth(date)
     let today = st.isToday(date)
-    // Выбранный день — белая плитка с чёрной цифрой, как выбранный вариант в листе сна.
+    // The selected day is a white tile with a black number, like the selected option in the sleep sheet.
     let sel = st.selected.map { st.key($0) == st.key(date) } ?? false
     let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
     VStack(spacing: 3) {
@@ -1230,7 +1230,7 @@ private struct DayTile: View {
     .padding(.top, 3)
     .frame(maxWidth: .infinity, minHeight: CalendarPage.tileH, maxHeight: CalendarPage.tileH)
     .background(shape.fill(Color.white.opacity(sel ? 1 : today ? 0.16 : mine ? (hover ? 0.12 : 0.07) : 0)))
-    // Сегодня — обводка белым (оранжевого в календаре нет).
+    // Today has a white outline (the calendar has no orange).
     .overlay(shape.strokeBorder(Color.white.opacity(today ? 0.9 : 0), lineWidth: 1.5))
     .contentShape(shape)
     .onTapGesture { if mine { pick(date) } }
@@ -1238,8 +1238,8 @@ private struct DayTile: View {
   }
 }
 
-/// Баннер подключения календаря (Figma 172:24617): white 6%, 356×55, низ r20. Слева логотипы-плитки 28 (белые, r7,
-/// чёрная обводка 2, внахлёст 5), текст 13/11, справа белая кнопка 28 r8.
+/// Calendar connect banner (Figma 172:24617): white 6%, 356×55, bottom r20. Logo tiles 28 on the left (white, r7,
+/// black 2 outline, overlapping by 5), text 13/11, a white 28 r8 button on the right.
 struct ConnectBanner: View {
   static let h: CGFloat = 55
   let step: CalendarStore.Connect
@@ -1293,8 +1293,8 @@ struct ConnectBanner: View {
   }
 }
 
-/// Список событий выбранного дня (Figma 173:25224, E1): строки 36 (r12, зазор 2), видно до трёх, остальное листается.
-/// Ближайшее — светлее (10%), с «через N мин» и белой «Войти»; прошедшие приглушены; список открывается на ближайшем.
+/// Event list for the selected day (Figma 173:25224, E1): rows of 36 (r12, gap 2), up to three visible, the rest scrolls.
+/// The next one is lighter (10%), with "in N min" and a white "Join"; past ones are dimmed; the list opens at the next event.
 struct DayList: View {
   @Bindable var model: IslandModel
   static let rowH: CGFloat = 48
@@ -1332,7 +1332,7 @@ struct DayList: View {
                     past: today && !e.isAllDay && e.endDate <= now, last: i == total - 1)
                   .id(e.eventIdentifier)
               }
-              // Напоминания — под событиями дня, с кружком-галочкой.
+              // Reminders go under the day's events, with a checkmark circle.
               ForEach(Array(rems.enumerated()), id: \.element.calendarItemIdentifier) { i, r in
                 ReminderRow(r: r, last: evs.count + i == total - 1, shape: rowShape(last: evs.count + i == total - 1))
                   .id(r.calendarItemIdentifier)
@@ -1354,9 +1354,9 @@ struct DayList: View {
     UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: last ? T.rInner : 12, bottomTrailingRadius: last ? T.rInner : 12, topTrailingRadius: 12, style: .continuous)
   }
 
-  /// col — ширина колонки времени: одна на весь список, чтобы названия стояли ровно; время не обрезается никогда.
-  /// Строка в две строки, как в Notion Calendar (Alex, 17.12): сверху название, снизу серым время
-  /// («15:00–15:30» / «весь день»), у ближайшего — «через 40 мин · 15:00–15:30» и «Войти» справа.
+  /// col is the time column width: one for the whole list so the titles line up; the time is never truncated.
+  /// A two-line row, like in Notion Calendar (Alex, Dec 17): the title on top, the time in grey below
+  /// ("15:00–15:30" / "all day"); the next event shows "in 40 min · 15:00–15:30" and "Join" on the right.
   private func row(_ e: EKEvent, day: Date, near: Bool, past: Bool, last: Bool) -> some View {
     let st = CalendarStore.shared
     let f = DateFormatter(); f.dateFormat = "HH:mm"
@@ -1384,7 +1384,7 @@ struct DayList: View {
   }
 }
 
-/// Строка напоминания: кружок слева (клик — выполнено), название, срок серым. Выполненное приглушено и зачёркнуто.
+/// Reminder row: a circle on the left (click marks it done), the title, the due date in grey. Done items are dimmed and struck through.
 private struct ReminderRow: View {
   let r: EKReminder
   let last: Bool
@@ -1400,7 +1400,7 @@ private struct ReminderRow: View {
       Button {
         withAnimation(T.spring(T.press)) { done = !isDone }
         NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
-        // Даём галочке проиграться, потом сохраняем.
+        // Let the checkmark animation play, then save.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { st.toggle(r); done = nil }
       } label: {
         ZStack {
@@ -1518,7 +1518,7 @@ private struct EventCard: View {
   }
 }
 
-/// Компакт календаря: слева иконка calendar-bold белая, справа «10 мин» белым.
+/// Calendar compact view: a white calendar-bold icon on the left, "10 min" in white on the right.
 struct CalendarCompactView: View {
   let text: String
   let width: CGFloat

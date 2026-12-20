@@ -1,8 +1,8 @@
 import AppKit
 import Observation
 
-/// «Сейчас играет» из системы (MediaRemote) через perl-мост.
-/// Работает с любым плеером, который отдаёт данные в Пункт управления: Spotify, Музыка, Яндекс Музыка, браузеры.
+/// Now Playing from the system (MediaRemote) through the perl bridge.
+/// Works with any player that reports to Control Centre: Spotify, Music, Yandex Music, browsers.
 @Observable
 final class NowPlaying {
   static let shared = NowPlaying()
@@ -11,34 +11,34 @@ final class NowPlaying {
   var artist = ""
   var album = ""
   var duration: Double = 0
-  /// Момент паузы — от него считаем 5 с до ухода компакта (раньше брали время последнего события, и компакт пропадал сразу).
+  /// The moment of pausing: the 5 s before the compact view leaves count from it (it used to take the last event time, and the compact view vanished at once).
   var playing = false { didSet { if oldValue && !playing { lastPlayingAt = Date() } } }
   var bundleID: String?
   var artwork: NSImage?
   var artworkID: String?
   var shuffle = false
-  /// Время, к которому привязано elapsed: позиция = elapsed + (сейчас − timestamp), пока играет.
+  /// The time elapsed is anchored to: position = elapsed + (now − timestamp) while playing.
   var elapsed: Double = 0
   var elapsedStamp = Date()
-  /// Скорость, с которой идёт позиция (из MediaRemote). Браузер сначала шлёт «играет, rate 0» со старой меткой
-  /// времени — если её экстраполировать, полоса прыгает вперёд на десятки секунд.
+  /// The rate at which the position advances (from MediaRemote). A browser first sends "playing, rate 0" with an old
+  /// timestamp; extrapolating it makes the bar jump ahead by tens of seconds.
   var rate: Double = 1
-  /// Когда музыка последний раз играла (для автоскрытия compact на долгой паузе).
-  /// Переживает перезапуск Komori: правило «пауза меньше 5 минут — открыть плеер».
+  /// When music last played (for auto-hiding the compact view on a long pause).
+  /// Survives a Komori restart: the "paused less than 5 minutes → open the player" rule.
   var lastPlayingAt = UserDefaults.standard.object(forKey: "lastPlayingAt") as? Date ?? .distantPast {
     didSet { if lastPlayingAt.timeIntervalSince(oldValue) > 5 { UserDefaults.standard.set(lastPlayingAt, forKey: "lastPlayingAt") } }
   }
-  /// Мост не поднялся: показываем «нет доступа».
+  /// The bridge didn't start: show "no access".
   var bridgeFailed = false
 
   var hasSession: Bool { !title.isEmpty }
 
-  /// Эфир: длительности нет (Twitch) или она бесконечная. Тогда вместо полосы — «LIVE», мотать нечего.
-  /// Если источник отдаёт окно перемотки (YouTube-эфир с DVR приходит с конечной длительностью) — полоса остаётся.
+  /// Live: no duration (Twitch) or an infinite one. Then "LIVE" replaces the progress bar; nothing to seek.
+  /// If the source provides a seek window (a YouTube stream with DVR comes with a finite duration), the bar stays.
   var isLive: Bool { hasSession && !title.isEmpty && duration <= 0 }
 
-  /// Compact «Сейчас играет» держится, пока играет, и 5 с после паузы (Alex, 16.12): чёлка на Маке
-  /// всегда на виду, долго висящий трек на паузе мешает. Плеер по клику всё так же откроется 5 минут.
+  /// The Now Playing compact view stays while playing and for 5 s after a pause (Alex, Dec 16): the notch on a Mac
+  /// is always in view, and a paused track hanging there for long gets in the way. A click still opens the player for 5 minutes.
   static let pauseLinger: TimeInterval = 5
   var showsCompact: Bool { hasSession && (playing || Date().timeIntervalSince(lastPlayingAt) < Self.pauseLinger) }
 
@@ -47,7 +47,7 @@ final class NowPlaying {
     return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
   }
 
-  /// Открыть то, откуда играет: Spotify, браузер, Музыку… (вывести приложение вперёд со всеми окнами).
+  /// Open the source that's playing: Spotify, a browser, Music… (bring the app forward with all its windows).
   func openSource() {
     guard let id = bundleID else { return }
     if let app = NSRunningApplication.runningApplications(withBundleIdentifier: id).first {
@@ -68,7 +68,7 @@ final class NowPlaying {
     return max(0, min(duration > 0 ? duration : p, p))
   }
 
-  /// Вызывается при смене «нужен ли compact» — остров анимирует это своей пружиной.
+  /// Called when "is a compact view needed" changes; the island animates it with its spring.
   @ObservationIgnored var onChange: (() -> Void)?
 
   @ObservationIgnored private var process: Process?
@@ -77,10 +77,10 @@ final class NowPlaying {
   @ObservationIgnored private var optimisticUntil = Date.distantPast
   @ObservationIgnored private var artCache: [String: NSImage] = [:]
   @ObservationIgnored private var artOrder: [String] = []
-  /// После перемотки старые кадры ещё приходят с прежней позицией — их позицию не берём.
+  /// After seeking, old frames still arrive with the previous position: their position is ignored.
   @ObservationIgnored private var seekUntil = Date.distantPast
 
-  // MARK: - Команды
+  // MARK: - Commands
 
   func toggle() {
     elapsed = position(); elapsedStamp = Date()
@@ -92,19 +92,19 @@ final class NowPlaying {
     if playing { ensureLiveResumed() }
   }
 
-  /// Эфир после паузы часто не продолжает играть по команде: плеер сайта (Twitch и др.) отпускает поток.
-  /// Через 1,5 с проверяем: не заиграло — шлём play ещё раз; через 3 с всё ещё нет — выводим вкладку вперёд,
-  /// где плеер сам подхватывает эфир (и человек видит, что нажать).
+  /// After a pause a live stream often doesn't resume on command: the site's player (Twitch etc.) releases the stream.
+  /// After 1.5 s check: if it isn't playing, send play again; if still not after 3 s, bring the tab forward,
+  /// where the player picks up the stream by itself (and the user sees what to press).
   private func ensureLiveResumed() {
     guard isLive else { return }
     let t = title
     DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
       guard let self, self.title == t, !self.playing || AudioLevels.shared.bands == nil else { return }
-      komoriLog("эфир: не продолжился, повторяю play")
+      komoriLog("live: didn't resume, sending play again")
       self.send("play")
       DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
         guard let self, self.title == t, !self.playing || AudioLevels.shared.bands == nil else { return }
-        komoriLog("эфир: всё ещё стоит, открываю вкладку")
+        komoriLog("live: still stopped, opening the tab")
         self.openSource()
       }
     }
@@ -148,20 +148,20 @@ final class NowPlaying {
     stdin?.write((cmd + "\n").data(using: .utf8)!)
   }
 
-  // MARK: - Мост
+  // MARK: - Bridge
 
   @ObservationIgnored private var staleArtID: String?
-  /// Для какого названия картинка пришла впервые.
+  /// Which title the image first arrived for.
   @ObservationIgnored private var artOwner: [String: String] = [:]
 
-  /// Что играет — для подписи «до конца трека / видео / стрима» (Alex, 17.12).
+  /// What's playing, for the "end of track / video / stream" label (Alex, Dec 17).
   enum Kind { case track, video, stream }
   var kind: Kind {
     if isLive { return .stream }
     let id = bundleID?.lowercased() ?? ""
     let videoApps = ["com.apple.tv", "com.apple.quicktimeplayerx", "com.colliderli.iina", "org.videolan.vlc", "com.firecore.infuse", "com.netflix", "tv.twitch", "com.google.youtube"]
     if videoApps.contains(where: { id.hasPrefix($0) }) { return .video }
-    // В браузере почти всегда видео (YouTube и т. п.); музыкальные сайты — исключение.
+    // In a browser it's almost always video (YouTube etc.); music sites are the exception.
     if Self.isBrowser(bundleID) {
       let t = (title + " " + artist).lowercased()
       if ["youtube music", "soundcloud", "bandcamp", "яндекс музыка", "yandex music", "vk музыка"].contains(where: { t.contains($0) }) { return .track }
@@ -176,11 +176,11 @@ final class NowPlaying {
   }
 
   func start() {
-    // Раз в полсекунды: не пора ли убрать компакт после паузы.
+    // Every half second: is it time to remove the compact view after a pause.
     Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.tick() }
     guard process == nil else { return }
     guard let script = Res.url("bridge.pl"), let lib = Res.url("libKomoriMediaBridge.dylib") else {
-      NSLog("Komori: нет bridge.pl или libKomoriMediaBridge.dylib")
+      NSLog("Komori: bridge.pl or libKomoriMediaBridge.dylib is missing")
       bridgeFailed = true
       return
     }
@@ -208,7 +208,7 @@ final class NowPlaying {
       process = p
       stdin = inp.fileHandleForWriting
     } catch {
-      NSLog("Komori: не запустился мост: \(error)")
+      NSLog("Komori: the bridge didn't start: \(error)")
       bridgeFailed = true
     }
   }
@@ -228,14 +228,14 @@ final class NowPlaying {
     }
   }
 
-  // MARK: - Переходные кадры
+  // MARK: - Transitional frames
 
   @ObservationIgnored private var pending: [String: Any]?
   @ObservationIgnored private var pendingWork: DispatchWorkItem?
 
-  /// При переключении стрима/вкладки браузер на миг отпускает «сейчас играет», и macOS подсовывает
-  /// прошлый источник (трек Spotify на паузе), потом пустой кадр, потом новый эфир. Такие кадры держим
-  /// 1,5 с: пришло новое «играет» — старые выбрасываем, не пришло — значит смена настоящая, применяем.
+  /// When switching a stream/tab, the browser briefly releases Now Playing and macOS substitutes
+  /// the previous source (a paused Spotify track), then an empty frame, then the new stream. Such frames are held
+  /// for 1.5 s: if a new "playing" arrives, the old ones are dropped; if not, the change is real and is applied.
   private func gate(_ o: [String: Any]) {
     let newTitle = o["title"] as? String ?? ""
     let newBundle = o["bundle"] as? String
@@ -262,7 +262,7 @@ final class NowPlaying {
     apply(o)
   }
 
-  /// Картинку из придержанного кадра всё равно запоминаем: мост второй раз её может не прислать.
+  /// Still remember the image from a held frame: the bridge may not send it a second time.
   private func cacheArt(_ o: [String: Any]) {
     guard let id = o["artworkId"] as? String, let b64 = o["artwork"] as? String,
           let d = Data(base64Encoded: b64), let img = NSImage(data: d) else { return }
@@ -272,8 +272,8 @@ final class NowPlaying {
     if artOrder.count > 12 { artCache[artOrder.removeFirst()] = nil }
   }
 
-  /// Аватар канала Twitch приходит кругом с жёлтым кольцом «в эфире» и значком play внизу.
-  /// Узнаём кольцо (одинаковый насыщенный цвет по окружности, тёмные углы) и берём середину круга.
+  /// A Twitch channel avatar comes as a circle with a yellow "live" ring and a play badge at the bottom.
+  /// Detect the ring (the same saturated colour around the circle, dark corners) and take the middle of the circle.
   static func tidyArtwork(_ img: NSImage) -> NSImage {
     guard let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return img }
     let w = cg.width, h = cg.height
@@ -287,7 +287,7 @@ final class NowPlaying {
       let i = (min(n - 1, max(0, Int(y * Double(n)))) * n + min(n - 1, max(0, Int(x * Double(n))))) * 4
       return (Double(buf[i]) / 255, Double(buf[i + 1]) / 255, Double(buf[i + 2]) / 255)
     }
-    // Кольцо ищем на нескольких радиусах (у разных размеров аватара оно чуть смещено).
+    // Look for the ring at several radii (it's slightly offset for different avatar sizes).
     var found = false
     for r in stride(from: 0.44, through: 0.485, by: 0.015) where !found {
       var cs: [(Double, Double, Double)] = []
@@ -303,11 +303,11 @@ final class NowPlaying {
       if dev < 0.35 && sat > 0.3 && cornerDiff > 0.5 { found = true }
     }
     guard found else { return img }
-    // Квадрат внутри круга (без кольца и значка play внизу).
+    // Square inside the circle (without the ring and the play badge at the bottom).
     let side = Int(Double(w) * 0.6)
     let o = (w - side) / 2
     guard let crop = cg.cropping(to: CGRect(x: o, y: o - Int(Double(w) * 0.03), width: side, height: side)) else { return img }
-    komoriLog("обложка: аватар Twitch с кольцом — беру середину")
+    komoriLog("artwork: Twitch avatar with a ring, taking the middle")
     return NSImage(cgImage: crop, size: NSSize(width: side, height: side))
   }
 
@@ -324,11 +324,11 @@ final class NowPlaying {
     if let s = o["shuffle"] as? Int { shuffle = s > 1 }
     let isPlaying = (o["playing"] as? Bool) ?? false
     let r = o["rate"] as? Double ?? (isPlaying ? 1 : 0)
-    // Браузер шлёт переходные кадры: «играет, rate 0» или «пауза, rate 1» — с позицией и меткой времени
-    // от прошлого события (бывает, минутной давности). Такой кадр позицию не трогает: держим свою.
+    // The browser sends transitional frames: "playing, rate 0" or "paused, rate 1" with the position and timestamp
+    // of a previous event (sometimes a minute old). Such a frame doesn't touch the position: we keep our own.
     let settled = isPlaying == (r > 0)
-    // После нажатия на кнопку 1,2 с верим своему состоянию, но позицию из согласного с ним кадра берём сразу —
-    // иначе полоса уезжала от видео, и пауза вставала не там.
+    // For 1.2 s after a button press we trust our own state, but take the position from a frame that agrees with it right away,
+    // otherwise the bar drifted away from the video and the pause landed in the wrong place.
     let optimistic = Date() < optimisticUntil
     if !optimistic || isPlaying == playing {
       if settled, Date() > seekUntil, let e = o["elapsed"] as? Double {
@@ -342,40 +342,40 @@ final class NowPlaying {
       playing = isPlaying
     }
     if playing { lastPlayingAt = Date() }
-    // Браузер при смене вкладки/видео бывает отдаёт картинку прошлого видео под новым названием
-    // (Twitch после YouTube). Та же картинка у нового названия из браузера — считаем устаревшей.
-    // Устаревшая — если эта картинка пришла впервые у другого названия (вернулись на тот же стрим — не устаревшая).
+    // When switching tabs/videos the browser sometimes gives the previous video's image under the new title
+    // (Twitch after YouTube). The same image under a new title from the browser is considered stale.
+    // It's stale if this image first arrived under a different title (going back to the same stream is not stale).
     let inID = o["artworkId"] as? String
     let staleBrowserArt = titleChanged && Self.isBrowser(bundleID) && inID != nil && inID == artworkID
       && (artOwner[inID!] ?? "") != newTitle
     if staleBrowserArt {
-      komoriLog("обложка: браузер оставил картинку прошлого видео для «\(newTitle)» — заглушка")
+      komoriLog("artwork: the browser left the previous video's image for \"\(newTitle)\", using the placeholder")
       artwork = nil
       staleArtID = artworkID
     } else if let sid = staleArtID, (o["artworkId"] as? String) == sid {
-      // Всё ещё та же устаревшая картинка — держим заглушку.
+      // Still the same stale image: keep the placeholder.
     } else if let id = inID, id == artworkID, artwork != nil {
-      // Та же картинка пришла снова (Spotify/браузер шлют её после перемотки) — не трогаем:
-      // новый экземпляр NSImage перерисовывал обложку с анимацией, и она мигала.
+      // The same image arrived again (Spotify/browsers resend it after seeking): leave it alone:
+      // a new NSImage instance redrew the artwork with an animation and it flickered.
     } else if let b64 = o["artwork"] as? String, let d = Data(base64Encoded: b64), let raw = NSImage(data: d) {
       let img = Self.tidyArtwork(raw)
       staleArtID = nil
       artwork = img
       artworkID = o["artworkId"] as? String
       if let id = artworkID, artOwner[id] == nil { artOwner[id] = newTitle }
-      komoriLog("обложка: пришла \(artworkID ?? "-") для «\(newTitle)»")
+      komoriLog("artwork: arrived \(artworkID ?? "-") for \"\(newTitle)\"")
       if let id = artworkID { artCache[id] = img; artOrder.removeAll { $0 == id }; artOrder.append(id) }
       if artOrder.count > 12 { artCache[artOrder.removeFirst()] = nil }
     } else if let id = o["artworkId"] as? String, id != artworkID, let img = artCache[id] {
       staleArtID = nil
-      // Картинку с этим id уже видели — берём из памяти, мост второй раз её может не прислать.
+      // We've already seen an image with this id: take it from memory, the bridge may not send it a second time.
       artwork = img
       artworkID = id
     } else {
-      // Картинка от прошлого трека не должна оставаться на новом: пока новая не пришла — заглушка.
+      // The previous track's image must not stay on the new one: until the new one arrives, show the placeholder.
       let newID = o["artworkId"] as? String
       if newID != artworkID || (titleChanged && newID == nil) || newTitle.isEmpty {
-        komoriLog("обложка: заглушка, id \(artworkID ?? "-") → \(newID ?? "-") для «\(newTitle)»")
+        komoriLog("artwork: placeholder, id \(artworkID ?? "-") → \(newID ?? "-") for \"\(newTitle)\"")
         artwork = nil
         artworkID = newID
       }
@@ -383,7 +383,7 @@ final class NowPlaying {
     if wasCompact != showsCompact { onChange?() }
   }
 
-  /// Раз в несколько секунд проверяем, не пора ли спрятать compact после долгой паузы.
+  /// Every few seconds, check whether it's time to hide the compact view after a long pause.
   func tick() {
     let since = Date().timeIntervalSince(lastPlayingAt)
     if !playing && hasSession && since > Self.pauseLinger && since < Self.pauseLinger + 3 {

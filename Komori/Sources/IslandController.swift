@@ -2,8 +2,8 @@ import AppKit
 import Quartz
 import SwiftUI
 
-/// Панель без рамки над строкой меню. Не активирует приложение, живёт на всех рабочих столах
-/// и поверх полноэкранных приложений.
+/// Borderless panel above the menu bar. Doesn't activate the app, lives on all Spaces
+/// and above full-screen apps.
 final class IslandPanel: NSPanel {
   init(frame: NSRect) {
     super.init(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -23,11 +23,11 @@ final class IslandPanel: NSPanel {
   override var canBecomeKey: Bool { true }
   override var canBecomeMain: Bool { false }
 
-  /// Окно «Сделать фото на iPhone» система вешает листом на окно кнопки — на прозрачную панель острова.
-  /// Лист затемняет всю панель серым и замораживает остров (Alex, 18.12). Перевешиваем его на невидимое окно-хозяина.
+  /// The system hangs the "Take Photo on iPhone" window as a sheet on the button's window, i.e. the island's transparent panel.
+  /// The sheet dims the whole panel grey and freezes the island (Alex, Dec 18). We move it to an invisible host window.
   override func beginSheet(_ sheet: NSWindow, completionHandler handler: ((NSApplication.ModalResponse) -> Void)? = nil) {
     if let host = IPhoneImport.shared.sheetHost() {
-      komoriLog("айфон: лист с острова перевешен на хозяина")
+      komoriLog("iphone: sheet moved from the island to the host")
       host.beginSheet(sheet, completionHandler: handler)
     } else {
       super.beginSheet(sheet, completionHandler: handler)
@@ -35,22 +35,22 @@ final class IslandPanel: NSPanel {
   }
   override func beginCriticalSheet(_ sheet: NSWindow, completionHandler handler: ((NSApplication.ModalResponse) -> Void)? = nil) {
     if let host = IPhoneImport.shared.sheetHost() {
-      komoriLog("айфон: важный лист с острова перевешен на хозяина")
+      komoriLog("iphone: important sheet moved from the island to the host")
       host.beginCriticalSheet(sheet, completionHandler: handler)
     } else {
       super.beginCriticalSheet(sheet, completionHandler: handler)
     }
   }
-  // Окно должно заходить на строку меню — не даём системе его сдвигать.
+  // The window must overlap the menu bar: don't let the system move it.
   override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
-/// Клик по неактивной панели сразу доходит до SwiftUI (без «первого клика для фокуса»).
+/// A click on the inactive panel goes straight to SwiftUI (no "first click to focus").
 final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
-/// Корневой вид панели: принимает файлы, брошенные на остров.
+/// The panel's root view: accepts files dropped on the island.
 final class DropContainer: NSView {
   weak var controller: IslandController?
 
@@ -61,8 +61,8 @@ final class DropContainer: NSView {
 
   required init?(coder: NSCoder) { fatalError() }
 
-  /// Перетаскивание из самой Komori (строка полки) обратно на остров не принимаем:
-  /// draggingSource не nil только для перетаскивания внутри нашего приложения.
+  /// Drags from Komori itself (a shelf row) back onto the island are not accepted:
+  /// draggingSource is non-nil only for drags inside our own app.
   private func fromSelf(_ s: NSDraggingInfo) -> Bool { s.draggingSource != nil || ShelfStore.shared.draggingOut }
 
   override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
@@ -73,18 +73,18 @@ final class DropContainer: NSView {
     fromSelf(sender) ? [] : .copy
   }
 
-  /// Карман AirDrop — правые 80 pt зоны приёма (+4 зазора), по центру панели остров.
+  /// AirDrop pocket: the right 80 pt of the drop zone (+4 gap); the island is at the centre of the panel.
   private func overPocket(_ s: NSDraggingInfo) -> Bool {
     let p = convert(s.draggingLocation, from: nil)
     let x = p.x - bounds.midX
-    komoriLog("drop: x \(Int(x)) от центра, карман AirDrop с \(Int(T.drop.width / 2 - T.pad - AirDropPocket.width - 4))")
+    komoriLog("drop: x \(Int(x)) from centre, AirDrop pocket from \(Int(T.drop.width / 2 - T.pad - AirDropPocket.width - 4))")
     return x > T.drop.width / 2 - T.pad - AirDropPocket.width - 4 && x <= T.drop.width / 2 + 8
   }
 
   override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
     guard !fromSelf(sender) else { return false }
-    // Отпустили на кармане AirDrop — системное окно «Кому отправить», на полку не кладём.
-    // Решаем по точке, где отпустили, а не по состоянию зоны: к моменту drop опрос мыши уже мог её сбросить.
+    // Released on the AirDrop pocket: show the system "Send to" window, don't put it on the shelf.
+    // Decide by the release point, not by the zone state: by the time of the drop, mouse polling may have reset it.
     if let m = controller?.model, overPocket(sender),
        let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
       ShareCenter.shared.model = m
@@ -97,7 +97,7 @@ final class DropContainer: NSView {
   }
 }
 
-/// Остров на одном экране: панель, наведение с гистерезисом, клик вне, клавиатура.
+/// The island on one screen: panel, hover with hysteresis, outside clicks, keyboard.
 final class IslandController {
   static let panelSize = CGSize(width: 680, height: 540)
 
@@ -108,33 +108,33 @@ final class IslandController {
   private var globalClick: Any?
   private var localKey: Any?
   private var localScroll: Any?
-  /// Жест на трекпаде: nil — ещё не решили, true — горизонтальный (свайп строки), false — вертикальный (прокрутка).
+  /// Trackpad gesture: nil = not decided yet, true = horizontal (row swipe), false = vertical (scrolling).
   private var swipeAxis: Bool?
   private var swipeBuzzed = false
 
-  // Наведение (SPEC §4)
+  // Hover (SPEC §4)
   private var lastPoint: CGPoint?
   private var lastTime: CFTimeInterval = 0
   private var openStart: CFTimeInterval?
   private var closeAt: CFTimeInterval?
   private var armed = false
   private var pickerStarted: CFTimeInterval?
-  /// После пункта в меню строки курсор стоит там, где было меню, — часто уже за островом.
-  /// Не закрываемся, пока курсор не вернётся на остров (или 8 с не пройдут), чтобы можно было, например, утащить фото без фона.
+  /// After a row menu item is chosen, the pointer is where the menu was, often outside the island already.
+  /// Don't close until the pointer comes back to the island (or 8 s pass), so you can, say, drag out the photo with the background removed.
   private var holdAfterMenuUntil: TimeInterval = 0
   private var lastCaps: Bool?
   private var pendingCaps: (on: Bool, at: CFTimeInterval)?
-  /// «Caps Lock переключает на ABC» — тогда смену и так покажет индикатор раскладки.
+  /// "Caps Lock switches to ABC": then the layout indicator shows the switch anyway.
   static var capsSwitchesLayout: Bool { UserDefaults(suiteName: "com.apple.HIToolbox")?.integer(forKey: "TISRomanSwitchState") == 1 }
   private var lastPhase: IslandModel.Phase = .idle
 
-  // Перетаскивание к нотчу
+  // Dragging to the notch
   private var buttonsWereDown = false
   private var dragStartCount = 0
   private var dragActive = false
-  /// Открыто системное меню строки полки — остров не сворачивается.
+  /// The system menu of a shelf row is open: the island doesn't collapse.
   var menuOpen = false
-  /// Отладка: зона приёма показана командой, без настоящего перетаскивания.
+  /// Debug: the drop zone is shown by a command, without a real drag.
   var debugDrop = false
   private var menuObservers: [Any] = []
 
@@ -145,7 +145,7 @@ final class IslandController {
     if hasNotch, let l = screen.auxiliaryTopLeftArea, let r = screen.auxiliaryTopRightArea {
       notch = CGSize(width: screen.frame.width - l.width - r.width, height: screen.safeAreaInsets.top)
     }
-    // Ручная высота из настроек (у выреза 0 — как сам вырез).
+    // Manual height from settings (0 for the notch means the notch itself).
     let ph = Prefs.shared
     if hasNotch, ph.heightNotch > 0 { notch.height = CGFloat(ph.heightNotch) }
     if !hasNotch { notch.height = CGFloat(max(24, min(40, ph.heightPlain))) }
@@ -157,7 +157,7 @@ final class IslandController {
     host.sizingOptions = []
     host.frame = NSRect(origin: .zero, size: s)
     host.autoresizingMask = [.width, .height]
-    // Контейнер принимает файлы, брошенные на нотч (сам SwiftUI-слой — внутри).
+    // The container accepts files dropped on the notch (the SwiftUI layer is inside it).
     let drop = DropContainer(frame: NSRect(origin: .zero, size: s))
     drop.addSubview(host)
     drop.controller = self
@@ -166,7 +166,7 @@ final class IslandController {
     applyWindowPrefs()
 
     model.syncMusic()
-    // Полка загружена с диска до создания острова — высоту страницы считаем сразу по числу элементов.
+    // The shelf is loaded from disk before the island is created, so the page height is computed right away from the item count.
     model.syncShelf()
     model.syncWidgets()
     timer = Timer(timeInterval: 1.0 / 120.0, repeats: true) { [weak self] _ in self?.tick() }
@@ -183,7 +183,7 @@ final class IslandController {
         if !v && self.model.expanded {
           self.armed = false
           self.closeAt = nil
-          // Выбрали пункт меню, а курсор снаружи — закрываемся через пару секунд (Alex, 17.12; было 8 с).
+          // A menu item was chosen and the pointer is outside: close after a couple of seconds (Alex, Dec 17; was 8 s).
           self.holdAfterMenuUntil = CACurrentMediaTime() + 1.6
         }
       })
@@ -199,7 +199,7 @@ final class IslandController {
     }
   }
 
-  /// Скрытие с записи экрана и экран блокировки — из настроек.
+  /// Hiding from screen recording and the lock screen: from settings.
   func applyWindowPrefs() {
     panel.sharingType = Prefs.shared.hideFromCapture ? .none : .readOnly
     LockScreenSpace.shared.apply([panel], on: Prefs.shared.lockScreen)
@@ -215,7 +215,7 @@ final class IslandController {
     panel.orderOut(nil)
   }
 
-  // MARK: - Действия
+  // MARK: - Actions
 
   func expand(page: Page? = nil) {
     model.expand(byPointer: true, page: page)
@@ -224,13 +224,13 @@ final class IslandController {
     panel.makeKey()
   }
 
-  /// Открыт хоткеем: курсор может быть где угодно, поэтому уход курсора не закрывает остров.
-  /// Закрывают тот же хоткей, Esc или клик мимо; как только курсор зайдёт на остров — дальше обычное поведение.
+  /// Opened with the hotkey: the pointer can be anywhere, so the pointer leaving doesn't close the island.
+  /// It's closed by the same hotkey, Esc or a click outside; once the pointer enters the island, normal behaviour resumes.
   var keyOpened = false
-  /// ⌃⌥T: берём выделение и открываем «Перевод». Ничего не выделено — короткий компакт не нужен, просто молчим.
+  /// ⌃⌥T: take the selection and open Translate. Nothing selected: no need for a short compact view, stay quiet.
   func openTranslate() {
     Translator.shared.grabSelection { [weak self] text in
-      guard let self, let text else { komoriLog("перевод: нет выделения"); return }
+      guard let self, let text else { komoriLog("translate: no selection"); return }
       Translator.shared.start(text)
       self.expand(page: .translate)
       self.keyOpened = true
@@ -245,7 +245,7 @@ final class IslandController {
   }
 
   func collapse() {
-    if keyOpened { komoriLog("остров открыт хоткеем, закрываю: \(Thread.callStackSymbols.dropFirst().first ?? "")") }
+    if keyOpened { komoriLog("island opened by hotkey, closing: \(Thread.callStackSymbols.dropFirst().first ?? "")") }
     keyOpened = false
     model.shelfSwipe = nil
     model.collapse()
@@ -253,21 +253,21 @@ final class IslandController {
   }
 
   private func resignKeyIfNeeded() {
-    // Отдаём клавиатуру обратно активному приложению.
+    // Give the keyboard back to the active app.
     guard panel.isKeyWindow else { return }
     panel.orderOut(nil)
     panel.orderFrontRegardless()
   }
 
-  /// Пипетка: остров сворачивается в compact «Пипетка», дальше системный NSColorSampler.
+  /// Eyedropper: the island collapses into the "Eyedropper" compact view, then the system NSColorSampler runs.
   func pickColor() {
     resignKeyIfNeeded()
     model.setPicker(true)
     pickerStarted = CACurrentMediaTime()
-    // Своя лупа (Loupe.swift): системный NSColorSampler на macOS 27 у Komori не возвращает цвет.
+    // Our own loupe (Loupe.swift): on macOS 27 the system NSColorSampler doesn't return a colour to Komori.
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
       guard let self else { return }
-      komoriLog("пипетка: показываю лупу")
+      komoriLog("eyedropper: showing the loupe")
       self.model.pickerLive = nil
       Loupe.shared.onHover = { [weak self] c in
         guard let self, self.model.pickerLive?.hexString != c.hexString else { return }
@@ -280,20 +280,20 @@ final class IslandController {
     }
   }
 
-  /// Конец выбора: цвет на полку (или отмена), компакт пипетки уходит, иконка Dock — тоже.
+  /// End of picking: colour goes to the shelf (or cancel), the eyedropper compact view goes away, and so does the Dock icon.
   func finishPick(_ c: NSColor?) {
     guard model.picker else { return }
-    komoriLog("пипетка: \(c.map { $0.hexString } ?? "отмена")")
+    komoriLog("eyedropper: \(c.map { $0.hexString } ?? "cancelled")")
     if let c { ShelfStore.shared.addColor(c) }
     model.setPicker(false)
     pickerStarted = nil
   }
 
 
-  /// Свайп двумя пальцами (подсмотрено у Boring Notch, своё): вниз по свёрнутому острову — открыть,
-  /// вверх по шапке раскрытого — закрыть. Направление — по пальцам, при любой «естественной» прокрутке.
+  /// Two-finger swipe (idea seen in Boring Notch, own implementation): down on the collapsed island opens it,
+  /// up on the expanded island's header closes it. Direction follows the fingers, whatever the natural scrolling setting.
   private var openSwipe: CGFloat = 0
-  /// После закрытия свайпом наведение не открывает остров, пока курсор не уйдёт с него.
+  /// After closing with a swipe, hover doesn't reopen the island until the pointer leaves it.
   private var hoverBlocked = false
   private var openSwipeFromHead = false
   private var openSwipeDone = false
@@ -306,7 +306,7 @@ final class IslandController {
       openSwipeFromHead = (lastPoint?.y ?? 99) <= 40
     }
     if openSwipeDone { return true }
-    // Горизонтальные жесты (строки полки) не трогаем.
+    // Horizontal gestures (shelf rows) are left alone.
     guard abs(e.scrollingDeltaY) > abs(e.scrollingDeltaX) else { return false }
     let down = e.isDirectionInvertedFromDevice ? e.scrollingDeltaY : -e.scrollingDeltaY
     openSwipe += down
@@ -322,7 +322,7 @@ final class IslandController {
     if phase == .expanded && openSwipeFromHead {
       if openSwipe < -36 {
         openSwipeDone = true
-        // Курсор остаётся над островом — наведение не должно тут же снова открыть peek (Alex, 18.12).
+        // The pointer stays over the island: hover must not reopen peek right away (Alex, Dec 18).
         hoverBlocked = true
         collapse()
       }
@@ -336,15 +336,15 @@ final class IslandController {
     return model.store.items.first { $0.id == id }
   }
 
-  /// Свайп строки полки двумя пальцами (Alex, 16.12). Системный swipeActions в панели острова не срабатывал,
-  /// поэтому ведём жест сами по scrollWheel: ось решается по первому заметному движению, вертикальное идёт в прокрутку.
+  /// Two-finger swipe on a shelf row (Alex, Dec 16). The system swipeActions didn't fire in the island panel,
+  /// so we drive the gesture ourselves from scrollWheel: the axis is decided by the first noticeable movement; vertical goes to scrolling.
   private func handleSwipe(_ e: NSEvent) -> Bool {
     guard model.expanded, model.page == .shelf, e.hasPreciseScrollingDeltas else { return false }
-    if !e.momentumPhase.isEmpty { return swipeAxis == true }   // инерцию горизонтального жеста глотаем
+    if !e.momentumPhase.isEmpty { return swipeAxis == true }   // swallow the momentum of a horizontal gesture
     if e.phase.contains(.began) || e.phase.contains(.mayBegin) {
       swipeAxis = nil
       swipeBuzzed = false
-      // Палец на другой строке — открытую закрываем.
+      // Finger on another row: close the open one.
       if let s = model.shelfSwipe, s.id != model.shelfHover { model.shelfSwipe = nil }
     }
     if swipeAxis == nil, e.phase.contains(.changed) || e.phase.contains(.began) {
@@ -369,10 +369,10 @@ final class IslandController {
       return true
     }
     var cur = model.shelfSwipe?.id == id ? model.shelfSwipe!.dx : 0
-    // Влево пальцами — строка влево при любой настройке «естественной» прокрутки.
+    // Fingers to the left: row goes left whatever the natural scrolling setting.
     let finger = e.isDirectionInvertedFromDevice ? e.scrollingDeltaX : -e.scrollingDeltaX
     cur = min(0, cur + finger)
-    // За порогом удаления — лёгкий «щелчок» трекпада один раз.
+    // Past the delete threshold: a light trackpad "click", once.
     let past = -cur > ShelfSwipe.deleteAt
     if past != swipeBuzzed {
       swipeBuzzed = past
@@ -383,13 +383,13 @@ final class IslandController {
   }
 
   private func handleKey(_ e: NSEvent) -> Bool {
-    // Вкладка «Перевод»: все клавиши — полю ввода, кроме Esc (закрыть остров) и ⌘, (настройки).
+    // Translate tab: all keys go to the text field, except Esc (close the island) and ⌘, (settings).
     if model.page == .translator {
       if e.keyCode == 53 { collapse(); return true }
       if e.charactersIgnoringModifiers == ",", e.modifierFlags.contains(.command) { collapse(); SettingsWindow.shared.show(); return true }
       return false
     }
-    // Виджеты: Esc — шаг назад (из настроек, галереи, правки), потом закрыть; пока печатают в поле — клавиши полю.
+    // Widgets: Esc steps back (from settings, gallery, edit), then closes; while typing in a field, keys go to the field.
     if model.page == .widgets {
       if e.keyCode == 53 {
         if WidgetStore.shared.mode != .view { model.widgetsBack(); return true }
@@ -397,19 +397,19 @@ final class IslandController {
       }
       if panel.firstResponder is NSTextView { return false }
     }
-    // ⌘, — настройки.
+    // ⌘, opens settings.
     if e.charactersIgnoringModifiers == ",", e.modifierFlags.contains(.command) {
       collapse(); SettingsWindow.shared.show(); return true
     }
-    // ⌘A на полке — выделить всё (пачка).
+    // ⌘A on the shelf selects everything (batch).
     if e.keyCode == 0, e.modifierFlags.contains(.command), model.page == .shelf, !model.store.items.isEmpty {
       model.shelfSelection = Set(model.store.items.map(\.id)); return true
     }
-    // ⌘Z — вернуть последнее удалённое с полки.
+    // ⌘Z restores the last item removed from the shelf.
     if e.keyCode == 6, e.modifierFlags.contains(.command), model.store.undo != nil {
       model.store.restoreRemoved(); return true
     }
-    // Полка: строка под курсором — Space быстрый просмотр, ⌘C, ⇧⌘C, Delete.
+    // Shelf: the row under the pointer: Space for Quick Look, ⌘C, ⇧⌘C, Delete.
     if let it = hoveredShelfItem {
       let cmd = e.modifierFlags.contains(.command), shift = e.modifierFlags.contains(.shift)
       switch (e.keyCode, cmd, shift) {
@@ -422,11 +422,11 @@ final class IslandController {
       }
     }
     switch e.keyCode {
-    case 53: // Esc — сначала снимает пачку, потом закрывает остров
+    case 53: // Esc first clears the batch, then closes the island
       if model.selecting { model.clearSelection(); return true }
       collapse()
       return true
-    case 49: // Space — пауза / играть на странице музыки
+    case 49: // Space: pause / play on the music page
       if model.page == .music, model.session { model.np.toggle(); return true }
       return false
     default:
@@ -444,9 +444,9 @@ final class IslandController {
     return true
   }
 
-  // MARK: - Файл несут к нотчу
+  // MARK: - A file is being carried to the notch
 
-  /// Пока кнопка зажата и меняется drag-pasteboard, идёт перетаскивание. Ближе ~220 pt к нотчу — зона приёма.
+  /// While the button is held and the drag pasteboard changes, a drag is in progress. Closer than ~220 pt to the notch is the drop zone.
   private func trackDrag(_ p: CGPoint, onScreen: Bool, buttons: Bool) {
     let pb = NSPasteboard(name: .drag)
     if buttons && !buttonsWereDown { dragStartCount = pb.changeCount }
@@ -455,7 +455,7 @@ final class IslandController {
       dragActive = false
       model.store.draggingOut = false
       if model.drop != nil && !debugDrop {
-        // Отпустили: performDragOperation уже положил файл — зона схлопывается.
+        // Released: performDragOperation has already taken the file, so the zone collapses.
         model.setDrop(nil)
       }
       return
@@ -467,7 +467,7 @@ final class IslandController {
     let near = onScreen && p.y <= model.notch.height + 220 && abs(p.x) <= 300
     if near {
       let over = inside(T.drop, p, insetX: 0, insetBottom: 8)
-      // Карман AirDrop справа: последние 80 pt зоны (+4 зазора).
+      // AirDrop pocket on the right: the last 80 pt of the zone (+4 gap).
       let pocket = p.x > T.drop.width / 2 - T.pad - AirDropPocket.width - 4
       if var d = model.drop {
         d.over = over
@@ -484,26 +484,26 @@ final class IslandController {
     }
   }
 
-  // MARK: - Наведение с гистерезисом
+  // MARK: - Hover with hysteresis
 
-  /// Прямоугольник по центру верха экрана в координатах «от центра, вниз от верха».
+  /// A rectangle at the top centre of the screen in "from centre, down from top" coordinates.
   private func inside(_ size: CGSize, _ p: CGPoint, insetX: CGFloat = 0, insetBottom: CGFloat = 0) -> Bool {
     abs(p.x) <= size.width / 2 + insetX && p.y >= -2 && p.y <= size.height + insetBottom
       || overSatellite(size, p)
   }
 
-  /// Спутник с вкладками слева от раскрытого острова — тоже «остров» для наведения и кликов (с мостиком в зазоре).
+  /// The tabs satellite to the left of the expanded island also counts as "island" for hover and clicks (with a bridge across the gap).
   private func overSatellite(_ size: CGSize, _ p: CGPoint) -> Bool {
     guard T.tabsSatellite, model.phase == .expanded, model.page != .translate else { return false }
     let right = -size.width / 2
     if p.x >= right - T.satGapX - T.satW - 2 && p.x <= right && p.y >= -2 && p.y <= T.satTop + T.satH + 2 { return true }
-    // Правый спутник «Лимиты»: 44×44 в 10 pt справа, сверху 6 (с мостиком в зазоре).
+    // Right "Limits" satellite: 44×44, 10 pt to the right, 6 from the top (with a bridge across the gap).
     let left = size.width / 2
     return p.x >= left && p.x <= left + 10 + 44 + 2 && p.y >= -2 && p.y <= 6 + RightSatellite.height + 2
   }
 
-  /// Страховка высоты полки (Alex, 17.12): раз в 0,5 с сверяем число строк в модели острова с полкой
-  /// и высоту нарисованного острова с расчётной. Разошлись дольше секунды — чиним и пишем в лог.
+  /// Shelf height safety net (Alex, Dec 17): every 0.5 s compare the row count in the island model with the shelf
+  /// and the drawn island height with the computed one. If they differ for more than a second, fix it and log it.
   private var watchNext: CFTimeInterval = 0
   private var renderMismatchSince: CFTimeInterval?
   private func shelfWatchdog(_ now: CFTimeInterval) {
@@ -511,14 +511,14 @@ final class IslandController {
     watchNext = now + 0.5
     let st = model.store
     if st.vanish.isEmpty, model.s.shelfCount != st.items.count {
-      komoriLog("страховка: в модели \(model.s.shelfCount) строк, на полке \(st.items.count) — пересчитал")
+      komoriLog("safety net: the model has \(model.s.shelfCount) rows, the shelf has \(st.items.count), recomputed")
       model.syncShelf()
     }
     let want = model.size.height, got = model.renderedHeight
     if got > 0, abs(want - got) > 2 {
       if let s = renderMismatchSince {
         if now - s > 1.2 {
-          komoriLog("страховка: остров нарисован \(Int(got)), должен \(Int(want)) — перерисовал")
+          komoriLog("safety net: island drawn at \(Int(got)), should be \(Int(want)), redrawn")
           renderMismatchSince = nil
           model.redraw()
         }
@@ -532,11 +532,11 @@ final class IslandController {
     SleepTimer.shared.tick()
     model.syncCalendar()
     model.expireTimers()
-    // Caps Lock (Figma, флоу 1, 18.12): глобальное состояние модификаторов, без доступа к клавиатуре.
+    // Caps Lock (Figma, flow 1, Dec 18): global modifier state, no keyboard access needed.
     let caps = NSEvent.modifierFlags.contains(.capsLock)
-    // Показываем при любой реальной смене состояния: при «Caps Lock переключает раскладку» её включает долгое нажатие.
-    // Короткое нажатие у Alex меняет раскладку, и macOS на миг включает Caps Lock раньше, чем приходит смена языка.
-    // Поэтому ждём 0,35 с: пришла смена раскладки или Caps Lock вернулся — индикатор Caps Lock не показываем.
+    // Show it on any real state change: with "Caps Lock switches layout" a long press turns it on.
+    // For Alex a short press switches the layout, and macOS briefly turns Caps Lock on before the language change arrives.
+    // So wait 0.35 s: if a layout change arrived or Caps Lock went back, don't show the Caps Lock indicator.
     let capsNow = CACurrentMediaTime()
     if let last = lastCaps, last != caps {
       if let p = pendingCaps, p.on != caps { pendingCaps = nil } else { pendingCaps = (caps, capsNow) }
@@ -549,7 +549,7 @@ final class IslandController {
 
     let now = CACurrentMediaTime()
     shelfWatchdog(now)
-    // Страховка: если система так и не ответила, компакт пипетки не висит вечно — через 25 с уходит.
+    // Safety net: if the system never answers, the eyedropper compact view doesn't hang forever; it goes away after 25 s.
     if let st = pickerStarted, now - st > 60 { finishPick(nil) }
     let loc = NSEvent.mouseLocation
     let f = screen.frame
@@ -579,32 +579,32 @@ final class IslandController {
       lastPhase = phase
     }
 
-    // Мышь проходит сквозь панель везде, кроме самого острова.
+    // The mouse passes through the panel everywhere except the island itself.
     let size = model.size
     var overIsland = onScreen && inside(size, p, insetX: 2, insetBottom: 2)
-    // Круг split справа от острова тоже кликабелен.
+    // The split circle to the right of the island is clickable too.
     if model.splitMusic && onScreen && p.x >= size.width / 2 && p.x <= size.width / 2 + 6 + 34 && p.y <= 34 { overIsland = true }
-    // Пока тянут строку полки наружу, прозрачная панель 680×540 вокруг острова не должна ловить перетаскивание:
-    // иначе она закрывала собой рабочий стол и окна, и бросить файл можно было только далеко от острова (Alex, 17.12).
+    // While a shelf row is dragged out, the transparent 680×540 panel around the island must not catch the drag:
+    // otherwise it covered the desktop and windows, and a file could only be dropped far from the island (Alex, Dec 17).
     let draggingOut = model.store.draggingOut || model.batchDragging
     let wantMouse = draggingOut ? overIsland : overIsland || (phase == .expanded && buttons && panel.isKeyWindow)
     if panel.ignoresMouseEvents == wantMouse { panel.ignoresMouseEvents = !wantMouse }
 
     switch phase {
     case .banner, .drop, .onboarding:
-      // Баннеры и зона приёма наведением не открываются и не закрываются.
+      // Banners and the drop zone are not opened or closed by hover.
       openStart = nil
       closeAt = nil
     case .idle, .compact:
-      // Зона входа — сам остров. Нужна пауза 150 мс и медленное движение.
-      // Зона эквалайзера в compact — кнопка паузы, она peek не открывает.
+      // The entry zone is the island itself. It needs a 150 ms pause and slow movement.
+      // The equalizer area in the compact view is a pause button; it doesn't open peek.
       let exempt = phase == .compact && !model.hasTemp && p.x >= size.width / 2 - 44
       let over = onScreen && inside(size, p)
       if !over { hoverBlocked = false }
-      // Компакт раскладки появился под курсором: наведение не открывает остров, пока курсор не уйдёт и не вернётся.
+      // The layout compact view appeared under the pointer: hover doesn't open the island until the pointer leaves and comes back.
       if over && model.s.layout != nil { hoverBlocked = true; openStart = nil }
-      // Играющий трек в компакте (Alex, 17.12): наведение показывает название и исполнителя, как при смене трека,
-      // и держит их, пока курсор на острове. Нажатие раскрывает плеер.
+      // Playing track in the compact view (Alex, Dec 17): hover shows the title and artist, like on a track change,
+      // and keeps them while the pointer is on the island. A click expands the player.
       let musicHover = phase == .compact && !model.hasTemp && model.s.musicActive
       if model.s.toastHold {
         openStart = nil
@@ -632,10 +632,10 @@ final class IslandController {
         else { armed = false; closeAt = nil; return }
       }
       if now < model.holdOpenUntil && !(onScreen && inside(size, p, insetX: T.exitInsetX, insetBottom: T.exitInsetBottom)) {
-        // Остров только что сжался из-за действия на нём: ждём, пока курсор вернётся, и не закрываемся.
+        // The island just shrank because of an action on it: wait for the pointer to come back and don't close.
         armed = false
         closeAt = nil
-        // Действие на острове (удаление и т.п.), курсор снаружи: после паузы закрываемся сами, не ждём его возвращения.
+        // An action on the island (delete etc.) with the pointer outside: close by ourselves after a pause, without waiting for it to return.
         holdAfterMenuUntil = model.holdOpenUntil + 0.6
       } else if onScreen && inside(size, p, insetX: T.exitInsetX, insetBottom: T.exitInsetBottom) {
         armed = true
@@ -643,7 +643,7 @@ final class IslandController {
       } else if !armed && phase == .expanded && now < holdAfterMenuUntil {
         closeAt = nil
       } else if buttons || menuOpen || model.picker {
-        // Тянем ползунок или открыто меню строки и вышли за остров — не закрываемся, пока кнопка зажата.
+        // Dragging a slider or a row menu is open and the pointer left the island: don't close while the button is held.
         closeAt = nil
       } else if armed || (phase == .expanded && holdAfterMenuUntil > 0 && now >= holdAfterMenuUntil) {
         holdAfterMenuUntil = 0

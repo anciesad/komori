@@ -1,21 +1,21 @@
 import AppKit
 import Compression
 
-/// Что Figma положила в буфер по ⌘C (Alex, 17.12): картинки там нет, но в HTML лежит бинарная копия слоёв
-/// (fig-kiwi). Разбираем её на устройстве — без интернета и токена — и достаём имя, тип, размер, число слоёв,
-/// текст и главный цвет того, что скопировали.
+/// What Figma puts on the clipboard on ⌘C (Alex, Dec 17): there's no image, but the HTML holds a binary copy of the layers
+/// (fig-kiwi). We parse it on device, with no internet or token, and get the name, type, size, layer count,
+/// text and main colour of what was copied.
 struct FigmaClip {
   var name: String
   var type: String          // FRAME, SYMBOL, INSTANCE, TEXT, GROUP…
   var size: CGSize?
-  var layers: Int           // всех слоёв внутри (с самим выделенным)
-  var count: Int            // сколько слоёв выделено
+  var layers: Int           // all layers inside (including the selected one)
+  var count: Int            // how many layers are selected
   var text: String?
   var color: NSColor?
 
   var isComponent: Bool { type == "SYMBOL" || type == "INSTANCE" }
 
-  /// «Компонент», «Экземпляр», «Фрейм», «Текст»…
+  /// "Component", "Instance", "Frame", "Text"…
   var typeTitle: String {
     switch type {
     case "SYMBOL": L("Компонент")
@@ -28,7 +28,7 @@ struct FigmaClip {
     }
   }
 
-  /// «12 слоёв» / «12 layers».
+  /// «12 слоёв» / "12 layers".
   static func layersNoun(_ n: Int) -> String {
     if !Lang.ru { return "\(n) " + (n == 1 ? "layer" : "layers") }
     let m10 = n % 10, m100 = n % 100
@@ -36,7 +36,7 @@ struct FigmaClip {
     return "\(n) " + ["слой", "слоя", "слоёв"][f]
   }
 
-  // MARK: - Разбор
+  // MARK: - Parsing
 
   static func parse(html: String) -> FigmaClip? {
     guard let b64 = between(html, "(figma)", "(/figma)"), let buf = Data(base64Encoded: b64) else { return nil }
@@ -68,7 +68,7 @@ struct FigmaClip {
       byID[id] = n
       if let p = gid(n["parentIndex"]?.obj?["guid"]) { children[p, default: []].append(id) }
     }
-    // Что именно скопировали — clipboardSelectionRegions; иначе — верхние узлы, чей родитель не в буфере.
+    // What exactly was copied: clipboardSelectionRegions; otherwise the top nodes whose parent isn't on the clipboard.
     var sel = msg["clipboardSelectionRegions"]?.arr?.flatMap { $0.obj?["nodes"]?.arr ?? [] }.compactMap { gid($0) } ?? []
     if sel.isEmpty {
       sel = nodes.compactMap { n -> String? in
@@ -82,7 +82,7 @@ struct FigmaClip {
     func count(_ id: String) -> Int { 1 + (children[id] ?? []).reduce(0) { $0 + count($1) } }
     let type = top["type"]?.str ?? "FRAME"
     var name = top["name"]?.str ?? L("Слой из Figma")
-    // Вариант компонента «Property 1=denmark» — понятнее «Flags / denmark».
+    // A component variant "Property 1=denmark" reads better as "Flags / denmark".
     let regionParent = msg["clipboardSelectionRegions"]?.arr?.first?.obj?["parent"]
     let parentID = gid(regionParent) ?? gid(top["parentIndex"]?.obj?["guid"])
     if type == "SYMBOL", name.contains("="), let pid = parentID, let parent = byID[pid],
@@ -93,13 +93,13 @@ struct FigmaClip {
     var size: CGSize?
     if let s = top["size"]?.obj, let w = s["x"]?.num, let h = s["y"]?.num { size = CGSize(width: w, height: h) }
 
-    // Текст: сам узел или первый текстовый слой внутри.
+    // Text: the node itself or the first text layer inside.
     func firstText(_ id: String) -> String? {
       if let n = byID[id], n["type"]?.str == "TEXT", let t = n["textData"]?.obj?["characters"]?.str, !t.isEmpty { return t }
       for c in children[id] ?? [] { if let t = firstText(c) { return t } }
       return nil
     }
-    // Главный цвет: видимая сплошная заливка узла, иначе — первого слоя внутри.
+    // Main colour: the node's visible solid fill, otherwise that of the first layer inside.
     func fill(_ n: [String: Kiwi.Value]) -> NSColor? {
       for p in n["fillPaints"]?.arr?.compactMap(\.obj) ?? [] {
         guard p["type"]?.str == "SOLID", p["visible"]?.bool != false, let c = p["color"]?.obj else { continue }
@@ -125,7 +125,7 @@ struct FigmaClip {
     return String(s[r.upperBound..<e.lowerBound])
   }
 
-  /// Схема — raw deflate, данные — zstd (новые версии) или deflate.
+  /// Schema is raw deflate, data is zstd (newer versions) or deflate.
   private static func unpack(_ d: Data) -> Data? {
     if d.starts(with: [0x28, 0xB5, 0x2F, 0xFD]) { return Zstd.decompress(d) }
     return inflate(d)
@@ -173,7 +173,7 @@ private extension Data {
   }
 }
 
-/// Минимальный декодер Kiwi (формат Evan Wallace, на нём буфер Figma): схема лежит в самом буфере.
+/// Minimal Kiwi decoder (Evan Wallace's format, used by the Figma clipboard): the schema is in the clipboard itself.
 enum Kiwi {
   indirect enum Value {
     case int(Int64), num(Double), str(String), bool(Bool), bytes(Data), arr([Value]), obj([String: Value])

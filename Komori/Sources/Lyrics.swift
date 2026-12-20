@@ -2,9 +2,9 @@ import Foundation
 import Observation
 import SwiftUI
 
-/// Синхронный текст песни (подсмотрено у Boring Notch, реализация своя): ищем в открытой базе LRCLIB
-/// по названию, исполнителю и длительности. Строки с метками [мм:сс.xx] — показываем текущую под названием трека.
-/// Отправляется только название, исполнитель, альбом и длительность; выключается в настройках.
+/// Synced lyrics (idea seen in Boring Notch, own implementation): look up the open LRCLIB database
+/// by title, artist and duration. Lines with [mm:ss.xx] stamps: show the current one under the track title.
+/// Only the title, artist, album and duration are sent; can be turned off in settings.
 @Observable
 final class Lyrics {
   static let shared = Lyrics()
@@ -35,7 +35,7 @@ final class Lyrics {
     let base = [("track_name", np.title), ("artist_name", np.artist)]
     guard let exact = url("get", base + [("album_name", np.album), ("duration", String(Int(dur.rounded())))]),
           let search = url("search", base) else { return }
-    // Сначала точное совпадение; если у него нет синхронного текста — поиск, ближайшая длительность (±6 с).
+    // Exact match first; if it has no synced lyrics, search and take the closest duration (±6 s).
     task = URLSession.shared.dataTask(with: exact) { [weak self] data, _, _ in
       let hit = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
         .flatMap { $0["syncedLyrics"] as? String }
@@ -57,14 +57,14 @@ final class Lyrics {
       guard self.key == k else { return }
       self.cache[k] = found
       self.lines = found
-      komoriLog("текст песни: \(found.isEmpty ? "нет" : "\(found.count) строк")")
+      komoriLog("lyrics: \(found.isEmpty ? "none" : "\(found.count) lines")")
     }
   }
 
-  /// Отладка: строки на ближайшие 20 с текущего трека.
+  /// Debug: lines for the next 20 s of the current track.
   func fake() {
     let p = NowPlaying.shared.position()
-    // Через 25 с — снова настоящий текст трека (раньше тестовые строки оставались до смены песни).
+    // After 25 s, back to the track's real lyrics (test lines used to stay until the song changed).
     DispatchQueue.main.asyncAfter(deadline: .now() + 25) { [weak self] in
       guard let self else { return }
       self.key = ""
@@ -73,18 +73,18 @@ final class Lyrics {
     lines = (0..<10).map { Line(t: p + Double($0) * 2, text: ["I'd rather lose somebody than use somebody, maybe you're not my type at all", "Every word in time", "Under the notch it glows and it keeps on glowing all night long"][$0 % 3]) }
   }
 
-  /// Текущая строка с её временем: начало и начало следующей (для деления длинной строки на части).
+  /// The current line with its timing: its start and the next line's start (for splitting a long line into parts).
   func current(at pos: Double) -> (text: String, start: Double, end: Double)? {
     guard let i = lines.lastIndex(where: { $0.t <= pos + 0.15 }) else { return nil }
     let s = lines[i].text.trimmingCharacters(in: .whitespaces)
     guard !s.isEmpty else { return nil }
     let end = i + 1 < lines.count ? lines[i + 1].t : lines[i].t + 5
-    // Последняя строка не висит до конца трека: через 5 с снова исполнитель.
+    // The last line doesn't hang until the end of the track: after 5 s the artist is back.
     if i + 1 == lines.count && pos > end { return nil }
     return (s, lines[i].t, end)
   }
 
-  /// Текущая строка; пустые строки-паузы не показываем (вернётся nil → под названием снова исполнитель).
+  /// The current line; empty pause lines aren't shown (returns nil → the artist shows under the title again).
   func line(at pos: Double) -> String? {
     guard let i = lines.lastIndex(where: { $0.t <= pos + 0.15 }) else { return nil }
     let s = lines[i].text.trimmingCharacters(in: .whitespaces)
@@ -108,7 +108,7 @@ final class Lyrics {
   }
 }
 
-/// Вторая строка плеера: текущая строка песни вместо исполнителя. Смена строки — мягкий сдвиг вверх с затуханием.
+/// The player's second line: the current lyric line instead of the artist. A line change is a soft slide up with a fade.
 struct LyricOrArtist: View {
   let artist: String
   private var np: NowPlaying { NowPlaying.shared }
@@ -139,8 +139,8 @@ struct LyricOrArtist: View {
     .frame(height: 17)
   }
 
-  /// Всегда одна строка, заголовок не двигается (Alex, 18.12). Длинную строку песни делим по словам на части,
-  /// которые влезают по ширине, и показываем по очереди за время этой строки — как субтитры.
+  /// Always one line, the title doesn't move (Alex, Dec 18). A long lyric line is split by words into parts
+  /// that fit the width, shown one after another over that line's duration, like subtitles.
   private func shown(at pos: Double, width: CGFloat) -> String {
     guard let cur = Lyrics.shared.current(at: pos) else { return artist }
     let parts = Self.split(cur.text, width: width)

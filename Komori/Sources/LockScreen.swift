@@ -1,8 +1,8 @@
 import AppKit
 
-/// Остров на экране блокировки (подход подсмотрен у утилит нотча, реализация своя):
-/// отдельное пространство WindowServer с максимальным уровнем — окна в нём видны поверх экрана блокировки.
-/// Частный API: функций нет — тихо ничего не делаем. Включается в настройках, по умолчанию выключено.
+/// The island on the lock screen (approach seen in other notch utilities, own implementation):
+/// a separate WindowServer space with the highest level: windows in it show above the lock screen.
+/// Private API: if the functions are missing, quietly do nothing. Enabled in settings, off by default.
 final class LockScreenSpace {
   static let shared = LockScreenSpace()
 
@@ -28,9 +28,9 @@ final class LockScreenSpace {
 
   private func ensureSpace() -> UInt64? {
     if let space { return space }
-    guard let conn, let create, let setLevel, let show else { komoriLog("экран блокировки: нет частного API"); return nil }
+    guard let conn, let create, let setLevel, let show else { komoriLog("lock screen: no private API"); return nil }
     let c = conn()
-    // Флаг 1 обязателен: иначе Finder рисует в этом пространстве значки рабочего стола.
+    // Flag 1 is required: otherwise Finder draws desktop icons in this space.
     let s = create(c, 1, nil)
     setLevel(c, s, Int(Int32.max))
     show(c, [NSNumber(value: s)] as CFArray)
@@ -38,7 +38,7 @@ final class LockScreenSpace {
     return s
   }
 
-  /// Поставить окна острова в пространство над экраном блокировки или убрать оттуда.
+  /// Put the island's windows into the space above the lock screen, or take them out.
   func apply(_ windows: [NSWindow], on: Bool) {
     guard let conn, let add, let remove else { return }
     if on {
@@ -47,11 +47,11 @@ final class LockScreenSpace {
       guard !new.isEmpty else { return }
       add(conn(), new.map { NSNumber(value: $0) } as CFArray, [NSNumber(value: s)] as CFArray)
       inside.formUnion(new)
-      komoriLog("экран блокировки: остров виден (\(new.count))")
+      komoriLog("lock screen: island visible (\(new.count))")
     } else if let s = space, !inside.isEmpty {
       remove(conn(), inside.map { NSNumber(value: $0) } as CFArray, [NSNumber(value: s)] as CFArray)
       inside.removeAll()
-      komoriLog("экран блокировки: остров убран")
+      komoriLog("lock screen: island hidden")
     }
   }
 }

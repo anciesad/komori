@@ -1,9 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// «Сейчас играет» — ОДИН слой для compact и раскрытой страницы.
-/// Обложка и эквалайзер перелетают на пружине контейнера (меняются их рамки и позиции),
-/// название выезжает из обложки, нижний блок проявляется.
+/// Now Playing: ONE layer for the compact view and the expanded page.
+/// Artwork and equalizer fly on the container spring (their frames and positions change),
+/// the title slides out of the artwork, the bottom block fades in.
 struct MusicLayer: View {
   @Bindable var model: IslandModel
   @State private var dragX: CGFloat = 0
@@ -24,20 +24,20 @@ struct MusicLayer: View {
     let slot = T.compactSlot
     let fade = T.spring(ex ? T.contentIn : T.contentOut)
 
-    // Эквалайзер: compact — 5 капсул 2 pt, зазор 2, высота 16 в слоте 22; раскрытый — тоже 2 pt, зазор 2,
-    // высота 22 (макет Alex в Figma, 16.12: 18×22).
+    // Equalizer: compact is 5 capsules of 2 pt, gap 2, height 16 in a 22 slot; expanded is also 2 pt, gap 2,
+    // height 22 (Alex's Figma layout, Dec 16: 18×22).
     let eqW: CGFloat = 2
     let eqGap: CGFloat = 2
     let eqH: CGFloat = ex ? 22 : 16
     let eqTotal = 5 * eqW + 4 * eqGap
     let eqX = ex ? W - pad - eqTotal : cl + Wc - ci - slot / 2 - eqTotal / 2
-    let cap = ex ? T.tabBarH : 0 // капсула вкладок под шапкой сдвигает плеер вниз
+    let cap = ex ? T.tabBarH : 0 // the tabs capsule under the header pushes the player down
     let eqY = ex ? cap + 40 + C / 2 - eqH / 2 : (model.notch.height - eqH) / 2
 
-    // Обложка видео встаёт в своих пропорциях (16:9 → 104×58): шире и ниже квадрата, по центру строки 68.
-    // Квадратная — как раньше, 68×68. В compact всегда квадрат 22.
+    // Video artwork keeps its proportions (16:9 → 104×58): wider and shorter than a square, centred in the 68 row.
+    // Square artwork stays 68×68 as before. In compact it's always a 22 square.
     let aspect: CGFloat = np.artwork.map { $0.size.height > 0 ? $0.size.width / $0.size.height : 1 } ?? 1
-    // Широкая обложка — только у видео. Музыке Spotify иногда отдаёт 144×129: всё равно квадрат, обрезкой (Alex, 18.12).
+    // Wide artwork is for video only. Spotify sometimes gives music as 144×129: still a square, by cropping (Alex, Dec 18).
     let wide = aspect > 1.1 && np.kind == .video
     let coverW: CGFloat = ex ? (wide ? 104 : C) : slot
     let coverSize: CGFloat = ex ? (wide ? max(48, (104 / aspect).rounded()) : C) : slot
@@ -46,35 +46,35 @@ struct MusicLayer: View {
     let metaX: CGFloat = pad + coverW + 12
 
     ZStack(alignment: .topLeading) {
-      // Правое ухо — таймер сна: луна, а когда заведён — отсчёт (Figma «Флоу 2», 17.12).
+      // Right ear is the sleep timer: a moon, and when set, the countdown (Figma "Flow 2", Dec 17).
       SleepHeadButton(model: model)
         .frame(width: (W - model.notch.width) / 2 - pad, height: 32, alignment: .trailing)
         .animation(fade) { $0.blur(radius: ex || T.reducedMotion ? 0 : 6).opacity(ex ? 1 : 0) }
         .offset(x: W - pad - ((W - model.notch.width) / 2 - pad))
         .allowsHitTesting(ex)
 
-      // Обложка
+      // Artwork
       Cover(image: np.artwork, id: np.title + "\u{1}" + np.artist, size: coverSize, width: coverW, radius: ex ? 14 : 7, dir: model.trackDir)
-        // Нажатие — проседает от своего центра (до сдвигов, иначе якорь уезжает в центр острова) и пружинит обратно.
-        // Наведение — чуть приподнимается (×1,04) от своего центра; нажатие — проседает (×0,94).
+        // Press: sinks from its own centre (before offsets, otherwise the anchor moves to the island's centre) and springs back.
+        // Hover lifts it slightly (×1.04) from its centre; press sinks it (×0.94).
         .scaleEffect(T.reducedMotion || !ex ? 1 : coverPressed ? 0.94 : coverHover ? 1.04 : 1, anchor: .center)
         .brightness(coverPressed ? -0.06 : 0)
         .animation(coverPressed ? .spring(response: 0.18, dampingFraction: 0.9) : .spring(response: 0.34, dampingFraction: 0.6), value: coverPressed)
         .animation(.spring(response: 0.3, dampingFraction: 0.7), value: coverHover)
         .contentShape(Rectangle())
-        // Курсор везде стрелка, как в системных приложениях macOS: «рука» была только здесь и на плитках виджетов (Alex, 20.12).
+        // The pointer is an arrow everywhere, like in macOS system apps: the "hand" was only here and on widget tiles (Alex, Dec 20).
         .shadow(color: .black.opacity(ex ? 0.45 : 0), radius: 15, y: 10)
-        // Обложку тянут пальцем: она идёт за курсором с резинкой и наклоняется (±10° на 160 pt).
+        // The artwork is dragged with a finger: it follows the pointer with rubber-banding and tilts (±10° over 160 pt).
         .offset(x: dragX)
         .rotationEffect(.degrees(Double(max(-160, min(160, dragX))) / 16), anchor: .bottom)
         .offset(x: coverX, y: coverY)
         .gesture(ex ? coverGesture : nil)
 
-      // Смена трека в компакте (хоткей, сам доиграл): остров вытягивается вниз, под нотчем — название.
-      // Длинное бежит, края затухают с обеих сторон.
-      // Наведение держит название — тогда бежит по кругу, пока курсор не уйдёт.
+      // Track change in the compact view (hotkey, track ended): the island stretches down with the title under the notch.
+      // A long title scrolls, the edges fade on both sides.
+      // Hover keeps the title: then it loops until the pointer leaves.
       Marquee(pause: 0, bothEdges: true, alignment: .center, once: !model.s.toastHold) {
-        // «Трек · Исполнитель»: трек белым, исполнитель — 55%.
+        // "Track · Artist": track in white, artist at 55%.
         (Text(np.title).foregroundStyle(.white)
           + Text(np.artist.isEmpty ? "" : "  " + np.artist).foregroundStyle(.white.opacity(0.55)))
           .font(.system(size: 13, weight: .semibold))
@@ -87,8 +87,8 @@ struct MusicLayer: View {
       .animation(T.spring(model.trackToast ? T.contentIn : T.contentOut), value: model.trackToast)
       .allowsHitTesting(false)
 
-      // Название и исполнитель
-      // Название и вторая строка (исполнитель или строка песни) всегда в одну строку — по центру обложки.
+      // Title and artist
+      // The title and the second line (artist or lyric line) are always single-line, centred on the artwork.
       Meta(title: np.title, artist: np.artist, dir: model.trackDir, live: model.s.live)
         .frame(width: W - metaX - pad - eqTotal - 12, alignment: .leading)
         .scaleEffect(ex || T.reducedMotion ? 1 : 0.45, anchor: .topLeading)
@@ -96,14 +96,14 @@ struct MusicLayer: View {
         .offset(x: ex ? metaX : cl + 34, y: ex ? 53 + cap : 6)
         .allowsHitTesting(ex)
 
-      // Эквалайзер (в compact по наведению — кнопка паузы)
+      // Equalizer (in compact, a pause button on hover)
       Equalizer(playing: np.playing, mode: !ex && model.eqHover ? (np.playing ? .pause : .play) : .eq, barW: eqW, gap: eqGap, height: eqH)
         .frame(width: eqTotal, height: eqH)
         .offset(x: eqX, y: eqY)
         .allowsHitTesting(false)
 
       if !ex {
-        // Зона 44×32 справа: наведение — пауза, клик — пауза без раскрытия.
+        // 44×32 zone on the right: hover shows pause, click pauses without expanding.
         Color.clear
           .frame(width: 44, height: model.notch.height)
           .contentShape(Rectangle())
@@ -112,7 +112,7 @@ struct MusicLayer: View {
           .offset(x: cl + Wc - 44)
       }
 
-      // Нижний блок: полоса песни и кнопки
+      // Bottom block: progress bar and buttons
       VStack(spacing: 8) {
         if !model.s.live { Scrubber(np: np) }
         Controls(model: model)
@@ -123,14 +123,14 @@ struct MusicLayer: View {
       .offset(x: pad, y: (ex || T.reducedMotion ? 116 : 98) + T.tabBarH)
       .allowsHitTesting(ex)
 
-      // Значок приложения-источника на обложке справа снизу: круг 20, выступает на 4 (Figma 172:10932).
+      // Source app badge on the artwork, bottom right: circle 20, sticks out by 4 (Figma 172:10932).
       SourceBadge(np: np)
         .onTapGesture { if ex { openSource() } }
         .animation(fade) { $0.scaleEffect(ex || T.reducedMotion ? 1 : 0.5).opacity(ex ? 1 : 0) }
         .offset(x: coverX + coverW - 16, y: coverY + coverSize - 16)
         .allowsHitTesting(ex)
 
-      // Полоса виджетов: чипы под кнопками плеера, под открытым чипом — лист (Figma, флоу 15).
+      // Widget strip: chips under the player buttons, a sheet under an open chip (Figma, flow 15).
       if ex && IslandModel.stripShown(model.s) {
         WidgetStrip(model: model)
           .offset(x: pad, y: 202 + T.tabBarH - (model.s.live ? IslandModel.liveCut : 0))
@@ -139,7 +139,7 @@ struct MusicLayer: View {
             removal: .modifier(active: ContentFX(on: false), identity: ContentFX(on: true)).animation(T.spring(T.contentOut))))
       }
 
-      // Таймер сна: лист под плеером
+      // Sleep timer: sheet under the player
       SleepSheet(model: model)
         .frame(width: W)
         .animation(T.spring(ex && model.s.sleepOpen ? T.contentIn : T.contentOut)) {
@@ -148,7 +148,7 @@ struct MusicLayer: View {
         .offset(y: (ex && model.s.sleepOpen || T.reducedMotion ? 198 : 184) + T.tabBarH - (model.s.live ? IslandModel.liveCut : 0))
         .allowsHitTesting(ex && model.s.sleepOpen)
 
-      // Где играет + громкость: остров вытягивается вниз
+      // Playing on + volume: the island stretches down
       RoutePanel(model: model)
         .frame(width: W)
         .animation(T.spring(ex && model.routeOpen ? T.contentIn : T.contentOut)) {
@@ -158,8 +158,8 @@ struct MusicLayer: View {
         .allowsHitTesting(ex && model.routeOpen)
     }
     .frame(width: W, height: max(T.musicRouteHeight, model.routeHeight), alignment: .topLeading)
-    // Наведение на обложку считаем по её прямоугольнику на всём слое: .onHover на самой обложке
-    // срабатывал не по всей площади (часть событий забирали соседние слои). Небольшой запас 4 pt.
+    // Artwork hover is computed from its rectangle on the whole layer: .onHover on the artwork itself
+    // didn't fire over the whole area (neighbouring layers took some events). A small 4 pt margin.
     .onContinuousHover(coordinateSpace: .local) { phase in
       switch phase {
       case .active(let p):
@@ -173,15 +173,15 @@ struct MusicLayer: View {
     .onChange(of: ex) { _, now in if now { model.eqHover = false } }
   }
 
-  /// Нажатие на обложку или на значок приложения — открыть, откуда играет, и свернуть остров.
+  /// Tapping the artwork or the app badge opens the source app and collapses the island.
   private func openSource() {
     model.collapse()
     np.openSource()
   }
 
-  /// Обложку можно схватить и бросить: наклон ±10° на 160 pt, бросок за 40 pt или 400 pt/с — следующий трек.
-  /// Один жест на обложку: нажали — проседает; отпустили на месте — открываем источник;
-  /// повели дальше 4 pt — это бросок карточки (следующий / предыдущий трек).
+  /// The artwork can be grabbed and thrown: ±10° tilt over 160 pt, a throw past 40 pt or 400 pt/s skips the track.
+  /// One gesture on the artwork: press and it sinks; release in place opens the source;
+  /// move more than 4 pt and it's a card throw (next / previous track).
   private var coverGesture: some Gesture {
     DragGesture(minimumDistance: 0)
       .onChanged { v in
@@ -205,7 +205,7 @@ struct MusicLayer: View {
   }
 }
 
-// MARK: - Части плеера
+// MARK: - Player parts
 
 struct SourceApp: View {
   let np: NowPlaying
@@ -225,8 +225,8 @@ struct SourceApp: View {
   }
 }
 
-/// Значок источника на обложке. Круглые значки (Spotify) — сам значок 16 в чёрном круге 20.
-/// Иконки приложений macOS квадратные со скруглением — тогда значок 16 в чёрном суперэллипсе 20 (r6), без обрезки в круг.
+/// Source badge on the artwork. Round icons (Spotify): the icon itself at 16 in a black 20 circle.
+/// macOS app icons are rounded squares: then the 16 icon goes in a black 20 superellipse (r6), not clipped to a circle.
 struct SourceBadge: View {
   let np: NowPlaying
   var body: some View {
@@ -235,7 +235,7 @@ struct SourceBadge: View {
       ZStack {
         if round { Circle().fill(Color.black) } else { RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.black) }
         Image(nsImage: icon).resizable().interpolation(.high)
-          .frame(width: round ? 19 : 18, height: round ? 19 : 18) // у Spotify в иконке есть поля — компенсируем
+          .frame(width: round ? 19 : 18, height: round ? 19 : 18) // Spotify's icon has margins: compensate
           .clipShape(round ? AnyShape(Circle().inset(by: 1.5)) : AnyShape(RoundedRectangle(cornerRadius: 4.5, style: .continuous)))
       }
       .frame(width: 20, height: 20)
@@ -245,11 +245,11 @@ struct SourceBadge: View {
   }
 }
 
-// MARK: - Таймер сна (Figma «Флоу 2», вариант A, 17.12)
+// MARK: - Sleep timer (Figma "Flow 2", option A, Dec 17)
 
-/// Таймер сна плеера — это обычный таймер с «Сон» (одно общее состояние, Alex 17.12): 15/30/45/60 мин в листе
-/// запускают таймер на странице «Таймер» с подписью «Сон», а таймер с «Сон» виден в плеере отсчётом.
-/// Отмена с любой стороны гасит оба. «До конца трека» — без длительности, живёт только в плеере.
+/// The player's sleep timer is a regular timer labelled "Sleep" (one shared state, Alex Dec 17): 15/30/45/60 min in the sheet
+/// start a timer on the Timer page labelled "Sleep", and a "Sleep" timer shows in the player as a countdown.
+/// Cancelling from either side stops both. "End of track" has no duration and lives only in the player.
 @Observable
 final class SleepTimer {
   static let shared = SleepTimer()
@@ -259,7 +259,7 @@ final class SleepTimer {
 
   private var timed: Bool { timer.active && timer.sleep }
   var active: Bool { trackEnd || timed }
-  /// Что выбрано в листе: минуты, 0 — «До конца трека».
+  /// What's selected in the sheet: minutes, 0 = "End of track".
   var choice: Int? {
     if trackEnd { return 0 }
     guard timed else { return nil }
@@ -277,7 +277,7 @@ final class SleepTimer {
       timer.sleep = true
       timer.start(minutes: m, label: "Сон")
     }
-    komoriLog("таймер сна: \(m == 0 ? "до конца трека" : "\(m) мин")")
+    komoriLog("sleep timer: \(m == 0 ? "until the end of the track" : "\(m) min")")
   }
 
   func off() {
@@ -285,25 +285,25 @@ final class SleepTimer {
     if timed { timer.cancel() }
   }
 
-  /// Раз в тик: «до конца трека» — трек сменился, пауза. Пауза по времени — у самого таймера.
+  /// Every tick: "end of track": the track changed, so pause. The timed pause is handled by the timer itself.
   func tick() {
     let np = NowPlaying.shared
-    if trackEnd && np.title + "\u{1}" + np.artist != trackKey { trackEnd = false; SleepAction.fire("конец трека") }
+    if trackEnd && np.title + "\u{1}" + np.artist != trackKey { trackEnd = false; SleepAction.fire("track end") }
   }
 
   var label: String {
     if trackEnd {
       switch NowPlaying.shared.kind { case .track: return L("Трек"); case .video: return L("Видео"); case .stream: return L("Стрим") }
     }
-    // Всегда «мм:сс» (60:00, а не 1:00:00) — плашка не должна залезать под камеру.
+    // Always "mm:ss" (60:00, not 1:00:00): the pill must not go under the camera.
     guard timed else { return "" }
     let t = Int(timer.left().rounded(.up))
     return String(format: "%d:%02d", t / 60, t % 60)
   }
 }
 
-/// Правое ухо плеера: луна 26×24; заведён — плашка «луна 28:41 ×» или «луна Трек ×» (Figma 172:23285).
-/// Нажатие на плашку открывает лист, на крестик — выключает таймер сна.
+/// Player's right ear: moon 26×24; when set, a "moon 28:41 ×" or "moon Track ×" pill (Figma 172:23285).
+/// Tapping the pill opens the sheet, the cross turns the sleep timer off.
 struct SleepHeadButton: View {
   @Bindable var model: IslandModel
   @State private var hover = false
@@ -312,8 +312,8 @@ struct SleepHeadButton: View {
   var body: some View {
     let st = SleepTimer.shared
     let on = model.s.sleepOpen
-    // Нажимается вся плашка (Alex, 17.12): отступы внутри кнопок, а не вокруг — луна с таймером
-    // берёт левую часть фона, крестик — правую.
+    // The whole pill is pressable (Alex, Dec 17): padding inside the buttons, not around them, so the moon with the timer
+    // takes the left part of the background and the cross the right part.
     HStack(spacing: 0) {
       Button { model.toggleSleep() } label: {
         HStack(spacing: 3) {
@@ -347,7 +347,7 @@ struct SleepHeadButton: View {
         .transition(.opacity.combined(with: .scale(scale: 0.6)))
       }
     }
-    // Ухо справа от камеры — 85 pt: плашка «луна 29:59 ×» укладывается в него с запасом.
+    // The ear to the right of the camera is 85 pt: the "moon 29:59 ×" pill fits with room to spare.
     .fixedSize()
     .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(on ? 0.14 : st.active ? 0.08 : hover ? 0.07 : 0)))
     .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { d in if st.active { now = d } }
@@ -355,15 +355,15 @@ struct SleepHeadButton: View {
   }
 }
 
-/// Лист под плеером (Figma 172:23285): панель 356×114, white 8%, отступ 12. Сверху «Остановить через»,
-/// ряд 15/30/45 мин и 1 ч, ниже отдельной строкой «До конца трека» — вкладки 32, r8, white 14%, текст 12.
+/// Sheet under the player (Figma 172:23285): panel 356×114, white 8%, padding 12. At the top "Stop after",
+/// a row of 15/30/45 min and 1 h, below on its own row "End of track": tabs 32, r8, white 14%, text 12.
 struct SleepSheet: View {
   static let h: CGFloat = 8 + 114
   @Bindable var model: IslandModel
   var body: some View {
     let st = SleepTimer.shared
     VStack(alignment: .leading, spacing: 8) {
-      // «выкл» убрали (Alex, 17.12): выключает крестик в плашке. Выбранный вариант подсвечен.
+      // "off" was removed (Alex, Dec 17): the cross in the pill turns it off. The selected option is highlighted.
       Text(L("Остановить через"))
         .font(.system(size: 12, weight: .semibold))
         .foregroundStyle(.white.opacity(0.55))
@@ -383,7 +383,7 @@ struct SleepSheet: View {
 
   private func chip(_ m: Int, _ t: String) -> some View {
     let st = SleepTimer.shared
-    let on = st.choice == m // выбранный (активный) вариант подсвечен
+    let on = st.choice == m // the selected (active) option is highlighted
     return Button {
       if !on { st.set(m); model.syncTimer() }
       model.toggleSleep()
@@ -400,9 +400,9 @@ struct SleepSheet: View {
   }
 }
 
-/// Смена трека как в песочнице: обложки — стопка карточек.
-/// Вперёд: текущая уходит влево назад (x −70, поворот −14°, 0.86), новая выходит из-за неё (из x +8, 0.9).
-/// Назад — наоборот. Всё на пружине trackSwap; смена запускается явно, поэтому никогда не «просто исчезает».
+/// Track change as in the sandbox: the artwork is a stack of cards.
+/// Forward: the current card leaves to the back left (x −70, rotation −14°, 0.86), the new one comes out from behind it (from x +8, 0.9).
+/// Backward is the opposite. Everything runs on the trackSwap spring; the change is triggered explicitly, so it never "just disappears".
 struct Cover: View {
   let image: NSImage?
   let id: String?
@@ -414,14 +414,14 @@ struct Cover: View {
   private struct Card: Identifiable, Equatable {
     let id: String
     let image: NSImage?
-    // Картинку сравниваем тоже: иначе SwiftUI считал карточку прежней и не перерисовывал догрузившуюся обложку.
+    // Compare the image too: otherwise SwiftUI considered the card unchanged and didn't redraw artwork that loaded late.
     static func == (a: Card, b: Card) -> Bool { a.id == b.id && a.image === b.image }
   }
 
   @State private var cards: [Card] = []
   @State private var swapDir = 1
-  /// Самая свежая картинка. Смена карточки идёт следующим кадром, и картинка часто приходит между —
-  /// раньше новая карточка брала устаревшую (пустую) и так и оставалась с заглушкой.
+  /// The freshest image. The card swap happens on the next frame and the image often arrives in between:
+  /// previously the new card took the stale (empty) one and stayed with the placeholder.
   @State private var latest: NSImage?
 
   var body: some View {
@@ -437,14 +437,14 @@ struct Cover: View {
     .onAppear { latest = image; cards = [Card(id: key, image: image)] }
     .onChange(of: key) { _, k in
       swapDir = dir
-      // Сначала фиксируем направление, следующим кадром меняем карточку — уходящая берёт верный переход.
+      // Fix the direction first, swap the card on the next frame, so the leaving card takes the right transition.
       DispatchQueue.main.async {
         withAnimation(T.spring(T.trackSwap)) { cards = [Card(id: k, image: latest)] }
       }
     }
     .onChange(of: image) { _, img in
       latest = img
-      // Та же песня, картинка догрузилась — меняем без полёта.
+      // Same song, the image finished loading: swap without the flight.
       if let i = cards.indices.last, cards[i].id == key {
         withAnimation(T.spring(T.contentIn)) { cards[i] = Card(id: key, image: img) }
       }
@@ -468,7 +468,7 @@ struct Cover: View {
     }
     .frame(width: width ?? size, height: size)
     .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-    // Мягкая внутренняя обводка: чёрная обложка не сливается с чёрным островом (как у обложек в iOS).
+    // Soft inner stroke: black artwork doesn't merge with the black island (like artwork in iOS).
     .overlay(
       RoundedRectangle(cornerRadius: radius, style: .continuous)
         .strokeBorder(Color.white.opacity(0.1), lineWidth: size > 40 ? 1 : 0.5)
@@ -482,7 +482,7 @@ struct Cover: View {
   }
 }
 
-/// «Перемотка»: иконка уезжает в сторону трека, новая выезжает следом.
+/// "Skip": the icon slides towards the track direction, the new one slides in after it.
 struct SkipIcon: View {
   let name: String
   let dir: Int
@@ -542,7 +542,7 @@ struct Meta: View {
               .foregroundStyle(.white)
           }
           if live {
-            // Эфир: бейдж справа от стримера, по центру строки (Alex, 16.12).
+            // Live: badge to the right of the streamer, centred on the row (Alex, Dec 16).
             HStack(spacing: 8) {
               Text(l.artist)
                 .font(.system(size: 14, weight: .medium))
@@ -554,7 +554,7 @@ struct Meta: View {
               Spacer(minLength: 0)
             }
           } else if Prefs.shared.lyrics && !Lyrics.shared.lines.isEmpty {
-            // Есть синхронный текст — под названием текущая строка песни.
+            // Synced lyrics available: the current lyric line goes under the title.
             LyricOrArtist(artist: l.artist)
           } else {
             Marquee {
@@ -585,17 +585,17 @@ struct Meta: View {
 }
 
 
-/// Бегущая строка: если текст не помещается, он стоит 2 с, потом плывёт влево (30 pt/с) и бесшовно
-/// возвращается по кругу. Края закрываются затуханием 14 pt: справа — всегда при переполнении, слева — пока текст в движении.
+/// Marquee: if the text doesn't fit, it stays for 2 s, then drifts left (30 pt/s) and seamlessly
+/// loops around. Edges are covered by a 14 pt fade: on the right whenever it overflows, on the left while the text is moving.
 struct Marquee<Content: View>: View {
   let content: () -> Content
-  /// Сколько стоит перед первым проездом.
+  /// How long it stays before the first pass.
   var pause: Double = 2
-  /// Затухание с обеих сторон всегда (а не слева — только в движении).
+  /// Fade on both sides always (instead of on the left only while moving).
   var bothEdges = false
-  /// Как стоит текст, когда помещается.
+  /// How the text sits when it fits.
   var alignment: Alignment = .leading
-  /// Один проезд до конца и стоп (подпись трека в компакте): без повтора, который обрывался закрытием.
+  /// One pass to the end and stop (track caption in the compact view): no repeat that would be cut off by closing.
   var once = false
   @State private var textW: CGFloat = 0
   @State private var boxW: CGFloat = 0
@@ -613,9 +613,9 @@ struct Marquee<Content: View>: View {
     self.once = once
   }
 
-  /// Один круг бегущей строки, как continuous-тип у MarqueeLabel и в Apple Music: без задержки,
-  /// мягкий разгон 0,35 с, ровно 35 pt/с, за концом через зазор — снова начало. Круг кончается, когда
-  /// начало вернулось на место: подпись закрывается в читаемом виде, а не на хвосте. Круг не дольше 7 с.
+  /// One marquee loop, like the continuous type in MarqueeLabel and Apple Music: no delay,
+  /// a soft 0.35 s ramp-up, exactly 35 pt/s, after the end and a gap the start comes again. The loop ends when
+  /// the start is back in place: the caption closes readable, not on its tail. A loop takes at most 7 s.
   static func oncePlan(textW: CGFloat, gap: CGFloat = 20) -> (dist: CGFloat, speed: CGFloat, duration: Double) {
     let dist = textW + gap
     let speed = max(35, dist / 6.8)
@@ -623,7 +623,7 @@ struct Marquee<Content: View>: View {
   }
   static var ramp: Double { 0.35 }
 
-  /// Пройденный путь с разгоном: первые 0,35 с скорость растёт от 0 (smoothstep), дальше постоянная.
+  /// Distance travelled with ramp-up: for the first 0.35 s the speed rises from 0 (smoothstep), then stays constant.
   private static func travelled(_ t: Double, speed: CGFloat) -> CGFloat {
     guard t > 0 else { return 0 }
     let r = ramp
@@ -635,7 +635,7 @@ struct Marquee<Content: View>: View {
 
   var body: some View {
     let overflow = textW > boxW + 1 && boxW > 0
-    // Каркас: усечённый текст занимает ровно отведённую ширину (её и меряем), полный — меряем отдельно.
+    // Frame: the truncated text takes exactly the allotted width (that's what we measure), the full text is measured separately.
     content()
       .lineLimit(1)
       .hidden()
@@ -667,8 +667,8 @@ struct Marquee<Content: View>: View {
             .offset(x: x)
             .frame(width: boxW, alignment: .leading)
             .clipped()
-            // Круг «один раз»: левое затухание есть только в пути — на старте и когда название вернулось,
-            // первая буква открыта целиком.
+            // The "once" loop: the left fade exists only while moving; at the start and when the title is back,
+            // the first letter is fully visible.
             .mask(edgeMask(left: once ? min(1, min(-x, Self.oncePlan(textW: textW, gap: gap).dist + x) / fade)
                                        : (bothEdges ? 1 : min(1, -x / fade))))
           }
@@ -693,8 +693,8 @@ struct Marquee<Content: View>: View {
   }
 }
 
-/// Полоса песни: 4 pt, при наведении 12 pt, зона захвата во всю строку; за краем тянется резинкой (≤ 6 pt).
-/// Бейдж эфира: красная точка и «LIVE», ставится перед исполнителем.
+/// Progress bar: 4 pt, 12 pt on hover, hit zone the whole row; rubber-bands past the edge (≤ 6 pt).
+/// Live badge: a red dot and "LIVE", placed before the artist.
 struct LiveBadge: View {
   var body: some View {
     HStack(spacing: 4) {
@@ -717,8 +717,8 @@ struct Scrubber: View {
       let pos = drag.map { $0 * dur } ?? np.position(at: ctx.date)
       let frac = CGFloat(min(1, max(0, pos / dur)))
       HStack(spacing: 8) {
-        // Ширина подписи — под самый длинный вид для этой длительности (1:00:00 или 00:00),
-        // одинаковая слева и справа: цифры меняются, полоса не дёргается.
+        // Label width fits the longest form for this duration (1:00:00 or 00:00),
+        // the same on the left and right: digits change, the bar doesn't jump.
         Text(fmt(pos))
           .fixedSize()
           .frame(width: labelW(dur), alignment: .leading)
@@ -777,7 +777,7 @@ struct Scrubber: View {
   }
 }
 
-/// Ряд кнопок: перемешать · ⏮ · ⏯ · ⏭ · где играет. Крайние кнопки — концентричные углы 20.
+/// Button row: shuffle · ⏮ · ⏯ · ⏭ · playing on. The outer buttons have concentric 20 corners.
 struct Controls: View {
   @Bindable var model: IslandModel
   @State private var prevTaps = 0
@@ -786,7 +786,7 @@ struct Controls: View {
   var body: some View {
     let np = model.np
     HStack(spacing: 0) {
-      // Как в песочнице: включено — та же Linear-иконка, только белая, и точка под ней. Без заливки и без плашки.
+      // As in the sandbox: on = the same Linear icon, just white, with a dot under it. No fill and no plate.
       IslandButton(edge: model.routeOpen || model.s.sleepOpen || IslandModel.stripShown(model.s) ? .none : .left, tint: false, active: false, tip: np.shuffle ? L("Перемешивание включено") : L("Перемешать")) {
         np.setShuffle(!np.shuffle)
       } label: {
@@ -795,7 +795,7 @@ struct Controls: View {
             .opacity(np.shuffle ? 1 : 0.55)
         }
         .overlay(alignment: .bottom) {
-          // Точка в 2 pt под иконкой (было 4).
+          // The dot is 2 pt under the icon (was 4).
           Circle().fill(.white).frame(width: 4, height: 4)
             .offset(y: 6)
             .opacity(np.shuffle ? 1 : 0)
@@ -839,7 +839,7 @@ func outputIcon(_ kind: AudioOutputs.Device.Kind?) -> String {
   }
 }
 
-/// ▶ и ❚❚ сменяются поворотом на 90°.
+/// ▶ and ❚❚ swap with a 90° rotation.
 struct SpinFX: ViewModifier {
   let angle: Double
   func body(content: Content) -> some View {
@@ -859,8 +859,8 @@ extension AnyTransition {
   }
 }
 
-/// Кнопка острова: 48×40, радиус 12, у прижатой к нижнему углу — 20.
-/// Тональная — белый 14% с внутренней тенью (белый 10%, y 1); обычная — фон только по наведению.
+/// Island button: 48×40, radius 12; the one pressed against the bottom corner gets 20.
+/// Tonal: white 14% with an inner shadow (white 10%, y 1); regular: background only on hover.
 struct IslandButton<Label: View>: View {
   enum Edge { case none, left, right }
   var edge: Edge = .none
@@ -880,7 +880,7 @@ struct IslandButton<Label: View>: View {
       topTrailingRadius: 12,
       style: .continuous
     )
-    // Фон только по делу: наведение, нажатие или активное состояние (например, открыт «где играет»).
+    // Background only when it means something: hover, press or an active state (e.g. "playing on" is open).
     Button(action: action) {
       label()
         .frame(width: width, height: 40)
@@ -912,13 +912,13 @@ struct IslandButtonStyle: ButtonStyle {
   }
 }
 
-// MARK: - Эквалайзер
+// MARK: - Equalizer
 
 enum EqMode { case eq, pause, play }
 
-/// 5 тонких белых капсул растут от центра. У каждой своя «музыка» — сумма двух синусов,
-/// поэтому движение несинхронное. На паузе полосы опускаются в точки.
-/// mode = pause: средние полосы становятся знаком паузы, крайние гаснут; play — полосы гаснут, вырастает ▶.
+/// 5 thin white capsules grow from the centre. Each has its own "music", a sum of two sines,
+/// so the motion isn't synchronised. On pause the bars drop to dots.
+/// mode = pause: the middle bars become a pause sign, the outer ones fade; play: the bars fade and ▶ grows.
 struct Equalizer: View {
   let playing: Bool
   let mode: EqMode
@@ -945,7 +945,7 @@ struct Equalizer: View {
               .frame(width: barW)
           }
         }
-        // По наведению капсулы сжимаются к центру, на их месте — Solar pause-bold / play-bold.
+        // On hover the capsules shrink to the centre and Solar pause-bold / play-bold appears in their place.
         Solar("pause-bold", size: 15)
           .opacity(mode == .pause ? 1 : 0)
           .scaleEffect(mode == .pause ? 1 : 0.4)
@@ -986,14 +986,14 @@ final class EqSim {
     return [a, b]
   }
 
-  /// Нормированные высоты 0…1.
+  /// Normalised heights 0…1.
   func step(_ date: Date, playing: Bool, mode: EqMode) -> [CGFloat] {
     let dt = min(0.05, last.map { date.timeIntervalSince($0) } ?? 0.016)
     last = date
     t += dt
     let rm = T.reducedMotion
     let live = playing ? AudioLevels.shared.bands : nil
-    // Вверх — резко, вниз — плавнее: так волна «бьёт» в долю, а не дрожит.
+    // Up fast, down slower: this way the wave "hits" the beat instead of trembling.
     for i in 0..<5 {
       var target: CGFloat
       if mode == .pause {
@@ -1003,7 +1003,7 @@ final class EqSim {
       } else if rm {
         target = 0.45 + 0.15 * CGFloat(cos(Double(i)))
       } else if let live {
-        // Настоящий звук: капсулы идут за полосами спектра.
+        // Real audio: the capsules follow the spectrum bands.
         target = CGFloat(live[i])
       } else {
         let n = 0.5 + 0.5 * (0.62 * sin(fr[i][0] * t + ph[i][0]) + 0.38 * sin(fr[i][1] * t + ph[i][1]))
@@ -1017,7 +1017,7 @@ final class EqSim {
   }
 }
 
-// MARK: - Где играет
+// MARK: - Playing on
 
 struct RoutePanel: View {
   @Bindable var model: IslandModel
@@ -1044,7 +1044,7 @@ struct RoutePanel: View {
   }
 }
 
-/// Строки списков всегда Medium 14: ни размер, ни начертание от выбора не меняются.
+/// List rows are always Medium 14: neither size nor weight changes with selection.
 struct RouteRow: View {
   let device: AudioOutputs.Device
   let on: Bool
@@ -1089,7 +1089,7 @@ struct RouteRow: View {
   }
 }
 
-/// Громкость: тянется мышью; зона захвата — вся строка 36, полоса 4 → 12 при наведении.
+/// Volume: dragged with the mouse; the hit zone is the whole 36 row, the bar grows 4 → 12 on hover.
 struct VolumeSlider: View {
   let audio: AudioOutputs
   @State private var hover = false
@@ -1129,7 +1129,7 @@ struct VolumeSlider: View {
   }
 }
 
-// MARK: - Ничего не играет
+// MARK: - Nothing playing
 
 struct EmptyMusicPage: View {
   @Bindable var model: IslandModel

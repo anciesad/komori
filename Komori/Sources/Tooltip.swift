@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// Тултип острова — компонент из Figma (раздел 11, 16.12):
-/// плашка 24, поля 8, радиус 7 (суперэллипс), #2C2C2E + обводка белая 12 % 0,5;
-/// SF Pro Medium 12, сочетание клавиш — 45 %. Появляется через 600 мс наведения, соседние — сразу
-/// (окно 1,5 с). Вход: opacity + y 4→0 пружиной contentIn, уход 120 мс. Только у кнопок без текста.
-/// Под кнопкой с зазором 6, прижат к краю острова с отступом 8.
+/// Island tooltip, a component from Figma (section 11, Dec 16):
+/// 24 plate, 8 margins, radius 7 (superellipse), #2C2C2E + white 12% 0.5 stroke;
+/// SF Pro Medium 12, the shortcut at 45%. Appears after 600 ms of hover, neighbouring ones immediately
+/// (1.5 s window). In: opacity + y 4→0 with the contentIn spring, out in 120 ms. Only on buttons without text.
+/// Under the button with a 6 gap, pressed to the island edge with 8 padding.
 @Observable
 final class TooltipCenter {
   static let shared = TooltipCenter()
@@ -60,7 +60,7 @@ struct TooltipPlate: View {
 
 struct TooltipLayer: View {
   let center = TooltipCenter.shared
-  /// Ширина острова сейчас — тултип не выходит за его края дальше чем на 8 внутрь.
+  /// Current island width: the tooltip doesn't go past its edges, keeping 8 inside.
   var islandWidth: CGFloat
   var panelWidth: CGFloat
   @State private var w: CGFloat = 0

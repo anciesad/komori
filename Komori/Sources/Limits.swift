@@ -2,22 +2,22 @@ import AppKit
 import Observation
 import SwiftUI
 
-// MARK: - Данные
+// MARK: - Data
 
-/// Окно лимита так, как его отдаёт сервис: длина окна, остаток и когда сбросится.
-/// Подпись («5 часов», «Неделя», «Месяц») выводим из длины окна — не хардкодим под сервис (правило Alex, 18.12).
+/// A limit window as the service reports it: window length, remaining share and when it resets.
+/// The label ("5 hours", "Week", "Month") is derived from the window length, not hard-coded per service (Alex's rule, Dec 18).
 struct LimitWindow: Equatable {
   var minutes: Int
-  /// Остаток 0…1.
+  /// Remaining 0…1.
   var remaining: Double
   var resetsAt: Date?
-  /// Когда снято значение, если время сброса сервис не дал (файл приложения Claude).
+  /// When the value was taken, if the service didn't give a reset time (Claude app file).
   var asOf: Date? = nil
 
   var isShort: Bool { minutes <= 24 * 60 }
   var low: Bool { remaining <= 0.15 }
 
-  /// «5 часов», «День», «Неделя», «Месяц».
+  /// "5 hours", "Day", "Week", "Month".
   var label: String {
     let days = Double(minutes) / 1440
     if minutes < 1440 {
@@ -31,7 +31,7 @@ struct LimitWindow: Equatable {
     return Lang.ru ? "\(d) \(Self.ruPlural(d, "день", "дня", "дней"))" : "\(d) days"
   }
 
-  /// Для баннера сброса: «5-часовое окно сбросилось», «Недельный лимит сбросился».
+  /// For the reset banner: "5-hour window has reset", "Weekly limit has reset".
   var resetPhrase: String {
     let days = Double(minutes) / 1440
     if minutes < 1440 {
@@ -53,7 +53,7 @@ struct LimitWindow: Equatable {
 struct LimitAgent: Identifiable, Equatable {
   let id: String
   var name: String
-  /// Файл логотипа в Resources/Limits.
+  /// Logo file in Resources/Limits.
   var logo: String
   var brand: NSColor
   var windows: [LimitWindow]
@@ -66,32 +66,32 @@ struct LimitAgent: Identifiable, Equatable {
   static func == (a: LimitAgent, b: LimitAgent) -> Bool { a.id == b.id && a.windows == b.windows && a.name == b.name }
 }
 
-/// Лимиты нейросетей: откуда реально берём данные.
-/// • ChatGPT / Codex — из журналов Codex CLI (~/.codex/sessions), там после каждого ответа лежат rate_limits:
-///   окна с длиной в минутах, процентом и временем сброса. Без сети и без ключей; свежие, пока Codex используют.
-/// • Claude — только локальный файл приложения Claude (plan-usage-history.json). Токены Claude и вход на claude.ai
-///   из Komori не используем: условия Anthropic запрещают сторонним приложениям вход Claude.ai и токены подписки.
-/// • Cursor, Antigravity — публичного способа узнать лимиты нет, пока не показываем.
+/// AI limits: where the data actually comes from.
+/// • ChatGPT / Codex: from Codex CLI logs (~/.codex/sessions), which store rate_limits after every reply:
+///   windows with length in minutes, percentage and reset time. No network, no keys; fresh while Codex is in use.
+/// • Claude: only the Claude app's local file (plan-usage-history.json). Claude tokens and claude.ai sign-in
+///   are not used by Komori: Anthropic's terms forbid third-party apps from using Claude.ai sign-in and subscription tokens.
+/// • Cursor, Antigravity: there is no public way to get the limits, so they aren't shown for now.
 @Observable
 final class LimitsStore {
   static let shared = LimitsStore()
 
   var agents: [LimitAgent] = []
   var loading = false
-  /// Сработало для compact «осталось мало» и баннера сброса.
+  /// Triggered, for the "running low" compact view and the reset banner.
   @ObservationIgnored var onLow: ((LimitAgent, LimitWindow) -> Void)?
   @ObservationIgnored var onReset: ((LimitAgent, LimitWindow) -> Void)?
   @ObservationIgnored private var warned: Set<String> = []
   @ObservationIgnored private var timer: Timer?
-  /// Подставные данные для проверки вида (komorictl limitsdemo N).
+  /// Fake data to check the look (komorictl limitsdemo N).
   @ObservationIgnored var demo: [LimitAgent]?
 
   func start() {
     refresh()
-    // Всё читаем с диска, без сети — можно раз в минуту.
+    // Everything is read from disk, no network, so once a minute is fine.
     timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in self?.refresh() }
     RunLoop.main.add(timer!, forMode: .common)
-    // Сброс окна ловим по времени, без опроса сервиса: раз в 20 с смотрим, не прошло ли resetsAt.
+    // Window resets are caught by time, without polling the service: every 20 s check whether resetsAt has passed.
     let t = Timer(timeInterval: 20, repeats: true) { [weak self] _ in self?.checkResets() }
     RunLoop.main.add(t, forMode: .common)
   }
@@ -103,7 +103,7 @@ final class LimitsStore {
       let want = (claude: Prefs.shared.limitsClaude, chatgpt: Prefs.shared.limitsChatGPT)
       let statusURL = ClaudeStatusLine.shared.connected ? ClaudeStatusLine.shared.dataURL : nil
       let list = await Task.detached(priority: .utility) { () -> [LimitAgent] in
-        // Вход на claude.ai из Komori отложен (Alex, 18.12: риск для аккаунта). Claude — из файла приложения Claude.
+        // Signing in to claude.ai from Komori is postponed (Alex, Dec 18: account risk). Claude data comes from the Claude app's file.
         [want.chatgpt ? Self.codex() : nil, want.claude ? Self.claudeBest(statusURL: statusURL) : nil].compactMap { $0 }
       }.value
       self.claudeConnected = true
@@ -112,11 +112,11 @@ final class LimitsStore {
     }
   }
 
-  /// Есть ли вход в claude.ai в Komori: нет — во вкладке кнопка «Войти в Claude».
+  /// Whether Komori is signed in to claude.ai: if not, the tab shows a "Sign in to Claude" button.
   var claudeConnected = true
 
   private func apply(_ list: [LimitAgent]) {
-    // Порядок: сначала у кого меньше всего осталось.
+    // Order: whoever has the least left comes first.
     let sorted = list.sorted { $0.lowest < $1.lowest }
     if sorted != agents { withAnimation(T.spring(T.contentIn)) { agents = sorted } }
     for a in sorted {
@@ -150,7 +150,7 @@ final class LimitsStore {
   nonisolated static func codex() -> LimitAgent? {
     let fm = FileManager.default
     let root = fm.homeDirectoryForCurrentUser.appendingPathComponent(".codex/sessions")
-    // Самый свежий журнал: папки год/месяц/день, берём последние по имени.
+    // The newest log: year/month/day folders, take the last ones by name.
     func newest(_ dir: URL, depth: Int) -> URL? {
       guard let items = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey]) else { return nil }
       if depth == 0 {
@@ -185,7 +185,7 @@ final class LimitsStore {
               let mins = (w["window_minutes"] as? NSNumber)?.intValue else { continue }
         var reset = (w["resets_at"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue) }
         var rem = max(0, min(1, 1 - used / 100))
-        // Окно уже сбросилось, а Codex с тех пор не запускали — значит, снова полное.
+        // The window has already reset and Codex hasn't run since, so it is full again.
         if let r = reset, r < Date() { rem = 1; reset = nil }
         windows.append(LimitWindow(minutes: mins, remaining: rem, resetsAt: reset))
       }
@@ -198,15 +198,15 @@ final class LimitsStore {
 
   // MARK: Claude
 
-  /// Ответ usage (claude.ai или OAuth) → агент. Окна только те, что пришли.
+  /// Usage response (claude.ai or OAuth) → agent. Only the windows that came back.
   nonisolated static func claudeAgent(_ j: [String: Any]) -> LimitAgent? {
     let iso = ISO8601DateFormatter()
     iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
     let iso2 = ISO8601DateFormatter()
     var windows: [LimitWindow] = []
-    // Окна берём из ответа: five_hour → 5 часов, seven_day → неделя.
+    // Windows come from the response: five_hour → 5 hours, seven_day → week.
     for (k, mins) in [("five_hour", 300), ("seven_day", 10080)] {
-      // Длина окна — из имени поля ответа: five_hour, seven_day.
+      // Window length comes from the response field name: five_hour, seven_day.
       guard let w = j[k] as? [String: Any], let u = (w["utilization"] as? NSNumber)?.doubleValue else { continue }
       let r = (w["resets_at"] as? String).flatMap { iso.date(from: $0) ?? iso2.date(from: $0) }
       windows.append(LimitWindow(minutes: mins, remaining: max(0, min(1, 1 - u / 100)), resetsAt: r))
@@ -216,9 +216,9 @@ final class LimitsStore {
                       windows: windows, url: URL(string: "https://claude.ai"))
   }
 
-  // MARK: Подписи времени
+  // MARK: Time labels
 
-  /// В таблице: сегодня «15:20», дальше «пн 9:00», для месяца «1 янв».
+  /// In the table: today "15:20", later "Mon 9:00", for a month "Jan 1".
   static func shortReset(_ w: LimitWindow) -> String {
     if w.resetsAt == nil, let a = w.asOf { return clock(a) }
     guard let r = w.resetsAt else { return "—" }
@@ -230,7 +230,7 @@ final class LimitsStore {
     return f.string(from: r).replacingOccurrences(of: ".", with: "").lowercased()
   }
 
-  /// Под полосой: «обновится в 16:56, через 2 ч 14 мин», «обновится в пн 9:00, через 3 дня», «обновится 1 января, через 14 дней».
+  /// Under the bar: "resets at 16:56, in 2 h 14 min", "resets Mon 9:00, in 3 days", "resets January 1, in 14 days".
   static func longReset(_ w: LimitWindow) -> String {
     if w.resetsAt == nil, let a = w.asOf { return L("данные на %@", clock(a)) }
     guard let r = w.resetsAt else { return L("лимит полный") }
@@ -252,7 +252,7 @@ final class LimitsStore {
     return when + L(", через %@", left)
   }
 
-  /// «7:48» сегодня, «вт 7:48» на неделе, иначе «1 янв».
+  /// "7:48" today, "Tue 7:48" this week, otherwise "Jan 1".
   static func clock(_ d: Date) -> String {
     let f = DateFormatter()
     f.locale = Lang.locale
@@ -262,10 +262,10 @@ final class LimitsStore {
     return f.string(from: d).replacingOccurrences(of: ".", with: "")
   }
 
-  /// Claude для тех, кто работает в приложении Claude для Mac (Alex, 18.12): приложение само
-  /// пишет последние проценты использования в plan-usage-history.json. Читаем только этот файл, ничего не входим и не пишем.
-  /// fh — 5-часовое окно, sd — 7-дневное (в процентах использованного). Времени сброса в файле нет.
-  /// Claude: из строки состояния Claude Code (живые, со временем сброса), если она подключена и свежее файла приложения Claude.
+  /// Claude for people working in the Claude Mac app (Alex, Dec 18): the app itself
+  /// writes the latest usage percentages to plan-usage-history.json. We only read that file; we never sign in or write anything.
+  /// fh is the 5-hour window, sd the 7-day one (as percent used). The file has no reset times.
+  /// Claude: from the Claude Code status line (live, with reset times) if it is connected and newer than the Claude app file.
   nonisolated static func claudeBest(statusURL: URL?) -> LimitAgent? {
     let desk = claudeDesktop()
     guard let statusURL, let (live, at) = ClaudeStatusLine.agent(dataURL: statusURL) else { return desk }
@@ -284,7 +284,7 @@ final class LimitsStore {
     var windows: [LimitWindow] = []
     for (k, mins) in [("fh", 300), ("sd", 10080)] {
       guard let used = (u[k] as? NSNumber)?.doubleValue else { continue }
-      // Окно гарантированно сбросилось, если с замера прошло больше его длины.
+      // The window has definitely reset if more than its length has passed since the sample.
       let stale = Date().timeIntervalSince(at) > Double(mins) * 60
       windows.append(LimitWindow(minutes: mins, remaining: stale ? 1 : max(0, min(1, 1 - used / 100)), resetsAt: nil, asOf: stale ? nil : at))
     }
@@ -299,7 +299,7 @@ final class LimitsStore {
 
   static let red = Color(red: 1, green: 0x69 / 255, blue: 0x61 / 255)
 
-  /// Подставные данные: 1, 2 или 4 агента, как в Figma.
+  /// Fake data: 1, 2 or 4 agents, as in Figma.
   static func demoAgents(_ n: Int) -> [LimitAgent] {
     let now = Date()
     let all = [
@@ -324,13 +324,13 @@ final class LimitsStore {
   }
 }
 
-// MARK: - Вид
+// MARK: - View
 
 struct LimitLogo: View {
   let agent: LimitAgent
   var size: CGFloat = 32
   var body: some View {
-    // Белая плитка r = size/4, знак крупнее, чем в Figma: 74% плитки (Alex, 18.12: «совсем мелкие»).
+    // White tile r = size/4, the mark larger than in Figma: 74% of the tile (Alex, Dec 18: "way too small").
     RoundedRectangle(cornerRadius: size / 4, style: .continuous)
       .fill(Color.white)
       .overlay {
@@ -342,7 +342,7 @@ struct LimitLogo: View {
   }
 }
 
-/// Кольцо 28: линия 3, дорожка white 14%, остаток белый (≤15% — красный), число внутри.
+/// Ring 28: line 3, track white 14%, remaining in white (≤15% red), number inside.
 struct LimitRing: View {
   let w: LimitWindow
   var body: some View {
@@ -363,16 +363,16 @@ struct LimitRing: View {
 
 struct LimitCell: View {
   let w: LimitWindow?
-  /// Сессия 94, период шире (дни недели длиннее), чтобы справа оставался отступ карточки.
+  /// Session 94, period wider (weekday names are longer), so the card's right padding stays.
   var width: CGFloat = 94
   var body: some View {
-    // Кольцо всегда в левом краю колонки: ширина времени справа его не двигает (Alex, 18.12: кольца в столбце на одной вертикали).
-    // Время — в 8 pt от кольца, значок ↻ в 4 pt от времени.
+    // The ring always sits at the column's left edge: the time width on the right doesn't move it (Alex, Dec 18: rings in a column line up vertically).
+    // Time is 8 pt from the ring, the ↻ icon 4 pt from the time.
     ZStack(alignment: .leading) {
       if let w {
         LimitRing(w: w)
         HStack(spacing: 4) {
-          // Значок сброса — у каждого времени; «—» (окно полное, времени нет) без значка.
+          // Every time has a reset icon; "—" (window full, no time) has none.
           if w.resetsAt != nil || w.asOf != nil { Solar("restart-linear", size: 11).opacity(w.low ? 0.75 : 0.55) }
           Text(LimitsStore.shortReset(w))
             .font(.system(size: 11))
@@ -399,10 +399,10 @@ struct LimitsPage: View {
     let extra: CGFloat = 0
     if agents.isEmpty { return top + 112 + extra + T.pad }
     if agents.count == 1 {
-      // 12 + логотип 36 + на каждое окно 14 + 47 + 14 снизу.
+      // 12 + logo 36 + per window 14 + 47 + 14 at the bottom.
       return top + 12 + 36 + CGFloat(agents[0].windows.count) * (14 + 47) + 14 + extra + T.pad
     }
-    // Шапка таблицы 27 + строки по 48 и линии по 1.
+    // Table header 27 + rows of 48 and 1 pt lines.
     let n = CGFloat(agents.count)
     return top + 27 + n * 48 + (n - 1) + extra + T.pad
   }
@@ -446,8 +446,8 @@ struct LimitsPage: View {
     .frame(width: T.expandedWidth, height: Self.height(agents), alignment: .top)
   }
 
-  /// Ширина колонки по самой длинной подписи в ней (Alex, 18.12): кольцо 28 + 8 + ↻ 11 + 4 + время.
-  /// Так у самой длинной даты справа ровно отступ карточки 12, на любом языке и при любых датах.
+  /// Column width from its longest label (Alex, Dec 18): ring 28 + 8 + ↻ 11 + 4 + time.
+  /// This way the longest date has exactly the card's 12 padding on the right, in any language and for any dates.
   static func columnWidth(_ windows: [LimitWindow?], header: String) -> CGFloat {
     let f11 = NSFont.systemFont(ofSize: 11)
     let fh = NSFont.systemFont(ofSize: 11, weight: .medium)
@@ -467,7 +467,7 @@ struct LimitsPage: View {
     let wP = Self.columnWidth(agents.map(\.period), header: L("Период"))
     return VStack(spacing: 0) {
       HStack(spacing: 8) {
-        // Везде показываем остаток, как большинство сервисов (Alex, 18.12); над агентами — «Осталось».
+        // We always show what's left, like most services (Alex, Dec 18); above the agents: "Left".
         Text(L("Осталось")).frame(maxWidth: .infinity, alignment: .leading)
         Text(L("Сессия")).frame(width: wS, alignment: .leading)
         Text(L("Период")).frame(width: wP, alignment: .leading).padding(.leading, 8)
@@ -482,7 +482,7 @@ struct LimitsPage: View {
           LimitLogo(agent: a, size: 32)
           Text(a.name).font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.85).frame(maxWidth: .infinity, alignment: .leading)
           LimitCell(w: a.session, width: wS)
-          // Между колонками 16: время сессии не липнет к кольцу периода.
+          // 16 between columns: the session time doesn't stick to the period ring.
           LimitCell(w: a.period, width: wP).padding(.leading, 8)
         }
         .padding(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
@@ -528,7 +528,7 @@ struct LimitsPage: View {
   }
 }
 
-/// Правый спутник: одна вкладка «Лимиты» (Figma, флоу 12): капсула 44×44, вкладка 36×36, stars-bold.
+/// Right satellite: one Limits tab (Figma, flow 12): 44×44 capsule, 36×36 tab, stars-bold.
 struct LimitsSatellite: View {
   @Bindable var model: IslandModel
   @State private var hover = false
@@ -556,7 +556,7 @@ struct LimitsSatellite: View {
   }
 }
 
-/// Compact «осталось мало»: логотип 22 и процент красным.
+/// "Running low" compact view: logo 22 and the percentage in red.
 struct LimitLowCompact: View {
   let agent: LimitAgent
   let width: CGFloat
@@ -574,7 +574,7 @@ struct LimitLowCompact: View {
   }
 }
 
-/// Баннер сброса B3: плашка за 0,4 с заливается цветом бренда слева направо, через 1,5 с цвет уходит.
+/// Reset banner B3: the plate fills with the brand colour left to right in 0.4 s, the colour leaves after 1.5 s.
 struct LimitResetBanner: View {
   let agent: LimitAgent
   let window: LimitWindow
@@ -634,7 +634,7 @@ struct LimitResetBanner: View {
     }
   }
 
-  /// Чёрный или белый фирменный цвет — заменяем светло-серым.
+  /// A black or white brand colour is replaced with light grey.
   static func brandColor(_ c: NSColor) -> Color {
     guard let s = c.usingColorSpace(.sRGB) else { return Color(nsColor: c) }
     if s.saturationComponent < 0.08 && (s.brightnessComponent < 0.15 || s.brightnessComponent > 0.95) { return Color(red: 0.9, green: 0.9, blue: 0.9) }

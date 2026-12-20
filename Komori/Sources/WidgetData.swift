@@ -4,12 +4,12 @@ import EventKit
 import Observation
 import SwiftUI
 
-/// Источники данных виджетов. Все — публичные и без ключей, запросы идут прямо с Mac:
-/// • крипта — Coinbase Exchange (публичный WebSocket и REST), запасной — Binance data-api.binance.vision;
-/// • курс драма — ЦБ Армении через Frankfurter (раз в день, показываем «на дату»);
-/// • погода и воздух — Open-Meteo (CC BY 4.0, подпись «Open-Meteo» обязательна);
-/// • Быстрые команды — системный /usr/bin/shortcuts;
-/// • нагрузка — Mach и getifaddrs; PR — GitHub (через gh, если он есть, иначе открытый API).
+/// Widget data sources. All are public and keyless; requests go straight from the Mac:
+/// • crypto: Coinbase Exchange (public WebSocket and REST), fallback Binance data-api.binance.vision;
+/// • dram rate: Central Bank of Armenia through Frankfurter (once a day, shown "as of" the date);
+/// • weather and air: Open-Meteo (CC BY 4.0, the "Open-Meteo" credit is required);
+/// • Shortcuts: the system /usr/bin/shortcuts;
+/// • load: Mach and getifaddrs; PRs: GitHub (through gh if installed, otherwise the public API).
 enum WNet {
   static let session: URLSession = {
     let c = URLSessionConfiguration.ephemeral
@@ -35,7 +35,7 @@ enum WNet {
   }
 }
 
-// MARK: - Крипта
+// MARK: - Crypto
 
 @Observable
 final class CryptoFeed {
@@ -43,11 +43,11 @@ final class CryptoFeed {
 
   struct Quote: Equatable {
     var price: Double
-    /// Цена сутки назад — от неё «за сутки» и пунктир на графике.
+    /// The price a day ago: the "24h" change and the dashed line on the chart come from it.
     var open: Double
     var low: Double
     var high: Double
-    /// Сутки по 15 минут, от старых к новым.
+    /// A day in 15-minute steps, oldest to newest.
     var series: [Double]
     var source: String
     var at: Date
@@ -56,7 +56,7 @@ final class CryptoFeed {
   }
 
   private(set) var quotes: [String: Quote] = [:]
-  /// «BTC-USD|week» → цены закрытия.
+  /// "BTC-USD|week" → closing prices.
   private(set) var history: [String: [Double]] = [:]
 
   @ObservationIgnored private var wanted: Set<String> = []
@@ -77,7 +77,7 @@ final class CryptoFeed {
     self.live = live && !keys.isEmpty
     let now = Date()
     for k in keys {
-      // Свежесть: с живым потоком хватает раз в 10 минут (график), без него — раз в 15 с, пока виджеты на экране.
+      // Freshness: with a live stream once every 10 minutes is enough (chart); without it every 15 s while widgets are on screen.
       let age = now.timeIntervalSince(restAt[k] ?? .distantPast)
       let wsOK = now.timeIntervalSince(wsAlive) < 20
       if quotes[k] == nil || age > (wsOK ? 600 : (live ? 15 : 300)) { rest(k) }
@@ -103,7 +103,7 @@ final class CryptoFeed {
       var q = await Self.coinbase(k)
       if q == nil { q = await Self.binance(k) }
       self.loading.remove(k)
-      guard let q else { komoriLog("виджеты: крипта \(k) — нет ответа ни от Coinbase, ни от Binance"); return }
+      guard let q else { komoriLog("widgets: crypto \(k), no answer from either Coinbase or Binance"); return }
       self.pointAt[k] = Date()
       withAnimation(T.spring(T.contentIn)) { self.quotes[k] = q }
     }
@@ -113,7 +113,7 @@ final class CryptoFeed {
     async let s = WNet.json("https://api.exchange.coinbase.com/products/\(k)/stats")
     async let c = WNet.json("https://api.exchange.coinbase.com/products/\(k)/candles?granularity=900")
     guard let st = await s as? [String: Any], let last = WNet.num(st["last"]), let open = WNet.num(st["open"]) else { return nil }
-    // Свечи: [время, low, high, open, close, объём], новые первыми.
+    // Candles: [time, low, high, open, close, volume], newest first.
     let rows = (await c as? [[Any]]) ?? []
     let series = rows.prefix(96).reversed().compactMap { $0.count > 4 ? WNet.num($0[4]) : nil }
     return Quote(price: last, open: open, low: WNet.num(st["low"]) ?? last, high: WNet.num(st["high"]) ?? last,
@@ -135,7 +135,7 @@ final class CryptoFeed {
                  series: series, source: "Binance", at: Date())
   }
 
-  /// Неделя, месяц, год — для страницы деталей.
+  /// Week, month, year: for the details page.
   func loadHistory(_ k: String, period: String) {
     let hk = k + "|" + period
     guard period != "day", history[hk] == nil, !loading.contains(hk) else { return }
@@ -144,7 +144,7 @@ final class CryptoFeed {
       let (gran, interval, limit): (Int, String, Int) = period == "week" ? (3600, "1h", 168) : period == "month" ? (21600, "6h", 120) : (86400, "1d", 365)
       var out: [Double] = []
       if period == "year" {
-        // Coinbase отдаёт до 300 свечей за запрос — год собираем из двух.
+        // Coinbase returns up to 300 candles per request, so a year is built from two.
         let now = Int(Date().timeIntervalSince1970)
         let mid = now - 200 * 86400
         async let a = WNet.json("https://api.exchange.coinbase.com/products/\(k)/candles?granularity=86400&start=\(now - 365 * 86400)&end=\(mid)")
@@ -174,7 +174,7 @@ final class CryptoFeed {
     task.resume()
     let sub: [String: Any] = ["type": "subscribe", "product_ids": Array(wanted), "channels": ["ticker"]]
     if let d = try? JSONSerialization.data(withJSONObject: sub), let s = String(data: d, encoding: .utf8) {
-      task.send(.string(s)) { e in if let e { komoriLog("виджеты: Coinbase WebSocket не принял подписку: \(e.localizedDescription)") } }
+      task.send(.string(s)) { e in if let e { komoriLog("widgets: Coinbase WebSocket rejected the subscription: \(e.localizedDescription)") } }
     }
     receive(task)
   }
@@ -185,7 +185,7 @@ final class CryptoFeed {
       switch r {
       case .failure(let e):
         DispatchQueue.main.async {
-          if self.ws === task { self.ws = nil; self.wsKeys = []; komoriLog("виджеты: Coinbase WebSocket закрылся: \(e.localizedDescription)") }
+          if self.ws === task { self.ws = nil; self.wsKeys = []; komoriLog("widgets: Coinbase WebSocket closed: \(e.localizedDescription)") }
         }
       case .success(let m):
         if case .string(let s) = m, let d = s.data(using: .utf8), let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
@@ -200,9 +200,9 @@ final class CryptoFeed {
 
   private func tick(_ k: String, price: Double, open: Double?, low: Double?, high: Double?) {
     let now = Date()
-    if now.timeIntervalSince(wsAlive) > 60 { komoriLog("виджеты: Coinbase WebSocket живой, \(k) \(price)") }
+    if now.timeIntervalSince(wsAlive) > 60 { komoriLog("widgets: Coinbase WebSocket alive, \(k) \(price)") }
     wsAlive = now
-    // Тикер идёт десятки раз в секунду — на экран не чаще раза в секунду.
+    // The ticker fires dozens of times a second: update the screen at most once a second.
     guard now.timeIntervalSince(pushAt[k] ?? .distantPast) >= 1, var q = quotes[k] else { return }
     pushAt[k] = now
     q.price = price
@@ -224,7 +224,7 @@ final class CryptoFeed {
   }
 }
 
-// MARK: - Курс драма
+// MARK: - Dram rate
 
 @Observable
 final class RatesFeed {
@@ -233,28 +233,28 @@ final class RatesFeed {
   private(set) var rates: [String: Rate] = [:]
   @ObservationIgnored private var at: [String: Date] = [:]
 
-  /// Пары вида «USD/AMD». С драмом — официальный курс ЦБ Армении, остальные — сводный курс Frankfurter.
+  /// Pairs like "USD/AMD". With the dram: the official Central Bank of Armenia rate; the rest: the Frankfurter blended rate.
   func want(_ pairs: Set<String>) {
     let now = Date()
     for c in pairs where now.timeIntervalSince(at[c] ?? .distantPast) > (rates[c] == nil ? 30 : 3 * 3600) {
       let parts = c.split(separator: "/").map(String.init)
       guard parts.count == 2 else { continue }
       at[c] = now
-      // Валюта к самой себе: единица, спрашивать нечего.
+      // A currency against itself is one; nothing to ask.
       if parts[0] == parts[1] { rates[c] = Rate(value: 1, prev: 1, date: now); continue }
       Task { @MainActor in
         let from = WFmt.iso.string(from: now.addingTimeInterval(-12 * 86400))
         let url = "https://api.frankfurter.dev/v2/rates?base=\(parts[0])&quotes=\(parts[1])&from=\(from)"
-        // Пары с драмом — у ЦБ Армении, если он котирует вторую валюту; не ответил — сводный курс.
+        // Dram pairs come from the Central Bank of Armenia if it quotes the other currency; if it doesn't answer, the blended rate.
         var rows = WRate.cba(parts[0], parts[1]) ? await WNet.json(url + "&providers=CBA") as? [[String: Any]] : nil
         if rows?.isEmpty ?? true { rows = await WNet.json(url) as? [[String: Any]] }
-        guard let rows else { komoriLog("виджеты: курс \(c) не пришёл"); return }
+        guard let rows else { komoriLog("widgets: rate \(c) didn't arrive"); return }
         let list = rows.compactMap { r -> (Date, Double)? in
           guard let ds = r["date"] as? String, let d = WFmt.iso.date(from: ds), let v = WNet.num(r["rate"]) else { return nil }
           return (d, v)
         }.sorted { $0.0 < $1.0 }
         guard let last = list.last else { return }
-        // Сводный курс в выходные повторяет пятничный: дата — день, когда курс установили, «за день» — к предыдущему.
+        // On weekends the blended rate repeats Friday's: the date is the day the rate was set, "per day" is against the previous one.
         var i = list.count - 1
         while i > 0, list[i - 1].1 == last.1 { i -= 1 }
         withAnimation(T.spring(T.contentIn)) {
@@ -265,9 +265,9 @@ final class RatesFeed {
   }
 }
 
-// MARK: - Календарь
+// MARK: - Calendar
 
-/// Ближайшие события для виджета. Сами события читает CalendarStore (тот же доступ, что у страницы календаря).
+/// Upcoming events for the widget. The events themselves are read by CalendarStore (the same access as the calendar page).
 @Observable
 final class CalendarFeed {
   static let shared = CalendarFeed()
@@ -283,7 +283,7 @@ final class CalendarFeed {
   @ObservationIgnored private var at = Date.distantPast
   @ObservationIgnored private var obs: NSObjectProtocol?
 
-  /// Перечитать, если прошла минута; правки в «Календаре» приходят сразу — по уведомлению системы.
+  /// Re-read if a minute has passed; edits in Calendar come in right away through the system notification.
   func want() {
     if obs == nil {
       obs = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: nil, queue: .main) { [weak self] _ in self?.load() }
@@ -300,7 +300,7 @@ final class CalendarFeed {
     if Array(list) != events { withAnimation(T.spring(T.contentIn)) { events = Array(list) } }
   }
 
-  /// Отладка: три события без записи в календарь.
+  /// Debug: three events without writing to the calendar.
   func fake() {
     let now = Date(), c = Calendar.current
     let day = c.startOfDay(for: now)
@@ -316,13 +316,13 @@ final class CalendarFeed {
   }
 }
 
-// MARK: - Город
+// MARK: - City
 
 enum Geo {
   struct Place: Equatable { var name: String; var region: String; var lat: String; var lon: String }
 
-  /// Город по умолчанию — по часовому поясу Mac (Asia/Yerevan → Ереван), без запроса геопозиции.
-  /// Координаты подтягиваем один раз через геокодер Open-Meteo и запоминаем.
+  /// The default city comes from the Mac's time zone (Asia/Yerevan → Yerevan), without asking for location.
+  /// Coordinates are fetched once through the Open-Meteo geocoder and remembered.
   static var home: Place {
     let d = UserDefaults.standard
     let tz = TimeZone.current.identifier
@@ -360,7 +360,7 @@ enum Geo {
   }
 }
 
-// MARK: - Погода, воздух, солнце
+// MARK: - Weather, air, sun
 
 @Observable
 final class WeatherFeed {
@@ -373,9 +373,9 @@ final class WeatherFeed {
     var isDay: Bool
     var hi: Double
     var lo: Double
-    /// Ближайшие часы, начиная с текущего.
+    /// The next hours, starting with the current one.
     var hours: [Hour]
-    /// Восходы и закаты: сегодня и завтра.
+    /// Sunrises and sunsets: today and tomorrow.
     var sunrise: [Date]
     var sunset: [Date]
     var zone: TimeZone
@@ -387,7 +387,7 @@ final class WeatherFeed {
   private(set) var data: [String: Weather] = [:]
   @ObservationIgnored private var asked: [String: Date] = [:]
 
-  /// Ключ места: «широта,долгота». У плитки без координат (город по умолчанию ещё не найден) — координаты дома.
+  /// Place key: "latitude,longitude". A tile without coordinates (default city not found yet) uses the home coordinates.
   static func key(_ c: WidgetConfig) -> String? {
     if !c["city"].isEmpty, !c["lat"].isEmpty, !c["lon"].isEmpty { return c["lat"] + "," + c["lon"] }
     let h = Geo.home
@@ -399,9 +399,9 @@ final class WeatherFeed {
     for k in keys where now.timeIntervalSince(asked[k] ?? .distantPast) > (data[k] == nil ? 20 : 900) {
       asked[k] = now
       Task { @MainActor in
-        guard var w = await Self.load(k) else { komoriLog("виджеты: погода \(k) не пришла"); return }
+        guard var w = await Self.load(k) else { komoriLog("widgets: weather \(k) didn't arrive"); return }
         if w.aqi == nil {
-          // Воздух не ответил: оставляем прежнее значение и спрашиваем снова через минуту, а не через четверть часа.
+          // Air quality didn't answer: keep the previous value and ask again in a minute, not in a quarter of an hour.
           w.aqi = self.data[k]?.aqi; w.pm25 = self.data[k]?.pm25
           self.asked[k] = Date().addingTimeInterval(-840)
         }
@@ -443,7 +443,7 @@ final class WeatherFeed {
     return w
   }
 
-  /// Иконка Solar по коду погоды WMO.
+  /// Solar icon for a WMO weather code.
   static func icon(_ code: Int, day: Bool) -> String {
     switch code {
     case 0: return day ? "sun-bold" : "moon-linear"
@@ -474,7 +474,7 @@ final class WeatherFeed {
     }
   }
 
-  /// Индекс воздуха (шкала US AQI): слово и цвет.
+  /// Air quality index (US AQI scale): a word and a colour.
   static func air(_ aqi: Int) -> (String, Color) {
     switch aqi {
     case ..<51: return (L("хорошо"), WFmt.green)
@@ -485,7 +485,7 @@ final class WeatherFeed {
   }
 }
 
-// MARK: - Нагрузка Mac
+// MARK: - Mac load
 
 @Observable
 final class SystemLoad {
@@ -496,11 +496,11 @@ final class SystemLoad {
   let memTotal = Double(ProcessInfo.processInfo.physicalMemory)
   private(set) var down: Double = 0
   private(set) var up: Double = 0
-  /// Что нагружает Mac: приложения со вспомогательными процессами вместе. Память — как в «Мониторинге системы»,
-  /// процессор — доля от всех ядер, как у плитки.
+  /// What's loading the Mac: apps together with their helper processes. Memory as in Activity Monitor,
+  /// CPU as a share of all cores, like the tile.
   struct Proc: Identifiable, Equatable {
     var name: String
-    /// Главный процесс приложения — по нему берём значок.
+    /// The app's main process: its icon is used.
     var pid: Int32
     var mem: Double
     var cpu: Double
@@ -510,7 +510,7 @@ final class SystemLoad {
   @ObservationIgnored private var topBusy = false
 
   var mem: Double { memTotal > 0 ? memUsed / memTotal : 0 }
-  /// Полоса сети: доля от пика за последнюю минуту (не меньше 1 МБ/с), чтобы было видно движение.
+  /// Network bar: share of the peak over the last minute (at least 1 MB/s), so movement is visible.
   var netBar: Double { min(1, down / max(1_000_000, peak)) }
 
   @ObservationIgnored private var lastCPU: (used: Double, total: Double)?
@@ -520,7 +520,7 @@ final class SystemLoad {
   @ObservationIgnored private var ticks = 0
   @ObservationIgnored private var wasLive = false
 
-  /// Раз в секунду из хранилища; меряем раз в 2 с и только пока плитка на экране.
+  /// Once a second from the store; measured every 2 s and only while the tile is on screen.
   func tick(live: Bool) {
     guard live else { wasLive = false; return }
     ticks += 1
@@ -531,7 +531,7 @@ final class SystemLoad {
   }
 
   private func sample() {
-    // Процессор: доля занятых тиков между двумя замерами.
+    // CPU: share of busy ticks between two samples.
     var info = host_cpu_load_info()
     var count = mach_msg_type_number_t(MemoryLayout<host_cpu_load_info>.size / MemoryLayout<integer_t>.size)
     let kr = withUnsafeMutablePointer(to: &info) {
@@ -544,7 +544,7 @@ final class SystemLoad {
       if let l = lastCPU, total > l.total { newCPU = max(0, min(1, (used - l.used) / (total - l.total))) }
       lastCPU = (used, total)
     }
-    // Память: как «Используемая память» в Мониторинге — приложения + зарезервированная + сжатая.
+    // Memory: like "Memory Used" in Activity Monitor: app + wired + compressed.
     var vm = vm_statistics64()
     var vcount = mach_msg_type_number_t(MemoryLayout<vm_statistics64>.size / MemoryLayout<integer_t>.size)
     let vr = withUnsafeMutablePointer(to: &vm) {
@@ -556,7 +556,7 @@ final class SystemLoad {
       let app = Double(vm.internal_page_count) - Double(vm.purgeable_count)
       newMem = max(0, (app + Double(vm.wire_count) + Double(vm.compressor_page_count)) * page)
     }
-    // Сеть: байты по интерфейсам en* (Wi-Fi, Ethernet); счётчики 32-битные, вычитаем с переполнением.
+    // Network: bytes on en* interfaces (Wi-Fi, Ethernet); the counters are 32-bit, so subtract with overflow.
     var ib: UInt32 = 0, ob: UInt32 = 0
     var ifap: UnsafeMutablePointer<ifaddrs>?
     if getifaddrs(&ifap) == 0, let first = ifap {
@@ -577,7 +577,7 @@ final class SystemLoad {
     if let l = lastNet, t > l.t {
       nd = Double(ib &- l.i) / (t - l.t)
       nu = Double(ob &- l.o) / (t - l.t)
-      // Интерфейс пересоздали — счётчик прыгнул: такой замер пропускаем.
+      // The interface was recreated and the counter jumped: skip that sample.
       if nd > 5e9 || nu > 5e9 { nd = 0; nu = 0 }
     }
     lastNet = (ib, ob, t)
@@ -590,14 +590,14 @@ final class SystemLoad {
     if WidgetStore.shared.detailItem?.kind == .load, ticks % 4 == 0 { refreshTop() }
   }
 
-  /// «Google Chrome Helper (Renderer)» → «Google Chrome»: помощников считаем вместе с приложением.
+  /// "Google Chrome Helper (Renderer)" → "Google Chrome": helpers count together with the app.
   static func app(_ comm: String) -> String {
     if comm.hasPrefix("com.apple.WebKit") { return "WebKit" }
     if let r = comm.range(of: " Helper") { return String(comm[..<r.lowerBound]) }
     return comm
   }
 
-  /// Память процесса как в «Мониторинге системы» (phys_footprint); чужие процессы её не отдают — тогда nil.
+  /// Process memory as in Activity Monitor (phys_footprint); other users' processes don't expose it, then nil.
   private static func footprint(_ pid: Int32) -> Double? {
     var info = rusage_info_v2()
     let ok = withUnsafeMutablePointer(to: &info) {
@@ -622,7 +622,7 @@ final class SystemLoad {
       guard (try? p.run()) != nil else { return }
       let d = pipe.fileHandleForReading.readDataToEndOfFile()
       p.waitUntilExit()
-      // ps считает от одного ядра; приводим к доле всего процессора, как у плитки.
+      // ps counts against one core; convert to a share of the whole CPU, like the tile.
       let cores = Double(ProcessInfo.processInfo.activeProcessorCount)
       struct Row { var pid: Int32; var ppid: Int32; var cpu: Double; var rss: Double; var comm: String }
       var rows: [Int32: Row] = [:]
@@ -631,8 +631,8 @@ final class SystemLoad {
         guard f.count == 5, let pid = Int32(f[0]), let ppid = Int32(f[1]), let cpu = Double(f[2]), let rss = Double(f[3]) else { continue }
         rows[pid] = Row(pid: pid, ppid: ppid, cpu: cpu, rss: rss, comm: String(f[4]).trimmingCharacters(in: .whitespaces))
       }
-      // Дочерние процессы считаем вместе с приложением, которое их запустило (вкладки браузера, помощники):
-      // поднимаемся по родителям до процесса, запущенного системой.
+      // Child processes count together with the app that launched them (browser tabs, helpers):
+      // walk up the parents to the process launched by the system.
       var sum: [String: (pid: Int32, mem: Double, cpu: Double)] = [:]
       for r in rows.values {
         var root = r
@@ -651,7 +651,7 @@ final class SystemLoad {
   }
 }
 
-// MARK: - Быстрые команды
+// MARK: - Shortcuts
 
 @Observable
 final class ShortcutFeed {
@@ -661,7 +661,7 @@ final class ShortcutFeed {
   private(set) var results: [UUID: Result] = [:]
   private(set) var names: [String] = []
   private(set) var loadingNames = false
-  /// Что команда вернула в прошлый раз — подпись в списке выбора.
+  /// What the shortcut returned last time: the label in the picker list.
   private(set) var last: [String: String] = UserDefaults.standard.dictionary(forKey: "w.shortcut.last") as? [String: String] ?? [:]
 
   @ObservationIgnored private var ranAt: [UUID: Date] = [:]
@@ -682,7 +682,7 @@ final class ShortcutFeed {
     }
   }
 
-  /// По таймеру: у каждого своего виджета — свой интервал.
+  /// On a timer: each custom widget has its own interval.
   func tick(_ items: [WidgetConfig]) {
     let now = Date()
     for c in items where c.kind == .custom && !c["cmd"].isEmpty {
@@ -716,8 +716,8 @@ final class ShortcutFeed {
       try? FileManager.default.removeItem(at: tmp)
       DispatchQueue.main.async {
         self.running.remove(id)
-        if res.failed { komoriLog("виджеты: команда «\(name)» ничего не вернула") }
-        // Неудачный запуск не стирает прошлый результат.
+        if res.failed { komoriLog("widgets: shortcut \"\(name)\" returned nothing") }
+        // A failed run doesn't erase the previous result.
         if !res.failed || self.results[id] == nil { withAnimation(T.spring(T.contentIn)) { self.results[id] = res } }
         if !res.failed {
           self.last[name] = image ? L("картинка") : String((res.text ?? "").prefix(40))
@@ -744,7 +744,7 @@ final class ShortcutFeed {
   }
 }
 
-// MARK: - PR в GitHub
+// MARK: - GitHub PR
 
 @Observable
 final class GitHubFeed {
@@ -766,13 +766,13 @@ final class GitHubFeed {
   }
 
   private(set) var prs: [String: PR] = [:]
-  /// Не нашли или нет доступа — показываем на плитке.
+  /// Not found or no access: shown on the tile.
   private(set) var errors: [String: String] = [:]
   @ObservationIgnored private var asked: [String: Date] = [:]
 
   private static let gh: String? = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh"].first { FileManager.default.isExecutableFile(atPath: $0) }
 
-  /// «owner/repo#42»; репозиторий можно вставить ссылкой на PR.
+  /// "owner/repo#42"; the repository can be pasted as a PR link.
   static func key(_ c: WidgetConfig) -> String? {
     let (repo, num) = parse(c["repo"], c["num"])
     guard let repo, let num else { return nil }
@@ -793,7 +793,7 @@ final class GitHubFeed {
 
   func want(_ keys: Set<String>) {
     let now = Date()
-    // С gh лимит большой — обновляем раз в 2 минуты; без него открытый API даёт 60 запросов в час.
+    // With gh the rate limit is high, so refresh every 2 minutes; without it the public API allows 60 requests an hour.
     let every: Double = Self.gh != nil ? 120 : 600
     for k in keys where now.timeIntervalSince(asked[k] ?? .distantPast) > (prs[k] == nil && errors[k] == nil ? 15 : every) {
       asked[k] = now
@@ -822,7 +822,7 @@ final class GitHubFeed {
         if p.terminationStatus == 0, let j = try? JSONSerialization.jsonObject(with: d) { return j }
       }
     }
-    // Без gh или без входа в нём — открытый API (только публичные репозитории).
+    // Without gh, or not signed in to it: the public API (public repositories only).
     guard let u = URL(string: "https://api.github.com/" + path) else { return nil }
     var req = URLRequest(url: u, timeoutInterval: 12)
     req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
@@ -861,7 +861,7 @@ final class GitHubFeed {
       }
     }
     if let revs = api("repos/\(p[0])/pulls/\(p[1])/reviews?per_page=100") as? [[String: Any]] {
-      // У каждого ревьюера считается последнее слово.
+      // For each reviewer, the last word counts.
       var lastBy: [String: String] = [:]
       for r in revs {
         guard let u = (r["user"] as? [String: Any])?["login"] as? String, let s = r["state"] as? String, s != "COMMENTED", s != "PENDING" else { continue }

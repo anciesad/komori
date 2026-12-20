@@ -3,11 +3,11 @@ import CoreAudio
 import CoreMediaIO
 import Observation
 
-/// Кто держит микрофон и камеру, и глобальный мьют (Figma, флоу 13, 18.12).
-/// • Микрофон: процессы CoreAudio (kAudioHardwarePropertyProcessObjectList + IsRunningInput + BundleID), без доступа к звуку.
-/// • Камера: kCMIODevicePropertyDeviceIsRunningSomewhere. Какое приложение держит камеру, публично не узнать:
-///   приписываем её приложению, которое держит микрофон.
-/// • Мьют: kAudioDevicePropertyMute на устройстве ввода по умолчанию; если не умеет — громкость ввода 0 и возврат.
+/// Who holds the microphone and camera, plus global mute (Figma, flow 13, Dec 18).
+/// • Microphone: CoreAudio processes (kAudioHardwarePropertyProcessObjectList + IsRunningInput + BundleID), no audio access needed.
+/// • Camera: kCMIODevicePropertyDeviceIsRunningSomewhere. There is no public way to know which app holds the camera:
+///   we attribute it to the app that holds the microphone.
+/// • Mute: kAudioDevicePropertyMute on the default input device; if unsupported, input volume 0 and restore later.
 @Observable
 final class CallMonitor {
   static let shared = CallMonitor()
@@ -20,25 +20,25 @@ final class CallMonitor {
     static func == (a: App, b: App) -> Bool { a.bundleID == b.bundleID }
   }
 
-  /// Приложения, которые сейчас слушают микрофон (без Komori и системных служб).
+  /// Apps currently listening to the microphone (excluding Komori and system services).
   private(set) var micApps: [App] = []
   private(set) var micBusy = false
   private(set) var camBusy = false
   private(set) var muted = false
 
-  /// Приложение начало слушать микрофон — для баннера «слушает».
+  /// An app started listening to the microphone: for the "listening" banner.
   @ObservationIgnored var onMicStart: ((App) -> Void)?
-  /// Появился или пропал созвон — для compact.
+  /// A call started or ended: for the compact view.
   @ObservationIgnored var onChange: (() -> Void)?
 
   @ObservationIgnored private var timer: Timer?
   @ObservationIgnored private var savedVolume: Float32?
   @ObservationIgnored private var mutedDevice: AudioObjectID = 0
   @ObservationIgnored private var lastIDs: Set<String> = []
-  /// Debug: подставное приложение в созвоне (komorictl callfake).
+  /// Debug: fake app in a call (komorictl callfake).
   @ObservationIgnored var fake: App?
 
-  /// Созвон — только пока конкретное приложение держит микрофон (без приложения compact не показываем).
+  /// A call exists only while a specific app holds the microphone (no app, no compact view).
   var inCall: Bool { !micApps.isEmpty || fake != nil }
   var leadApp: App? { fake ?? micApps.first }
 
@@ -59,10 +59,10 @@ final class CallMonitor {
     var any = false
     for p in Self.processObjects() where Self.bool(p, kAudioProcessPropertyIsRunningInput) {
       guard let bid = Self.string(p, kAudioProcessPropertyBundleID), bid != own, !Self.ignored.contains(bid) else { continue }
-      // Системные службы без приложения («Привет, Siri», диктовка) созвоном не считаем.
+      // System services without an app ("Hey Siri", dictation) are not calls.
       if NSRunningApplication(processIdentifier: Self.pid(p)) == nil && NSWorkspace.shared.urlForApplication(withBundleIdentifier: bid) == nil { continue }
       any = true
-      // Вспомогательные процессы браузеров и мессенджеров («… Helper») приводим к главному приложению.
+      // Helper processes of browsers and messengers ("… Helper") are mapped to their main app.
       let main = Self.mainApp(for: bid, pid: Self.pid(p))
       if apps.contains(where: { $0.bundleID == main.bundleID }) { continue }
       apps.append(main)
@@ -78,7 +78,7 @@ final class CallMonitor {
     if cam != camBusy { camBusy = cam }
     if mute != muted { muted = mute }
     if changed {
-      komoriLog("микрофон: \(apps.isEmpty ? "свободен" : apps.map(\.bundleID).joined(separator: ", "))\(cam ? ", камера занята" : "")")
+      komoriLog("microphone: \(apps.isEmpty ? "free" : apps.map(\.bundleID).joined(separator: ", "))\(cam ? ", camera in use" : "")")
       onChange?()
     }
   }
@@ -86,7 +86,7 @@ final class CallMonitor {
   private static func mainApp(for bid: String, pid: pid_t) -> App {
     var app = NSRunningApplication(processIdentifier: pid)
     if app?.bundleIdentifier != bid { app = NSRunningApplication.runningApplications(withBundleIdentifier: bid).first }
-    // Helper → родительское .app по пути бандла.
+    // Helper → parent .app by bundle path.
     if let url = app?.bundleURL, url.path.contains(".app/Contents/") {
       let parentPath = url.path.components(separatedBy: ".app/Contents/")[0] + ".app"
       if let b = Bundle(path: parentPath), let pbid = b.bundleIdentifier {
@@ -104,9 +104,9 @@ final class CallMonitor {
     return App(bundleID: bid, name: bid, icon: nil)
   }
 
-  // MARK: Мьют
+  // MARK: Mute
 
-  /// Глобальный мьют микрофона: всё, что слушает устройство ввода по умолчанию, слышит тишину.
+  /// Global microphone mute: everything listening to the default input device hears silence.
   func toggleMute() { setMuted(!muted) }
 
   func setMuted(_ on: Bool) {
@@ -115,7 +115,7 @@ final class CallMonitor {
     if Self.setMute(dev, on) {
       muted = on
     } else {
-      // Устройство не умеет мьют — громкость ввода в 0 с запоминанием.
+      // The device can't mute: set input volume to 0 and remember the old value.
       if on {
         savedVolume = Self.inputVolume(dev) ?? 1
         Self.setInputVolume(dev, 0)
@@ -126,7 +126,7 @@ final class CallMonitor {
       muted = on
     }
     mutedDevice = on ? dev : 0
-    komoriLog("созвон: микрофон \(on ? "выключен" : "включён") везде")
+    komoriLog("call: microphone \(on ? "muted" : "unmuted") everywhere")
     onChange?()
   }
 
@@ -203,7 +203,7 @@ final class CallMonitor {
     return str.isEmpty ? nil : str
   }
 
-  // MARK: Камера
+  // MARK: Camera
 
   private static func cameraRunning() -> Bool {
     var addr = CMIOObjectPropertyAddress(mSelector: CMIOObjectPropertySelector(kCMIOHardwarePropertyDevices),
@@ -221,7 +221,7 @@ final class CallMonitor {
     for id in ids {
       var v: UInt32 = 0, u: UInt32 = 0
       if CMIOObjectGetPropertyData(id, &run, 0, nil, UInt32(MemoryLayout<UInt32>.size), &u, &v) == noErr, v != 0 {
-        // Свою камеру превью (вкладка «Созвон») не считаем.
+        // Our own preview camera (Call tab) doesn't count.
         if CallCamera.shared.running { continue }
         return true
       }

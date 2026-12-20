@@ -3,7 +3,7 @@ import IOBluetooth
 import IOKit.ps
 import Observation
 
-/// Батарея Mac: уровень, зарядка, оценка времени. IOKit Power Sources шлёт уведомление при каждом изменении.
+/// Mac battery: level, charging, time estimate. IOKit Power Sources sends a notification on every change.
 @Observable
 final class PowerMonitor {
   static let shared = PowerMonitor()
@@ -15,7 +15,7 @@ final class PowerMonitor {
   var minutesToFull: Int?
   var minutesToEmpty: Int?
 
-  /// Подключили / отключили зарядку.
+  /// Charger connected / disconnected.
   @ObservationIgnored var onPlugChange: ((Bool) -> Void)?
   @ObservationIgnored private var source: CFRunLoopSource?
 
@@ -54,11 +54,11 @@ final class PowerMonitor {
 
   @ObservationIgnored private var started = false
 
-  /// «До 100% примерно 45 мин» / «хватит примерно на 9 ч».
+  /// "About 45 min to 100%" / "enough for about 9 h".
   var estimate: String {
     if onAC {
       if level >= 0.995 { return L("Заряжено полностью") }
-      // Первые минуты после подключения macOS ещё не знает время — пишем факт, без «…». Когда узнает, текст обновится сам.
+      // For the first minutes after connecting macOS doesn't know the time yet: write the fact, no "…". Once it knows, the text updates by itself.
       guard let m = minutesToFull else { return charging ? L("Заряжается от сети") : L("Подключено к сети") }
       return L("До 100% примерно ") + Self.fmt(m)
     }
@@ -73,7 +73,7 @@ final class PowerMonitor {
   }
 }
 
-/// AirPods: появление в выводах звука = подключились. Заряд — из system_profiler (последний известный).
+/// AirPods: appearing among the audio outputs = connected. Battery comes from system_profiler (last known).
 @Observable
 final class AirPodsMonitor {
   static let shared = AirPodsMonitor()
@@ -84,7 +84,7 @@ final class AirPodsMonitor {
   var left: Double?
   var right: Double?
   var caseLevel: Double?
-  /// Подключились — и звук переключился на них.
+  /// Connected, and the sound switched to them.
   @ObservationIgnored var onConnect: ((Bool) -> Void)?
 
   func refreshBattery(_ done: (() -> Void)? = nil) {
@@ -127,7 +127,7 @@ final class AirPodsMonitor {
     }
   }
 
-  /// Вызывается при изменении списка выводов звука.
+  /// Called when the list of audio outputs changes.
   func audioDevicesChanged(_ devices: [AudioOutputs.Device], current: AudioDeviceID) {
     let pods = devices.first { $0.kind == .airpods }
     let now = pods != nil
@@ -140,12 +140,12 @@ final class AirPodsMonitor {
     }
   }
 
-  /// «Подключить AirPods»: через IOBluetooth (система спросит доступ к Bluetooth), иначе — настройки Bluetooth.
-  /// Идёт подключение — на кнопке «Подключаю…».
+  /// "Connect AirPods": through IOBluetooth (the system asks for Bluetooth access), otherwise Bluetooth settings.
+  /// While connecting, the button says "Connecting…".
   var connecting = false
 
-  /// Подключение по Bluetooth блокирует поток до 10–30 с (и ждёт системного разрешения на Bluetooth),
-  /// поэтому только в фоне: остров не замирает. Не вышло за 12 с — открываем настройки Bluetooth.
+  /// A Bluetooth connection blocks the thread for 10–30 s (and waits for the system Bluetooth permission),
+  /// so it only runs in the background and the island doesn't freeze. If it fails within 12 s, open Bluetooth settings.
   func connect() {
     guard !connecting else { return }
     guard let a = address else { openSettings(); return }
@@ -173,8 +173,8 @@ final class AirPodsMonitor {
   }
 }
 
-/// Яркость встроенного экрана (DisplayServices). Опрос 10 раз в секунду;
-/// HUD показываем только на скачки от клавиш (≥ 3%), плавный автоподбор яркости игнорируем.
+/// Built-in display brightness (DisplayServices). Polled 10 times a second;
+/// the HUD shows only for jumps from keys (≥ 3%); smooth auto-brightness is ignored.
 final class BrightnessMonitor {
   static let shared = BrightnessMonitor()
   var onChange: ((Double) -> Void)?
@@ -202,7 +202,7 @@ final class BrightnessMonitor {
     guard let l = last else { return }
     let d = abs(v - l)
     let now = CACurrentMediaTime()
-    // Клавиша яркости меняет уровень рывком (шаг 1/16), автояркость — медленно и мелко.
+    // The brightness key changes the level in a jump (step 1/16), auto-brightness changes it slowly and in small steps.
     if d >= 0.012 || (now - lastShown < 1.6 && d > 0.0005) {
       lastShown = now
       onChange?(Double(v))
@@ -212,7 +212,7 @@ final class BrightnessMonitor {
 
 import Carbon
 
-/// Смена раскладки: распределённое уведомление TIS → код языка и системная иконка источника ввода.
+/// Input source change: the TIS distributed notification → language code and the input source's system icon.
 final class InputSourceMonitor {
   static let shared = InputSourceMonitor()
   var onChange: ((String, NSImage?) -> Void)?
@@ -238,20 +238,20 @@ final class InputSourceMonitor {
     let code = (langs.first.map { String($0.prefix(2)) } ?? String(id.split(separator: ".").last ?? "")).uppercased()
     var icon: NSImage?
     if let url = prop(kTISPropertyIconImageURL) as? URL {
-      // У системных раскладок рядом лежит @2x/.tiff — NSImage подберёт сам.
+      // System layouts have an @2x/.tiff next to them; NSImage picks it by itself.
       icon = NSImage(contentsOf: url)
     }
     if icon == nil, let ref = TISGetInputSourceProperty(src, kTISPropertyIconRef) {
       icon = NSImage(iconRef: OpaquePointer(ref))
     }
-    // Своя монохромная иконка раскладки (как у раскладки Бирмана) — красим в белый, как в строке меню.
-    // У стандартных раскладок Apple TIS отдаёт цветную клавиатурку 32×32: в белый силуэт она не годится,
-    // там берём системный символ клавиатуры.
+    // A custom monochrome layout icon (like Birman's layout): tint it white, as in the menu bar.
+    // For standard Apple layouts TIS gives a colour 32×32 keyboard: it doesn't work as a white silhouette,
+    // so there we use the system keyboard symbol.
     if let i = icon, isMonochrome(i) { i.isTemplate = true } else { icon = nil }
     return (code, icon)
   }
 
-  /// Иконка без цвета: ни один заметный пиксель не насыщен.
+  /// A colourless icon: no noticeable pixel is saturated.
   static func isMonochrome(_ img: NSImage) -> Bool {
     var r = CGRect(x: 0, y: 0, width: 32, height: 32)
     guard let cg = img.cgImage(forProposedRect: &r, context: nil, hints: nil),
@@ -265,11 +265,11 @@ final class InputSourceMonitor {
       opaque += 1
       let mx = max(d[i], d[i + 1], d[i + 2]), mn = min(d[i], d[i + 1], d[i + 2])
       if Int(mx) - Int(mn) > 40 { colored += 1 }
-      // Серая заливка внутри (как у клавиатурки Apple) — тоже не template.
+      // A grey fill inside (like Apple's keyboard icon) is not a template either.
       if mx > 120 && mx - mn < 20 && a > 200 { gray += 1 }
     }
-    // Свой глиф раскладки бывает цветным (у Бирмана — одноцветный силуэт), его красим как template.
-    // Отсекаем только клавиатурку Apple: у неё серая заливка.
+    // A custom layout glyph can be coloured (Birman's is a single-colour silhouette); tint it as a template.
+    // Exclude only Apple's keyboard icon: it has a grey fill.
     _ = colored
     return opaque > 0 && gray * 4 < opaque
   }

@@ -3,8 +3,8 @@ import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Быстрые действия с файлом (Figma, флоу 11 «Полка+», вариант A — Alex, 17.12): подменю в системном меню строки.
-/// Всё на устройстве. Результат — новая строка рядом, оригинал остаётся.
+/// Quick file actions (Figma, flow 11 "Shelf+", option A, Alex Dec 17): a submenu in the row's system menu.
+/// Everything on device. The result is a new row next to it; the original stays.
 enum QuickAction: CaseIterable {
   case compress, lossless, toWebP, toJPG, toPNG, half, to1x
 
@@ -20,7 +20,7 @@ enum QuickAction: CaseIterable {
     }
   }
 
-  /// Что показываем в строке, пока идёт работа.
+  /// What the row shows while the work is in progress.
   var verb: String {
     switch self {
     case .compress, .lossless: L("Сжимаю")
@@ -45,7 +45,7 @@ enum ImageFormat: String {
 }
 
 extension ShelfStore {
-  /// Какие действия есть у файла. Недоступные (конвертировать в свой же формат) — в меню серым.
+  /// Which actions a file has. Unavailable ones (converting to its own format) are greyed out in the menu.
   static func quickActions(for item: ShelfItem) -> [(QuickAction, Bool)] {
     guard let url = item.fileURL, Self.canDecode(url) else { return [] }
     let f = ImageFormat.of(url)
@@ -68,7 +68,7 @@ extension ShelfStore {
     item.progress = 0
     item.progressLabel = a.verb
     let started = Date()
-    // Кодирование занимает доли секунды — полоска идёт плавно сама и дожидается конца работы.
+    // Encoding takes a fraction of a second: the progress bar moves smoothly by itself and waits for the work to finish.
     let tick = Timer(timeInterval: 0.04, repeats: true) { _ in
       guard let p = item.progress, p < 0.9 else { return }
       item.progress = min(0.9, p + 0.04 * (0.95 - p))
@@ -88,14 +88,14 @@ extension ShelfStore {
           item.progress = nil
           item.progressLabel = nil
           guard let out else {
-            // Сжатие не дало выигрыша — новую строку не добавляем (Alex, 17.12: «сжатый» файл вышел больше).
+            // Compression gave no gain: don't add a new row (Alex, Dec 17: the "compressed" file came out bigger).
             if gainless {
               self.flash(item, L("Уже оптимально"))
-              komoriLog("быстрое действие \(a): \(url.lastPathComponent) уже оптимален")
+              komoriLog("quick action \(a): \(url.lastPathComponent) is already optimal")
               return
             }
             self.flash(item, L("Не получилось"))
-            komoriLog("быстрое действие \(a): не вышло для \(url.lastPathComponent)")
+            komoriLog("quick action \(a): failed for \(url.lastPathComponent)")
             return
           }
           let outSize = (try? out.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
@@ -113,16 +113,16 @@ extension ShelfStore {
           }
           let n = ShelfItem(kind: kind, source: .komori, name: out.lastPathComponent, detail: detail, fileURL: out)
           self.add(n, after: item)
-          komoriLog("быстрое действие \(a): \(url.lastPathComponent) → \(out.lastPathComponent), \(detail)")
+          komoriLog("quick action \(a): \(url.lastPathComponent) → \(out.lastPathComponent), \(detail)")
         }
       }
     }
   }
 
-  // MARK: - Кодирование
+  // MARK: - Encoding
 
-  /// Сжатие перебирает варианты от лучшего качества к худшему и берёт первый, что заметно меньше исходника.
-  /// Ниже качества 0.5 не опускаемся; если меньше не вышло — nil и noGain.
+  /// Compression tries options from best to worst quality and takes the first one noticeably smaller than the original.
+  /// It never goes below quality 0.5; if nothing came out smaller, nil and noGain.
   nonisolated static func smaller(_ img: CGImage, src: ImageFormat, alpha: Bool, inSize: Int, lossless: Bool) -> (Data, ImageFormat)? {
     var tries: [(ImageFormat, Double)] = []
     if lossless {
@@ -140,10 +140,10 @@ extension ShelfStore {
       let i = f == .jpg && alpha ? (flatten(img) ?? img) : img
       guard let d = encode(i, f, quality: q, lossless: lossless) else { continue }
       if best == nil || d.count < best!.0.count { best = (d, f) }
-      // Хватит, если сэкономили хотя бы 15%.
+      // Good enough if we saved at least 15%.
       if inSize > 0 && Double(d.count) <= Double(inSize) * 0.85 { return (d, f) }
     }
-    // Иначе — лучший вариант, но только если он меньше хотя бы на 3%.
+    // Otherwise the best option, but only if it's at least 3% smaller.
     if let b = best, inSize > 0, Double(b.0.count) <= Double(inSize) * 0.97 { return b }
     return nil
   }
@@ -161,7 +161,7 @@ extension ShelfStore {
     var lossless = false
     switch a {
     case .compress:
-      // JPG, WebP, HEIC — тот же формат; PNG и прочее — WebP (сохраняет прозрачность, обычно в разы меньше).
+      // JPG, WebP, HEIC keep their format; PNG and the rest become WebP (keeps transparency, usually several times smaller).
       guard let r = smaller(img, src: src, alpha: alpha, inSize: inSize, lossless: false) else { noGain = true; return nil }
       ready = r.0; format = r.1
       name += " " + L("сжато")
@@ -198,7 +198,7 @@ extension ShelfStore {
 
   nonisolated static func decode(_ url: URL) -> CGImage? {
     if let s = CGImageSourceCreateWithURL(url as CFURL, nil), let i = CGImageSourceCreateImageAtIndex(s, 0, nil) { return i }
-    // SVG и PDF — через NSImage, в 2× от их размера.
+    // SVG and PDF go through NSImage, at 2× their size.
     guard let ns = NSImage(contentsOf: url) else { return nil }
     var r = CGRect(origin: .zero, size: CGSize(width: ns.size.width * 2, height: ns.size.height * 2))
     return ns.cgImage(forProposedRect: &r, context: nil, hints: nil)
@@ -224,7 +224,7 @@ extension ShelfStore {
     return c.makeImage()
   }
 
-  /// JPG без прозрачности — подкладываем белый.
+  /// JPG has no transparency: put white underneath.
   nonisolated static func flatten(_ i: CGImage) -> CGImage? {
     guard let c = rgbaContext(i.width, i.height) else { return nil }
     c.setFillColor(.white)
@@ -247,7 +247,7 @@ extension ShelfStore {
   }
 }
 
-/// libwebp из Resources/libKomoriWebP.dylib (ImageIO на macOS WebP только читает).
+/// libwebp from Resources/libKomoriWebP.dylib (on macOS, ImageIO can only read WebP).
 enum WebP {
   private typealias Enc = @convention(c) (UnsafePointer<UInt8>, Int32, Int32, Int32, Float, Int32, UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>) -> Int
   private typealias Free = @convention(c) (UnsafeMutableRawPointer?) -> Void
@@ -260,7 +260,7 @@ enum WebP {
     guard let lib, let e = dlsym(lib, "komori_webp_encode"), let fr = dlsym(lib, "komori_webp_free") else { return nil }
     let enc = unsafeBitCast(e, to: Enc.self), free = unsafeBitCast(fr, to: Free.self)
     let w = i.width, h = i.height
-    // WebP ждёт RGBA без премультипликации.
+    // WebP expects non-premultiplied RGBA.
     guard let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
                             space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
     c.draw(i, in: CGRect(x: 0, y: 0, width: w, height: h))

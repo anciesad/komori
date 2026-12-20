@@ -4,9 +4,9 @@ import NaturalLanguage
 import SwiftUI
 import Translation
 
-/// Вкладка «Перевод» в правом спутнике (Figma, Флоу 14, вариант A, 18.12): две карточки «Откуда» и «Куда»,
-/// между ними круглая кнопка смены языков. Перевод по мере ввода (пауза 300 мс), офлайн через системный Translation.
-/// Текст живёт, пока Komori запущена.
+/// Translate tab in the right satellite (Figma, Flow 14, option A, Dec 18): two cards, From and To,
+/// with a round swap button between them. Translates as you type (300 ms pause), offline through the system Translation framework.
+/// The text lives as long as Komori is running.
 @Observable
 final class TabTranslator {
   static let shared = TabTranslator()
@@ -15,22 +15,22 @@ final class TabTranslator {
 
   var input = "" { didSet { if input != oldValue { schedule() } } }
   var output = ""
-  /// Другие значения одного слова из словарей macOS — чипы под переводом.
+  /// More meanings of a single word from macOS dictionaries: chips under the translation.
   var senses: [String] = []
-  /// Словарь для пары есть, но выключен или не первый — подсказка вместо чипов.
+  /// There's a dictionary for the pair but it's off or not first: a hint instead of chips.
   var dictHint: DictSetup.Hint?
   var state: State = .idle
-  /// Выбранный язык оригинала; nil — «Авто».
+  /// The selected source language; nil = Auto.
   var fromChoice: Locale.Language? { didSet { remember(fromChoice); run() } }
   var detected: Locale.Language?
   var to: Locale.Language { didSet { UserDefaults.standard.set(to.minimalIdentifier, forKey: "translator.to"); remember(to); run() } }
-  /// Куда перевели на самом деле: исходный совпал с «Куда» — другой язык.
+  /// The actual target: if the source matched the target, another language.
   var actualTo: Locale.Language?
   var all: [Locale.Language] = []
-  /// Языки с установленным пакетом (для значка загрузки в меню).
+  /// Languages with an installed pack (for the download icon in the menu).
   var installed: Set<String> = []
   private(set) var recent: [String] = UserDefaults.standard.stringArray(forKey: "translator.recent") ?? []
-  /// Поворот кнопки смены: +180° на каждый клик.
+  /// Swap button rotation: +180° on every click.
   var swapTurns = 0
 
   @ObservationIgnored private var debounce: Task<Void, Never>?
@@ -49,7 +49,7 @@ final class TabTranslator {
     }
   }
 
-  /// Пакет считаем скачанным, если есть установленная пара с английским (или с русским для самого английского).
+  /// A pack counts as downloaded if there's an installed pair with English (or with Russian for English itself).
   func refreshInstalled() async {
     let av = LanguageAvailability()
     var set = Set<String>()
@@ -60,7 +60,7 @@ final class TabTranslator {
     installed = set
   }
 
-  /// Название без региона: «Русский», а не «Русский (Армения)».
+  /// Name without the region: "Russian", not "Russian (Armenia)".
   static func name(_ l: Locale.Language) -> String {
     guard let c = l.languageCode?.identifier, l.script == nil || c != "zh" else { return Translator.name(l) }
     return Lang.locale.localizedString(forLanguageCode: c)?.capitalized ?? Translator.name(l)
@@ -77,7 +77,7 @@ final class TabTranslator {
     UserDefaults.standard.set(recent, forKey: "translator.recent")
   }
 
-  // MARK: Перевод
+  // MARK: Translation
 
   private func schedule() {
     debounce?.cancel()
@@ -95,7 +95,7 @@ final class TabTranslator {
     guard let src = source else { state = .failed(L("Не понял язык")); return }
     var target = to
     if src.languageCode == to.languageCode {
-      // Исходный совпал с «Куда»: последний другой язык из недавних, иначе английский (или русский).
+      // The source matched the target: the last other language from recents, otherwise English (or Russian).
       let alt = recent.map { Locale.Language(identifier: $0) }.first { $0.languageCode != src.languageCode }
       target = alt ?? Locale.Language(identifier: src.languageCode?.identifier == "en" ? "ru" : "en")
     }
@@ -116,7 +116,7 @@ final class TabTranslator {
           self.state = .done
         } catch {
           if Task.isCancelled { return }
-          komoriLog("вкладка перевода: \(error.localizedDescription)")
+          komoriLog("translate tab: \(error.localizedDescription)")
           self.state = .failed(L("Не получилось перевести"))
         }
       case .supported:
@@ -127,9 +127,9 @@ final class TabTranslator {
     }
   }
 
-  // MARK: Действия
+  // MARK: Actions
 
-  /// Смена языков: перевод уезжает в поле ввода и переводится обратно.
+  /// Swap languages: the translation moves into the input field and gets translated back.
   func swap() {
     guard let src = source else { return }
     let newFrom = actualTo ?? to
@@ -156,7 +156,7 @@ final class TabTranslator {
     dictHint = isWord && senses.isEmpty && !DictSetup.hidden ? DictSetup.hint(src: src, dst: target) : nil
   }
 
-  /// Вернулись на вкладку (могли переставить словари) — проверяем чипы ещё раз.
+  /// Back on the tab (dictionaries may have been reordered): check the chips again.
   func recheckSenses() {
     guard state == .done, isWord, let src = source, let t = actualTo else { return }
     let s = WordSenses.lookup(input.trimmingCharacters(in: .whitespacesAndNewlines), target: t, main: output)
@@ -206,13 +206,13 @@ final class TabTranslator {
     guard case .needsPack = state, let src = source else { return }
     close()
     PackWindow.shared.show(TranslationSession.Configuration(source: src, target: actualTo ?? to)) { [weak self] ok in
-      komoriLog("вкладка перевода: пакет \(ok ? "скачан" : "не скачан")")
+      komoriLog("translate tab: pack \(ok ? "downloaded" : "not downloaded")")
       guard ok, let self else { return }
       Task { @MainActor in await self.refreshInstalled(); self.run() }
     }
   }
 
-  // MARK: Меню языков (системное NSMenu)
+  // MARK: Language menu (system NSMenu)
 
   func menu(forSource: Bool) -> NSMenu {
     let menu = NSMenu()
@@ -246,7 +246,7 @@ final class TabTranslator {
     it.state = on ? .on : .off
     it.representedObject = [forSource ? "from" : "to", id ?? lang?.minimalIdentifier ?? ""]
     if let lang, !installed.contains(Self.code(lang)) {
-      // Пакет не скачан — значок загрузки справа.
+      // Pack not downloaded: a download icon on the right.
       it.badge = NSMenuItemBadge(string: "⤓")
     }
     return it
@@ -269,7 +269,7 @@ private final class LangMenuAction: NSObject {
   }
 }
 
-// MARK: - Вкладка
+// MARK: - Tab
 
 struct TranslatorTab: View {
   @Bindable var model: IslandModel
@@ -279,7 +279,7 @@ struct TranslatorTab: View {
   @State private var fromH: CGFloat = 100
   @State private var everTranslated = false
 
-  /// 6 строк по 17 Medium (~22 pt) — дальше прокрутка внутри карточки.
+  /// 6 lines of 17 Medium (~22 pt), then scrolling inside the card.
   static let maxText: CGFloat = 132
 
   var body: some View {
@@ -306,7 +306,7 @@ struct TranslatorTab: View {
     .onChange(of: tr.state) { _, s in if s == .done { everTranslated = true } }
   }
 
-  // MARK: Откуда
+  // MARK: From
 
   private var fromCard: some View {
     TrCard(fill: 0.06, bottom: 12) {
@@ -328,7 +328,7 @@ struct TranslatorTab: View {
           return .handled
         }
       HStack(spacing: 2) {
-        // Подпись про автоопределение не нужна: «Авто» справа уже это говорит (Alex, 18.12).
+        // No need for an auto-detect label: "Auto" on the right already says it (Alex, Dec 18).
         Spacer()
         TrIcon(icon: "clipboard-linear", tip: L("Вставить")) { tr.paste(); focused = true }
         if !tr.isEmpty {
@@ -341,7 +341,7 @@ struct TranslatorTab: View {
     }
   }
 
-  // MARK: Куда
+  // MARK: To
 
   private var toCard: some View {
     TrCard(fill: 0.09, bottom: T.rInner) {
@@ -397,7 +397,7 @@ struct TranslatorTab: View {
   }
 
   @ViewBuilder private var output: some View {
-    // Одно слово (Figma 188:18323): главный перевод крупнее, 20 Semibold.
+    // A single word (Figma 188:18323): the main translation is bigger, 20 Semibold.
     let word = !tr.output.isEmpty && !tr.input.trimmingCharacters(in: .whitespacesAndNewlines).contains(where: \.isWhitespace)
     let text = Text(tr.output.isEmpty ? L("Перевожу…") : tr.output)
       .font(.system(size: word ? 20 : 17, weight: word ? .semibold : .medium))
@@ -410,7 +410,7 @@ struct TranslatorTab: View {
       ScrollView { text }.scrollIndicators(.automatic)
     }
     .frame(maxHeight: Self.maxText)
-    // Идёт перевод: прежний текст гаснет до 40%, пока не придёт новый. Без спиннеров.
+    // Translating: the old text fades to 40% until the new one arrives. No spinners.
     .opacity(tr.state == .working && !tr.output.isEmpty ? 0.4 : 1)
     .animation(.easeOut(duration: 0.25), value: tr.state)
     .contentTransition(.opacity)
@@ -425,9 +425,9 @@ struct TranslatorTab: View {
         .rotationEffect(.degrees(Double(tr.swapTurns) * 180))
         .animation(T.spring(T.page), value: tr.swapTurns)
         .frame(width: 32, height: 32)
-        // Наведение как у остальных кнопок: фон светлее на white 8%.
+        // Hover like the other buttons: background lighter by white 8%.
         .background(Circle().fill(Color(white: swapHover ? 0.229 : 0.149).shadow(.inner(color: .white.opacity(0.1), radius: 0, x: 0, y: 1))))
-        // Обводка 4 pt цветом острова — «вырезает» щель между карточками.
+        // A 4 pt stroke in the island colour "cuts" a slit between the cards.
         .background(Circle().fill(Color.black).frame(width: 40, height: 40))
         .contentShape(Circle())
     }
@@ -444,7 +444,7 @@ struct TranslatorTab: View {
   }
 }
 
-/// Карточка вкладки: VERTICAL, gap 8, pad 10/12/10/12, r12; у нижней — нижние углы 20.
+/// Tab card: VERTICAL, gap 8, pad 10/12/10/12, r12; the bottom one has 20 bottom corners.
 private struct TrCard<Content: View>: View {
   let fill: Double
   let bottom: CGFloat
@@ -458,7 +458,7 @@ private struct TrCard<Content: View>: View {
   }
 }
 
-/// Чип языка h28 r8 white 8%: кружок 20 с кодом (8 Bold), название 12 Semibold, шеврон 10. «Авто» — без кружка.
+/// Language chip h28 r8 white 8%: a 20 circle with the code (8 Bold), name 12 Semibold, chevron 10. "Auto" has no circle.
 private struct LangChip: View {
   let lang: Locale.Language?
   let auto: Bool
@@ -491,7 +491,7 @@ private struct LangChip: View {
   }
 }
 
-/// Кнопка 26×24 r7, иконка 14 @70%, наведение — фон white 8%. Подпись только тултипом.
+/// Button 26×24 r7, icon 14 @70%, hover background white 8%. The label is only a tooltip.
 private struct TrIcon: View {
   let icon: String
   let tip: String

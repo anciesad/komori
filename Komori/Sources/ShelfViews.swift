@@ -12,9 +12,9 @@ func ageLabel(_ d: Date, now: Date = Date()) -> String {
   return L("%d ч", Int(s / 3600))
 }
 
-// MARK: - Превью
+// MARK: - Preview
 
-/// Шахматка под прозрачным PNG.
+/// Checkerboard under a transparent PNG.
 struct Checker: View {
   var body: some View {
     Canvas { ctx, size in
@@ -46,7 +46,7 @@ struct ShelfThumb: View {
       } else if let img = item.thumbnail, item.kind != .file && item.kind != .pdf || item.thumbnail?.size.width ?? 0 > 40 {
         framed(img)
       } else if item.source == .figma, let t = item.tint.flatMap(NSColor.init(hex:)) {
-        // Копия из Figma без картинки: заглушка в главный цвет слоя, поверх — значок типа (Alex, 17.12).
+        // A Figma copy without an image: a placeholder in the layer's main colour, with the type icon on top (Alex, Dec 17).
         let light = (t.usingColorSpace(.sRGB)?.brightnessComponent ?? 0) > 0.75 && (t.usingColorSpace(.sRGB)?.saturationComponent ?? 0) < 0.25
         Color(nsColor: t)
         if item.kind == .component {
@@ -78,9 +78,9 @@ struct ShelfThumb: View {
   }
 }
 
-/// Картинка в слоте превью. Слот у всех один. Пропорция близка к слоту (×0,6…×1,6: для строки 52×40 это ≈ 3:4…2:1) —
-/// заполняем и режем по точке фокуса; экстремальная (баннер, длинный скрин), без фона, SVG и PDF —
-/// вписываем целиком на ровную подложку.
+/// An image in the preview slot. The slot is the same for everyone. If the proportion is close to the slot (×0.6…×1.6: for a 52×40 row that's ≈ 3:4…2:1),
+/// fill and crop around the focus point; extreme ones (a banner, a long screenshot), cut-outs, SVG and PDF
+/// are fitted whole on a flat backing.
 struct FittedThumb: View {
   let image: NSImage
   let w: CGFloat
@@ -88,7 +88,7 @@ struct FittedThumb: View {
   var focus: CGPoint?
   var fitOnly = false
   var plain = false
-  /// Крошечный слот (compact 22×22): вписанная картинка там — полоска, похожая на заглушку. Всегда заполняем.
+  /// A tiny slot (compact 22×22): a fitted image there is a strip that looks like a placeholder. Always fill.
   var alwaysFill = false
 
   var body: some View {
@@ -115,16 +115,16 @@ struct FittedThumb: View {
   }
 }
 
-/// «иконка типа · Тип · подробности · источник», 12 pt белым 45%.
+/// "type icon · Type · details · source", 12 pt white 45%.
 struct KindLine: View {
   let item: ShelfItem
-  /// Откуда пришло, в строке не показываем (Alex, 17.12).
+  /// Where it came from isn't shown in the row (Alex, Dec 17).
   var withSource = false
 
   var body: some View {
     HStack(spacing: 4) {
       KindIcon(kind: item.kind, size: 12)
-      // Результат быстрого действия: «WEBP · 1,2 МБ → 286 КБ · −77%» — формат вместо «Картинка», без источника.
+      // Quick action result: "WEBP · 1.2 MB → 286 KB · −77%": the format instead of "Image", no source.
       let result = item.source == .komori && item.detail.contains("→")
       let ext = item.fileURL?.pathExtension.uppercased() ?? ""
       let title = item.label ?? (item.kind == .image && !ext.isEmpty ? (ext == "WEBP" ? "WebP" : ext) : item.kind.title)
@@ -151,7 +151,7 @@ struct KindIcon: View {
   }
 }
 
-/// Имя элемента; если придумано по содержимому — рядом ✦, смена имени плавная.
+/// Item name; if it was generated from the content, ✦ next to it; name changes animate smoothly.
 struct AiName: View {
   let item: ShelfItem
   var size: CGFloat = 14
@@ -185,19 +185,19 @@ struct NameFX: ViewModifier {
   }
 }
 
-// MARK: - Баннер прилёта и compact
+// MARK: - Arrival banner and compact view
 
 struct ShelfBannerView: View {
   let item: ShelfItem
   var count = 1
   @State private var shown = false
 
-  /// Пачка: верхние элементы полки — то, что пришло разом.
+  /// Batch: the top shelf items, i.e. what arrived at once.
   private var batch: [ShelfItem] { Array(ShelfStore.shared.items.prefix(count)) }
 
   var body: some View {
     VStack(spacing: 0) {
-      // Верхняя строка — только в «ушах»: под камерой ничего не рисуем.
+      // The top row lives only in the "ears": nothing is drawn under the camera.
       HStack {
         HStack(spacing: 5) {
           Solar(item.source.icon, size: 14, color: .white.opacity(0.55))
@@ -211,7 +211,7 @@ struct ShelfBannerView: View {
 
       HStack(spacing: 12) {
         ZStack {
-          // Пачка — веер: под верхним превью ещё одно, повёрнутое.
+          // Batch as a fan: another rotated preview under the top one.
           if count > 1, batch.count > 1 {
             ShelfThumb(item: batch[1], w: 64, h: 40, r: .init(topLeading: 12, bottomLeading: 12, bottomTrailing: 12, topTrailing: 12))
               .rotationEffect(.degrees(shown ? 8 : 0)).offset(x: shown ? 6 : 0, y: -2).opacity(0.7)
@@ -228,7 +228,7 @@ struct ShelfBannerView: View {
             Text(Array(NSOrderedSet(array: batch.map { $0.label ?? $0.kind.title })).compactMap { $0 as? String }.joined(separator: ", "))
               .font(.system(size: 12)).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
           } else {
-            // Длинное имя бежит с затуханием краёв, без «…».
+            // A long name scrolls with faded edges, no "…".
             Marquee(pause: 0.8) { AiName(item: item, size: 15, weight: .bold) }
             Marquee(pause: 0.8) { KindLine(item: item) }
           }
@@ -254,7 +254,7 @@ struct ShelfCompactView: View {
     HStack(spacing: 0) {
       ShelfThumb(item: item, w: T.compactSlot, h: T.compactSlot, r: .init(topLeading: 7, bottomLeading: 7, bottomTrailing: 7, topTrailing: 7), alwaysFill: true)
       Spacer(minLength: 0)
-      // Пачка — счётчик справа вместо значка типа.
+      // Batch: a counter on the right instead of the type icon.
       if count > 1 {
         Text("\(count)")
           .font(.system(size: 14, weight: .semibold).monospacedDigit())
@@ -270,10 +270,10 @@ struct ShelfCompactView: View {
   }
 }
 
-/// Compact «Пипетка»: пока идёт системный выбор цвета.
+/// "Eyedropper" compact view: while the system colour picking is running.
 struct PickerCompactView: View {
   let width: CGFloat
-  /// Цвет под лупой; пока курсор ещё не над экраном — нет.
+  /// The colour under the loupe; nil while the pointer isn't over the screen yet.
   let live: NSColor?
 
   var body: some View {
@@ -281,7 +281,7 @@ struct PickerCompactView: View {
       Solar("pipette-linear", size: 16)
         .frame(width: T.compactSlot, height: T.compactSlot)
       Spacer(minLength: 0)
-      // Справа живой образец: HEX и кружок цвета под курсором, меняются вместе с лупой.
+      // A live swatch on the right: HEX and a colour dot under the pointer, changing along with the loupe.
       HStack(spacing: 8) {
         Text(live?.hexString ?? "#······")
           .font(.system(size: 13, weight: .semibold).monospacedDigit())
@@ -299,7 +299,7 @@ struct PickerCompactView: View {
   }
 }
 
-// MARK: - Зона приёма
+// MARK: - Drop zone
 
 struct ShelfDropView: View {
   let drop: DropState
@@ -309,7 +309,7 @@ struct ShelfDropView: View {
     return n.hasPrefix("снимок экрана") || n.hasPrefix("screenshot") || n.hasPrefix("cleanshot")
   }
 
-  /// «1 файл», «3 файла», «5 файлов»; для картинок — «картинка/картинки/картинок».
+  /// "1 file", "3 files", "5 files"; for images, "image/images".
   static func noun(_ n: Int, images: Bool) -> String {
     if !Lang.ru { return "\(n) " + (images ? (n == 1 ? "image" : "images") : (n == 1 ? "file" : "files")) }
     let m10 = n % 10, m100 = n % 100
@@ -363,7 +363,7 @@ struct ShelfDropView: View {
         shape.strokeBorder(Color.white.opacity(onShelf ? 0.4 : 0.22), style: StrokeStyle(lineWidth: 1.5, dash: onShelf ? [] : [5, 4]))
       )
       .scaleEffect(onShelf && !T.reducedMotion ? 1.015 : 1)
-        // Карман AirDrop — только для файлов (Figma, флоу 11).
+        // AirDrop pocket: files only (Figma, flow 11).
         if drop.url != nil || !drop.urls.isEmpty {
           AirDropPocket(over: drop.over && drop.airdrop)
         }
@@ -376,8 +376,8 @@ struct ShelfDropView: View {
   }
 }
 
-/// Превью одного файла 80×50 (r8): Quick Look; картинки — как в строке полки (скриншот от левого верхнего угла),
-/// SVG/PDF/прочее — вписаны целиком, без искажения пропорций.
+/// Single-file preview 80×50 (r8): Quick Look; images as in the shelf row (screenshots from the top left corner),
+/// SVG/PDF/other fitted whole, without distorting the proportions.
 private struct DropThumb: View {
   let url: URL?
   let kind: ShelfItem.Kind
@@ -404,8 +404,8 @@ private struct DropThumb: View {
   }
 }
 
-/// Веер (Figma 172:23933): до трёх превью 80×50, задняя +7°, средняя −7°, передняя 0°, тень 6/2;
-/// белый счётчик 20 справа сверху. Разные пропорции и типы — у каждого превью свои правила вписывания.
+/// Fan (Figma 172:23933): up to three 80×50 previews, back +7°, middle −7°, front 0°, shadow 6/2;
+/// a white 20 counter at the top right. Different proportions and types each have their own fitting rules.
 private struct Fan: View {
   let urls: [URL]
   let count: Int
@@ -434,7 +434,7 @@ private struct Fan: View {
   }
 }
 
-// MARK: - Страница «Полка»
+// MARK: - Shelf page
 
 struct ShelfPage: View {
   @Bindable var model: IslandModel
@@ -445,9 +445,9 @@ struct ShelfPage: View {
 
   static let rowH: CGFloat = 52
   static let gap: CGFloat = 2
-  /// Пустая полка — как панель таймера: 132, остров 184 (Alex, 17.12). Заглушка по центру.
+  /// Empty shelf matches the timer panel: 132, island 184 (Alex, Dec 17). Placeholder in the centre.
   static let emptyH: CGFloat = 132
-  /// Видно 4,5 строки — половинка снизу сама говорит «тут есть ещё».
+  /// 4.5 rows are visible: the half row at the bottom says "there's more".
   static let viewport: CGFloat = 4 * (rowH + gap) + 30
 
   static func listHeight(_ n: Int) -> CGFloat {
@@ -455,7 +455,7 @@ struct ShelfPage: View {
   }
 
   static func height(count n: Int, selected: Int = 0) -> CGFloat {
-    // Шапка 32 + капсула вкладок 32 + 8 + список + низ 12 (без отступа у картинок) + панель пачки.
+    // Header 32 + tabs capsule 32 + 8 + list + bottom 12 (no padding for images) + batch bar.
     32 + T.tabBarH + 8 + listHeight(n) + T.pad + (selected > 0 ? 8 + BatchBar.h : 0)
   }
 
@@ -466,7 +466,7 @@ struct ShelfPage: View {
       HStack(spacing: 0) {
         Spacer()
         if model.selecting {
-          // Пачка: вместо кнопок — счётчик (Figma, раздел 09).
+          // Batch: a counter instead of the buttons (Figma, section 09).
           Text(L("Выбрано %d", model.shelfSelection.count))
             .font(.system(size: 12, weight: .medium))
             .foregroundStyle(.white.opacity(0.6))
@@ -475,10 +475,10 @@ struct ShelfPage: View {
             .padding(.trailing, 4)
             .transition(.opacity)
         } else {
-        // Очистить всю полку: без подтверждения, 6 с можно вернуть.
-        // После очистки эта же кнопка — «Вернуть», висит, пока на полку не ляжет новое.
-        // Удалили строку, пачку или всю полку — эта же кнопка становится «Вернуть» (Alex, 16.12):
-        // своё место в шапке, ничего не перекрывает. Строку и пачку можно вернуть 6 с, полку — пока не легло новое.
+        // Clear the whole shelf: no confirmation, undo available for 6 s.
+        // After clearing, the same button becomes "Undo" and stays until something new lands on the shelf.
+        // A row, a batch or the whole shelf was deleted: this same button becomes "Undo" (Alex, Dec 16):
+        // it keeps its place in the header and covers nothing. A row or batch can be restored for 6 s, the shelf until something new lands.
         if let u = model.store.undo {
           IconTileButton(icon: "undo-left-linear", size: 15, help: u.all ? L("Вернуть полку") : L("Вернуть: %@", u.label), keys: "⌘Z") {
             model.holdOpen(); model.store.restoreRemoved()
@@ -488,13 +488,13 @@ struct ShelfPage: View {
           IconTileButton(icon: "trash-bin-minimalistic-linear", size: 15, help: L("Очистить полку")) { model.holdOpen(); model.store.removeAll() }
             .transition(.opacity)
         }
-        // Камера iPhone рядом с пипеткой (Figma, флоу 13).
+        // iPhone camera next to the eyedropper (Figma, flow 13).
         IPhoneCameraButton(controller: controller)
         PipetteButton { controller.pickColor() }
         }
       }
       .animation(.easeOut(duration: 0.15), value: model.selecting)
-      // Зеркально вкладкам слева: тот же отступ от края и сверху.
+      // Mirrors the tabs on the left: the same padding from the edge and the top.
       .padding(.trailing, T.pad)
       .padding(.top, 4)
       .frame(height: 32, alignment: .top)
@@ -509,12 +509,12 @@ struct ShelfPage: View {
               .foregroundStyle(.white.opacity(0.45))
               .fixedSize(horizontal: false, vertical: true)
           }
-          // Поля как у остального контента: слева по краю вкладок (T.pad от края острова), снизу T.pad.
+          // Margins like the rest of the content: on the left aligned with the tabs (T.pad from the island edge), T.pad at the bottom.
           .multilineTextAlignment(.center)
           .padding(.horizontal, T.pad + 8)
           .frame(maxWidth: .infinity, minHeight: Self.emptyH, maxHeight: Self.emptyH, alignment: .center)
           .onAppear { bar = nil }
-          // Пустая полка проявляется мягко, вместе с посадкой острова, а не вспышкой.
+          // The empty shelf fades in softly together with the island settling, not as a flash.
           .transition(.asymmetric(
             insertion: .opacity.combined(with: .offset(y: 4)).animation(.easeOut(duration: 0.3).delay(0.1)),
             removal: .opacity.animation(.easeOut(duration: 0.12))))
@@ -528,7 +528,7 @@ struct ShelfPage: View {
                     insertion: model.store.appearOrder[it.id] != nil ? .identity : it.source == .komori
                       ? .modifier(active: LiftFX(on: false), identity: LiftFX(on: true))
                       : .modifier(active: ArriveFX(on: false), identity: ArriveFX(on: true)),
-                    // Растаявшие при очистке строки уже невидимы — убираем без своей анимации.
+                    // Rows that melted during clearing are already invisible: remove them without their own animation.
                     removal: model.store.vanish[it.id] != nil
                       ? .identity
                       : .modifier(active: LeaveFX(on: false), identity: LeaveFX(on: true))
@@ -539,8 +539,8 @@ struct ShelfPage: View {
             }
           }
           .scrollIndicators(.never)
-          // Список доходит до самого низа острова: снизу его режет край острова, а не своя рамка с отступом.
-          // В покое последняя строка стоит над краем на привычные 12 pt — это поле внутри прокрутки.
+          // The list reaches the very bottom of the island: it's clipped by the island edge, not by its own padded frame.
+          // At rest the last row sits the usual 12 pt above the edge: that's padding inside the scroll view.
           .contentMargins(.bottom, T.pad, for: .scrollContent)
           .clipShape(UnevenRoundedRectangle(cornerRadii: .init(topLeading: 12, bottomLeading: 0, bottomTrailing: 0, topTrailing: 12), style: .continuous))
           .onScrollGeometryChange(for: CGRect.self) { g in
@@ -554,13 +554,13 @@ struct ShelfPage: View {
           }
         }
       }
-      // С кнопками пачки список обрезается над ними, между — 8 pt пустоты, как в Figma (раздел 09, Alex 17.12).
+      // With the batch buttons, the list is clipped above them with 8 pt of empty space in between, as in Figma (section 09, Alex Dec 17).
       .frame(height: listH + (model.selecting ? 0 : T.pad), alignment: .top)
       .padding(.bottom, model.selecting ? 8 : 0)
       .padding(.horizontal, T.pad)
       .padding(.top, 8 + T.tabBarH)
       .overlay(alignment: .topTrailing) {
-        // Ползунок в правом поле острова: 2.5 pt, в 4 pt от края, строки не сдвигает.
+        // Scroll indicator in the island's right margin: 2.5 pt, 4 pt from the edge, doesn't shift the rows.
         if let bar, !items.isEmpty {
           Capsule()
             .fill(Color.white.opacity(scrolling ? 0.28 : 0.16))
@@ -597,7 +597,7 @@ struct ShelfPage: View {
   }
 }
 
-/// «Удалено · Вернуть»: внизу полки 6 с после удаления.
+/// "Deleted · Undo": at the bottom of the shelf for 6 s after deleting.
 struct UndoPill: View {
   let name: String
   let action: () -> Void
@@ -621,8 +621,8 @@ struct UndoPill: View {
   }
 }
 
-/// Одна строка — как раньше, системным onDrag. Выбранная в пачке — AppKit-сессией сразу на все файлы
-/// (у NSItemProvider один файл), с превью-стопкой и счётчиком.
+/// A single row works as before, with the system onDrag. A row selected in a batch starts an AppKit session for all files at once
+/// (NSItemProvider holds only one file), with a stacked preview and a counter.
 struct RowDrag: ViewModifier {
   let item: ShelfItem
   @Bindable var model: IslandModel
@@ -639,7 +639,7 @@ struct RowDrag: ViewModifier {
       }.onEnded { _ in started = false })
     } else {
       content.onDrag {
-        // Наружу — как настоящий файл, текст или HEX: в Figma, Telegram, Slack, на рабочий стол.
+        // Out as a real file, text or HEX: into Figma, Telegram, Slack, onto the desktop.
         model.store.draggingOut = true
         return model.store.provider(for: item)
       } preview: {
@@ -679,7 +679,7 @@ final class BatchDrag: NSObject, NSDraggingSource {
     s.animatesToStartingPositionsOnCancelOrFail = true
   }
 
-  /// Стопка до трёх превью со сдвигом и синий счётчик в углу (Figma, «Пачка · тащу наружу»).
+  /// A stack of up to three offset previews and a blue counter in the corner (Figma, "Batch · dragging out").
   @MainActor static func stackImage(_ items: [ShelfItem]) -> NSImage {
     let view = ZStack(alignment: .topTrailing) {
       ZStack {
@@ -714,7 +714,7 @@ final class BatchDrag: NSObject, NSDraggingSource {
   }
 }
 
-/// Отметка пачки на углу превью: у выбранной — синий круг с галочкой, у прочих — пустое кольцо.
+/// Batch mark on the preview corner: a blue circle with a checkmark when selected, an empty ring otherwise.
 struct SelectMark: View {
   let on: Bool
   var body: some View {
@@ -731,7 +731,7 @@ struct SelectMark: View {
   }
 }
 
-/// Панель пачки внизу острова: три иконки на всю ширину, подписи — тултипом с числом.
+/// Batch bar at the bottom of the island: three full-width icons, labels as a tooltip with the count.
 struct BatchBar: View {
   static let h: CGFloat = 40
   @Bindable var model: IslandModel
@@ -782,16 +782,16 @@ struct BatchBar: View {
   }
 }
 
-/// Очистка полки: строка тает по очереди сверху вниз.
+/// Clearing the shelf: rows melt one by one from top to bottom.
 struct VanishFX: ViewModifier {
   let order: Int?
-  /// Возврат: очередь проявления (строка становится видимой с задержкой по порядку сверху вниз).
+  /// Restore: the reveal order (a row becomes visible with a delay, in order from top to bottom).
   var inOrder: Int? = nil
   func body(content: Content) -> some View {
     let on = order != nil
     content
-      // Строка тает: прозрачность, лёгкое размытие, чуть уменьшается и всплывает. Рывок был не отсюда:
-      // список вспыхивал заново, когда флаг очистки снимался раньше, чем строки уходили из раскладки.
+      // A row melts: transparency, a light blur, slightly smaller and floating up. The jerk didn't come from here:
+      // the list flashed again when the clear flag was reset before the rows left the layout.
       .opacity(on ? 0 : 1)
       .blur(radius: on && !T.reducedMotion ? 4 : 0)
       .scaleEffect(on && !T.reducedMotion ? 0.94 : 1)
@@ -810,7 +810,7 @@ struct ArriveFX: ViewModifier {
   }
 }
 
-/// «Без фона» выезжает из исходной строки и встаёт над ней.
+/// "Background removed" slides out of the source row and settles above it.
 struct LiftFX: ViewModifier {
   let on: Bool
   func body(content: Content) -> some View {
@@ -825,14 +825,14 @@ struct LeaveFX: ViewModifier {
   }
 }
 
-/// Кнопка-плитка: фон 10% при наведении, пружинит при нажатии.
+/// Tile button: 10% background on hover, springs when pressed.
 struct HoverTileStyle: ButtonStyle {
   var radius: CGFloat = 8
   var on = false
   @State private var hover = false
 
   func makeBody(configuration: Configuration) -> some View {
-    // В покое фона нет; наведение — 10%, нажатие и активная — 14%.
+    // No background at rest; hover 10%, pressed and active 14%.
     configuration.label
       .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Color.white.opacity(on || configuration.isPressed ? 0.14 : hover ? 0.1 : 0)))
       .scaleEffect(configuration.isPressed && !T.reducedMotion ? 0.86 : 1)
@@ -856,7 +856,7 @@ struct ShelfRow: View {
         ShelfThumb(item: item, w: 52, h: 40, r: .init(topLeading: 6, bottomLeading: last ? 14 : 6, bottomTrailing: 6, topTrailing: 6))
         if model.selecting { SelectMark(on: selected).offset(x: -5, y: -5).transition(.scale(scale: 0.6).combined(with: .opacity)) }
         if item.busy {
-          // Идёт обработка: кольцо над превью.
+          // Processing: a ring over the preview.
           RoundedRectangle(cornerRadius: 8, style: .continuous)
             .strokeBorder(Color.white, lineWidth: 1.5)
             .frame(width: 56, height: 44)
@@ -866,7 +866,7 @@ struct ShelfRow: View {
       VStack(alignment: .leading, spacing: 2) {
         AiName(item: item)
         if let p = item.progress {
-          // Быстрое действие: «Сжимаю · 62%» и тонкая полоска (Figma, флоу 11).
+          // Quick action: "Compressing · 62%" and a thin progress bar (Figma, flow 11).
           VStack(alignment: .leading, spacing: 4) {
             Text("\(item.progressLabel ?? "") · \(Int(p * 100))%")
               .font(.system(size: 12).monospacedDigit()).foregroundStyle(.white.opacity(0.55))
@@ -886,8 +886,8 @@ struct ShelfRow: View {
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
-      // Действия сразу на строке, без поповера (Alex, 16.12): 2–3 кнопки под тип элемента.
-      // Без наведения их нет совсем, и текст занимает всю ширину строки (Alex, 17.12).
+      // Actions right on the row, no popover (Alex, Dec 16): 2–3 buttons depending on the item type.
+      // Without hover they're not there at all, and the text takes the full row width (Alex, Dec 17).
       if hover {
         HStack(spacing: 2) {
           ForEach(actions, id: \.icon) { a in
@@ -910,10 +910,10 @@ struct ShelfRow: View {
     .animation(T.spring(T.press), value: model.selecting)
     .opacity(model.batchDragging && selected ? 0.4 : 1)
     .contentShape(shape)
-    // Пачка: ⌘-клик добавляет, ⇧-клик — диапазон; в режиме пачки обычный клик тоже отмечает.
-    // Двойной клик по медиа — быстрый просмотр, как Space (Alex, 17.12).
+    // Batch: ⌘-click adds, ⇧-click selects a range; in batch mode a regular click also selects.
+    // Double-click on media opens Quick Look, like Space (Alex, Dec 17).
     .onTapGesture(count: 2) {
-      // Остров не держим: просмотр — отдельное окно, остров закрывается как обычно, когда курсор ушёл (Alex, 17.12).
+      // Don't hold the island: Quick Look is a separate window, the island closes as usual when the pointer leaves (Alex, Dec 17).
       guard !model.selecting, ShelfActions.fileURL(for: item) != nil else { return }
       ShelfActions.quickLook(item)
     }
@@ -926,7 +926,7 @@ struct ShelfRow: View {
       if h && model.shelfFocus != item.id { model.shelfFocus = nil }
       if h { model.shelfHover = item.id } else if model.shelfHover == item.id { model.shelfHover = nil }
     }
-    // Свайп влево (двумя пальцами): строка уезжает, за ней красная «Удалить».
+    // Swipe left (two fingers): the row slides away, a red "Delete" behind it.
     .offset(x: swipe)
     .background(alignment: .trailing) {
       if swipe < 0 {
@@ -953,9 +953,9 @@ struct ShelfRow: View {
 
   private struct RowAction { let icon: String; let size: CGFloat; let help: String; let run: () -> Void }
 
-  /// На строке — то, что нужно почти всегда: «Скопировать» первым, у картинок с объектом «Удалить фон»,
-  /// у ссылок «Открыть», у файлов «Показать в Finder». «Скопировать текст» и прочее — в правом клике
-  /// (Alex, 16.12: у скриншота с текстом копирование текста не главное).
+  /// The row shows what's needed almost always: "Copy" first, "Remove background" for images with an object,
+  /// "Open" for links, "Show in Finder" for files. "Copy text" and the rest are in the right-click menu
+  /// (Alex, Dec 16: for a screenshot with text, copying the text isn't the main thing).
   private var actions: [RowAction] {
     let store = ShelfStore.shared
     let it = item
@@ -979,7 +979,7 @@ struct ShelfRow: View {
   }
 }
 
-/// Системное меню строки: одинаковое всегда, недоступное — серым.
+/// The row's system menu: always the same, unavailable items greyed out.
 struct ShelfMenuItems: View {
   let item: ShelfItem
   let controller: IslandController
@@ -1004,7 +1004,7 @@ struct ShelfMenuItems: View {
     if !quick.isEmpty {
       Menu(L("Быстрые действия")) {
         ForEach(Array(quick.enumerated()), id: \.offset) { i, q in
-          // Группы как в Figma: сжатие · формат · размер.
+          // Groups as in Figma: compression · format · size.
           if i > 0, [QuickAction.toWebP, .half].contains(q.0) { Divider() }
           Button(q.0.title) { controller.model.holdOpen(); store.run(q.0, on: item) }
             .disabled(!q.1 || item.progress != nil)
@@ -1026,13 +1026,13 @@ struct ShelfMenuItems: View {
   }
 }
 
-// MARK: - Быстрый просмотр и «Поделиться»
+// MARK: - Quick Look and Share
 
 final class ShelfActions: NSObject, QLPreviewPanelDataSource {
   static let shared = ShelfActions()
   private var urls: [URL] = []
 
-  /// Файл для элемента без файла (текст, цвет) — во временной папке.
+  /// A file for an item without one (text, colour), in a temporary folder.
   static func fileURL(for item: ShelfItem) -> URL? {
     if let u = item.fileURL { return u }
     let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("Komori", isDirectory: true)
@@ -1095,17 +1095,17 @@ final class ShelfActions: NSObject, QLPreviewPanelDataSource {
 }
 
 
-/// Пипетка в шапке полки — как вкладки слева (26×24, плашка 7% по наведению, иконка Linear 16,
-/// 50% → 85%), но это кнопка: без выбранного состояния, по нажатию проседает.
+/// The eyedropper in the shelf header looks like the tabs on the left (26×24, 7% plate on hover, Linear icon 16,
+/// 50% → 85%), but it's a button: no selected state, it sinks when pressed.
 struct PipetteButton: View {
   let action: () -> Void
   var body: some View {
-    // Диагональная пипетка заполняет квадрат до углов — на 16 она оптически крупнее вкладок; 14 — вровень.
+    // The diagonal eyedropper fills the square to the corners, so at 16 it looks bigger than the tabs; 14 matches them.
     IconTileButton(icon: "pipette-linear", size: 14, help: L("Пипетка: взять цвет с экрана"), action: action)
   }
 }
 
-/// Кнопка-иконка в стиле вкладок: 26×24, плашка 7% по наведению, иконка 50% → 85%, проседает по нажатию.
+/// Icon button in the tab style: 26×24, 7% plate on hover, icon 50% → 85%, sinks when pressed.
 struct IconTileButton: View {
   let icon: String
   var size: CGFloat = 16

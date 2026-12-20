@@ -1,5 +1,5 @@
-// Кодер WebP для «Быстрых действий» полки: ImageIO в macOS пишет WebP только читает, не пишет.
-// libwebp слинкован статически — dylib самодостаточна.
+// WebP encoder for the shelf's quick actions: on macOS, ImageIO only reads WebP, it can't write it.
+// libwebp is linked statically, so the dylib is self-contained.
 #include <webp/encode.h>
 #include <stdint.h>
 #include <stddef.h>

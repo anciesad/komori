@@ -198,9 +198,9 @@
       "devices"
     ],
     "notInV1": [
-      "календарь и встречи",
-      "«Поймать мысль»",
-      "интеграция с Fragment"
+      "calendar and meetings",
+      "\"Catch a thought\"",
+      "Fragment integration"
     ]
   },
   "priority": {
@@ -222,10 +222,10 @@
     "music"
   ],
   "notchZone": {
-    "rule": "В зоне камеры (185×32 по центру верха любого состояния) ничего не рисуем: ни текста, ни иконок, ни заливок. Верхняя строка — только в «ушах».",
+    "rule": "Nothing is drawn in the camera zone (185×32, centred at the top of every state): no text, icons or fills. The top row lives only in the \"ears\".",
     "width": 185,
     "height": 32,
-    "earWidth": "(ширина острова − 185) / 2 − 12; 105 на 420, 95 на 400"
+    "earWidth": "(island width − 185) / 2 − 12; 105 at 420, 95 at 400"
   },
   "layout": {
     "islandWidth": 420,
@@ -234,15 +234,15 @@
     "bottomRadius": 32,
     "innerRadius": 12,
     "bottomCornerRadius": 20,
-    "nestedRadius": "радиус родителя − отступ (поле 12/20 → кнопка внутри 8/16)",
-    "cornerStyle": "continuous (суперэллипс, Figma smoothing 0.6)",
+    "nestedRadius": "parent radius − padding (margin 12/20 → button inside 8/16)",
+    "cornerStyle": "continuous (superellipse, Figma smoothing 0.6)",
     "pageBottomPadding": 20,
     "tabs": {
       "size": {
         "width": 26,
         "height": 24
       },
-      "place": "левое ухо"
+      "place": "left ear"
     },
     "compact": {
       "height": 32,
@@ -292,14 +292,14 @@
       "scale": 0.84,
       "spring": "press"
     },
-    "playerButtonBackground": "только при наведении или когда включено"
+    "playerButtonBackground": "only on hover or when on"
   },
   "typography": {
     "font": "SF Pro",
     "listRow": {
       "size": 14,
       "weight": 500,
-      "rule": "выбор меняет только цвет и фон, не начертание"
+      "rule": "selection changes only colour and background, not weight"
     },
     "meta": {
       "size": 12,
@@ -313,7 +313,7 @@
     }
   },
   "colors": {
-    "island": "#000000, без градиентов и свечений",
+    "island": "#000000, no gradients or glows",
     "component": "#C4A0FF",
     "charging": "#30D158",
     "dimText": "white 45%"
@@ -323,9 +323,9 @@
     "inactive": "Linear",
     "active": "Bold",
     "player": "Bold Duotone",
-    "toggleOn": "та же Linear-иконка, белая; у «перемешать» точка 4 pt снизу",
-    "opacityRule": "полупрозрачность на всю иконку, не на цвет штриха",
-    "bolt": "своя цельная молния одним контуром"
+    "toggleOn": "the same Linear icon, white; shuffle gets a dot 4 pt below",
+    "opacityRule": "opacity on the whole icon, not on the stroke colour",
+    "bolt": "a custom solid bolt drawn as one outline"
   },
   "sliders": {
     "track": 4,
@@ -370,17 +370,17 @@
     "noteFlash": 1600,
     "expiryHours": 24,
     "menu": [
-      "Быстрый просмотр",
-      "Скопировать",
-      "Скопировать текст",
-      "Открыть ссылку из QR",
-      "Удалить фон",
-      "Переименовать по содержимому",
-      "Показать в Finder",
-      "Поделиться…",
-      "Убрать с полки"
+      "Quick Look",
+      "Copy",
+      "Copy text",
+      "Open QR link",
+      "Remove background",
+      "Rename from content",
+      "Show in Finder",
+      "Share…",
+      "Remove from shelf"
     ],
-    "disabledItems": "серые 35%, не прячутся"
+    "disabledItems": "greyed out at 35%, never hidden"
   },
   "hover": {
     "enterOnlyInsideIsland": true,

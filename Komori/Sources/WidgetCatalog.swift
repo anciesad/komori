@@ -1,13 +1,13 @@
 import Foundation
 
-/// Справочник виджетов: все валюты Frankfurter и все монеты Coinbase.
-/// Снимок лежит в Resources/Widgets/catalog.json; список монет раз в сутки обновляется с биржи.
+/// Widget reference data: all Frankfurter currencies and all Coinbase coins.
+/// A snapshot lives in Resources/Widgets/catalog.json; the coin list is refreshed from the exchange once a day.
 enum WCatalog {
   struct Coin { var code: String; var name: String; var quotes: [String] }
 
-  /// Код валюты → файл флага circle-flags.
+  /// Currency code → circle-flags flag file.
   private(set) static var flags: [String: String] = [:]
-  /// Валюты, которые котирует ЦБ Армении: пары с драмом для них берём у него.
+  /// Currencies quoted by the Central Bank of Armenia: their dram pairs come from it.
   private(set) static var cba: Set<String> = []
   private(set) static var coins: [String: Coin] = [:]
   private static var coinsAt = Date.distantPast
@@ -24,7 +24,7 @@ enum WCatalog {
     flags = j["fiat"] as? [String: String] ?? [:]
     cba = Set(j["cba"] as? [String] ?? [])
     coins = parse(j["coins"])
-    // Свежий список с биржи, если он уже скачивался.
+    // A fresh list from the exchange, if it has been downloaded already.
     if let data = try? Data(contentsOf: cache), let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
        let at = j["at"] as? Double {
       let fresh = parse(j["coins"])
@@ -41,7 +41,7 @@ enum WCatalog {
     return out
   }
 
-  /// Список монет Coinbase: всё, что торгуется к доллару, евро или фунту. Не чаще раза в сутки.
+  /// Coinbase coin list: everything traded against the dollar, euro or pound. At most once a day.
   static func refreshCoins(done: @escaping () -> Void = {}) {
     guard !loading, Date().timeIntervalSince(coinsAt) > 86400 else { return }
     loading = true
@@ -49,7 +49,7 @@ enum WCatalog {
       defer { loading = false }
       async let p = WNet.json("https://api.exchange.coinbase.com/products")
       async let c = WNet.json("https://api.exchange.coinbase.com/currencies")
-      guard let products = await p as? [[String: Any]] else { komoriLog("виджеты: список монет не пришёл"); return }
+      guard let products = await p as? [[String: Any]] else { komoriLog("widgets: the coin list didn't arrive"); return }
       var names: [String: String] = [:]
       for r in await c as? [[String: Any]] ?? [] { if let id = r["id"] as? String, let n = r["name"] as? String { names[id] = n } }
       var quotes: [String: Set<String>] = [:]
@@ -66,25 +66,25 @@ enum WCatalog {
       coinsAt = Date()
       let rows = out.values.map { ["c": $0.code, "n": $0.name, "q": $0.quotes] as [String: Any] }
       if let data = try? JSONSerialization.data(withJSONObject: ["at": coinsAt.timeIntervalSince1970, "coins": rows]) { try? data.write(to: cache) }
-      komoriLog("виджеты: монет на Coinbase \(out.count)")
+      komoriLog("widgets: \(out.count) coins on Coinbase")
       if changed { done() }
     }
   }
 }
 
 enum WCoins {
-  /// Валюты, в которых Coinbase торгует монетами и которые мы показываем.
+  /// Currencies Coinbase trades coins in that we show.
   static let fiat = ["USD", "EUR", "GBP"]
-  /// Наверху списка — самые известные.
+  /// The best-known ones at the top of the list.
   static let popular = ["BTC", "ETH", "SOL", "XRP", "BNB", "DOGE", "ADA", "TON", "AVAX", "LINK", "LTC", "DOT"]
   private static let names = ["ETH": "Ethereum", "TON": "Toncoin"]
 
   static func name(_ code: String) -> String { names[code] ?? WCatalog.coins[code]?.name ?? code }
-  /// Цветной логотип есть не у всех монет: без него WLogo рисует кружок с буквами.
+  /// Not every coin has a colour logo: without one WLogo draws a circle with letters.
   static func logo(_ code: String) -> String { code == "BTC" || code.isEmpty ? "logos-bitcoin" : "cryptocurrency-color-" + code.lowercased() }
   static func quotes(_ code: String) -> [String] { WCatalog.coins[code]?.quotes ?? ["USD", "EUR"] }
 
-  /// Строки списка: без запроса — популярные и все по алфавиту, с запросом — совпадения по коду и названию.
+  /// List rows: without a query, the popular ones and then everything alphabetically; with a query, matches by code and name.
   static func rows(_ q: String, selected: String, cur: String) -> [WidgetPicker.Row] {
     func row(_ code: String, _ prefix: String = "") -> WidgetPicker.Row {
       let qs = quotes(code)
@@ -98,7 +98,7 @@ enum WCoins {
       return [.init(id: "h:top", title: L("Популярные"), sub: "", header: true)] + popular.filter { WCatalog.coins[$0] != nil }.map { row($0, "top:") }
         + [.init(id: "h:all", title: L("Все монеты"), sub: "", header: true)] + all.map { row($0) }
     }
-    // Сначала точный код и коды с этого начала, потом названия.
+    // Exact code first, then codes starting with it, then names.
     let top = Set(popular)
     let byCode = all.filter { $0.lowercased().hasPrefix(s) }
       .sorted { ($0.lowercased() == s ? 0 : 1, top.contains($0) ? 0 : 1, $0.count) < ($1.lowercased() == s ? 0 : 1, top.contains($1) ? 0 : 1, $1.count) }
@@ -108,7 +108,7 @@ enum WCoins {
 }
 
 enum WCurrencies {
-  /// Самые ходовые: короткое имя для плитки и знак после числа («0,93 €»). Они же — наверху списка.
+  /// The most common ones: a short name for the tile and a symbol after the number ("0.93 €"). They're also at the top of the list.
   static let popular: [(code: String, ru: String, en: String, sign: String)] = [
     ("USD", "Доллар", "Dollar", "$"), ("EUR", "Евро", "Euro", "€"), ("AMD", "Драм", "Dram", ""), ("RUB", "Рубль", "Ruble", "₽"),
     ("GBP", "Фунт", "Pound", "£"), ("GEL", "Лари", "Lari", "₾"), ("CHF", "Франк", "Franc", "CHF"), ("CNY", "Юань", "Yuan", "¥"),
@@ -119,7 +119,7 @@ enum WCurrencies {
   private static let ru = Locale(identifier: "ru_RU"), en = Locale(identifier: "en_US")
   private static var fullCache: [String: String] = [:]
 
-  /// Полное название на языке интерфейса: «Казахский тенге», «Kazakhstani Tenge».
+  /// The full name in the interface language: «Казахский тенге», "Kazakhstani Tenge".
   static func full(_ code: String, _ locale: Locale = Lang.locale) -> String {
     let k = locale.identifier + code
     if let n = fullCache[k] { return n }
@@ -129,16 +129,16 @@ enum WCurrencies {
     return n
   }
 
-  /// Имя в плитке и настройках: короткое у ходовых, полное у остальных.
+  /// Name in the tile and settings: short for the common ones, full for the rest.
   static func name(_ code: String) -> String { popular.first { $0.code == code }.map { Lang.ru ? $0.ru : $0.en } ?? full(code) }
   static func flag(_ code: String) -> String { "circle-flags-" + (WCatalog.flags[code] ?? String(code.prefix(2)).lowercased()) }
-  /// Единица после числа: у драма словом («358,55 драм»), у ходовых знаком, у остальных кодом.
+  /// Unit after the number: the dram as a word («358,55 драм»), common ones as a symbol, the rest as a code.
   static func unit(_ code: String) -> String {
     if code == "AMD" { return L("драм") }
     return popular.first { $0.code == code }?.sign ?? code
   }
 
-  /// Строки списка: без запроса — ходовые и все по алфавиту; ищем по коду и по названию на обоих языках.
+  /// List rows: without a query, the common ones and then everything alphabetically; search by code and by name in both languages.
   static func rows(_ q: String, selected: String, slot: String) -> [WidgetPicker.Row] {
     func row(_ code: String, _ prefix: String = "") -> WidgetPicker.Row {
       .init(id: prefix + code, title: full(code), sub: code, on: code == selected, values: [slot: code], logo: flag(code))
@@ -149,7 +149,7 @@ enum WCurrencies {
       return [.init(id: "h:top", title: L("Популярные"), sub: "", header: true)] + popular.map { row($0.code, "top:") }
         + [.init(id: "h:all", title: L("Все валюты"), sub: "", header: true)] + all.map { row($0) }
     }
-    // Ходовые валюты — первыми и среди найденного.
+    // Common currencies come first among the results too.
     let top = Set(popular.map(\.code))
     let ranked = all.filter { top.contains($0) } + all.filter { !top.contains($0) }
     let byCode = ranked.filter { $0.lowercased().hasPrefix(s) }

@@ -1,15 +1,15 @@
 import AppKit
 import SwiftUI
 
-/// Все числа анимаций и геометрии. Источник истины — motion-tokens.json из песочницы
-/// (копия лежит в Resources). Если файла нет, берутся значения по умолчанию ниже.
+/// All animation and geometry numbers. The source of truth is motion-tokens.json from the sandbox
+/// (a copy is in Resources). If the file is missing, the defaults below are used.
 enum T {
   struct SpringTok {
     var response: Double
     var damping: Double
   }
 
-  // Пружины (SwiftUI .spring(response:dampingFraction:))
+  // Springs (SwiftUI .spring(response:dampingFraction:))
   static var morphOpen = SpringTok(response: 0.48, damping: 0.78)
   static var morphClose = SpringTok(response: 0.40, damping: 0.92)
   static var peek = SpringTok(response: 0.32, damping: 0.70)
@@ -21,37 +21,37 @@ enum T {
   static var page = SpringTok(response: 0.44, damping: 0.86)
   static var press = SpringTok(response: 0.22, damping: 0.60)
 
-  // Задержки, мс
+  // Delays, ms
   static var hoverOpen: Double = 150
   static var hoverCloseGrace: Double = 320
-  static var maxIntentSpeed: Double = 0.9 // pt/мс
+  static var maxIntentSpeed: Double = 0.9 // pt/ms
   static var hudHide: Double = 1500
   static var deviceShow: Double = 4200
   static var deviceBannerMs: Double = 1900
   static var shelfShow: Double = 4200
   static var shelfBanner: Double = 2200
 
-  // Геометрия
+  // Geometry
   static var notch = CGSize(width: 185, height: 32)
   static var peekDelta = CGSize(width: 18, height: 6)
   static var compactSide: CGFloat = 40
-  /// Насколько вытягивается compact вниз, чтобы показать название нового трека.
+  /// How far the compact view stretches down to show the new track's title.
   static let trackToastH: CGFloat = 26
-  /// Сколько держим название: пауза + время на один проезд длинного (сверху — до 9 с).
+  /// How long the title stays: pause + time for one pass of a long title (capped at 9 s).
   static let trackToastMs: Double = 2800
-  /// 16.12: дизайнер попросил панель уже — кнопки плеера стояли слишком редко. 380 — минимум, при котором
-  /// вкладки (12 + 3×26) ещё помещаются в левое «ухо» рядом с камерой 185.
+  /// Dec 16: the designer asked for a narrower panel, the player buttons were too far apart. 380 is the minimum at which
+  /// the tabs (12 + 3×26) still fit into the left "ear" next to the 185 camera.
   static var expandedWidth: CGFloat = 380
   static var musicHeight: CGFloat = 202
   static var musicRouteHeight: CGFloat = 392
   static var emptyMusicHeight: CGFloat = 100
   static var hud = CGSize(width: 320, height: 58)
   static var deviceBanner = CGSize(width: 400, height: 40)
-  /// Баннер прилёта на полку — две строки, свой размер (баннер устройства стал однострочным).
+  /// The shelf arrival banner has two lines and its own size (the device banner became one line).
   static var shelfBannerSize = CGSize(width: 400, height: 84)
   static var drop = CGSize(width: 420, height: 126)
 
-  // Радиусы
+  // Radii
   static var rIdle: CGFloat = 10
   static var rPeek: CGFloat = 14
   static var rExpanded: CGFloat = 32
@@ -61,26 +61,26 @@ enum T {
   static var shoulderIdle: CGFloat = 5
   static var shoulderExpanded: CGFloat = 12
 
-  // Зоны наведения
+  // Hover zones
   static var exitInsetX: CGFloat = 28
   static var exitInsetBottom: CGFloat = 32
 
-  // Контент
+  // Content
   static var contentScaleFrom: CGFloat = 0.94
   static var contentBlurFrom: CGFloat = 6
 
-  // Внутренние отступы (Figma v2)
+  // Inner padding (Figma v2)
   static let pad: CGFloat = 12
-  static let rInner: CGFloat = 20 // 32 − 12: концентрично острову
+  static let rInner: CGFloat = 20 // 32 − 12: concentric with the island
   static let compactInset: CGFloat = 5
   static let compactSlot: CGFloat = 22
-  /// Где вкладки: спутник — отдельная капля слева от острова (Figma «Флоу 10 · N2», Alex 17.12);
-  /// false — капсула под вырезом (вариант B), остаётся в коде запасным.
+  /// Where the tabs are: the satellite, a separate drop to the left of the island (Figma "Flow 10 · N2", Alex Dec 17);
+  /// false = a capsule under the notch (option B), kept in the code as a fallback.
   static var tabsSatellite = true
-  /// Строка капсулы под шапкой (вариант B): высота 32. У спутника строки нет.
+  /// The capsule row under the header (option B): height 32. The satellite has no row.
   static var tabBarH: CGFloat { tabsSatellite ? 0 : 32 }
-  /// Спутник: капля 44 шириной (капсула r22), вкладки 36×36 кругами, отступ 4, зазор 2; в 10 pt слева от острова, 6 от верха.
-  /// Иконки кнопок в шапке справа (сон, пипетка, корзина, обновить…): один размер и одна яркость во всех вкладках (Alex, 18.12).
+  /// Satellite: a 44-wide drop (capsule r22), 36×36 circular tabs, padding 4, gap 2; 10 pt to the left of the island, 6 from the top.
+  /// Header button icons on the right (sleep, eyedropper, trash, refresh…): one size and one brightness on every tab (Alex, Dec 18).
   static let headIcon: CGFloat = 15
   static let headIconDim: Double = 0.5
   static let headIconHover: Double = 0.85
@@ -91,17 +91,17 @@ enum T {
 
   static var reducedMotion: Bool = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
 
-  /// Не пружина, а кривая с жёстким концом (Alex, 16.12): пружины с damping < 1 перелетали
-  /// на 4–5 pt и ещё ~0,15 с «доезжали» на место — это и было видимое смещение в конце.
-  /// Ease-out (0.25, 0.9, 0.35, 1): быстро уходит, мягко садится и встаёт ровно в срок.
-  /// Длительность — response токена; лёгкий «пружинный» характер оставлен только для нажатий.
+  /// Not a spring but a curve with a firm ending (Alex, Dec 16): springs with damping < 1 overshot
+  /// by 4–5 pt and spent another ~0.15 s settling, which was the visible shift at the end.
+  /// Ease-out (0.25, 0.9, 0.35, 1): leaves fast, lands softly and settles exactly on time.
+  /// The duration is the token's response; a light springy feel is kept only for presses.
   static func spring(_ s: SpringTok) -> Animation {
     if reducedMotion { return .easeInOut(duration: 0.2) }
     if s.response < 0.25 && s.damping < 0.8 { return .spring(response: s.response, dampingFraction: 0.86) }
     return .timingCurve(0.25, 0.9, 0.35, 1, duration: s.response)
   }
 
-  /// Подхватывает motion-tokens.json, если он лежит рядом.
+  /// Picks up motion-tokens.json if it's next to the app.
   static func load() {
     guard let url = Res.url("motion-tokens.json"),
           let data = try? Data(contentsOf: url),
@@ -163,7 +163,7 @@ enum T {
   }
 }
 
-/// Поиск ресурсов: в собранном .app — Contents/Resources, при запуске из Xcode — папка Resources рядом с исходниками.
+/// Resource lookup: in a built .app, Contents/Resources; when run from Xcode, the Resources folder next to the sources.
 enum Res {
   static func url(_ name: String) -> URL? {
     if let r = Bundle.main.resourceURL?.appendingPathComponent(name), FileManager.default.fileExists(atPath: r.path) {
@@ -172,7 +172,7 @@ enum Res {
     let src = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
       .appendingPathComponent("Resources").appendingPathComponent(name)
     if FileManager.default.fileExists(atPath: src.path) { return src }
-    // motion-tokens.json живёт в песочнице: берём оттуда, чтобы правки в песочнице сразу доезжали.
+    // motion-tokens.json lives in the sandbox: take it from there so sandbox edits show up right away.
     let sandbox = URL(fileURLWithPath: #filePath)
       .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
       .appendingPathComponent("shima-sandbox").appendingPathComponent(name)

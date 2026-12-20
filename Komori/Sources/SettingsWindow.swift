@@ -1,9 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// Окно настроек (Figma, раздел 10): обычное окно macOS, слева разделы, справа сгруппированные строки.
-/// Открывается из меню в строке меню и по ⌘, над раскрытым островом.
-/// Вкладки в тулбаре с воздухом между ними (Alex, 16.12): между кнопками — системный промежуток.
+/// Settings window (Figma, section 10): a regular macOS window, sections on the left, grouped rows on the right.
+/// Opened from the menu bar menu and with ⌘, over the expanded island.
+/// Toolbar tabs with air between them (Alex, Dec 16): a system gap between the buttons.
 final class SpacedTabs: NSTabViewController {
   static func gap(_ i: Int) -> NSToolbarItem.Identifier { .init("komori.gap.\(i)") }
   override func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -18,7 +18,7 @@ final class SpacedTabs: NSTabViewController {
   override func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
     super.toolbarAllowedItemIdentifiers(toolbar) + (1...10).map(Self.gap)
   }
-  /// Узкий промежуток 6 pt между вкладками — меньше системного .space.
+  /// A narrow 6 pt gap between tabs, smaller than the system .space.
   override func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
     guard id.rawValue.hasPrefix("komori.gap") else { return super.toolbar(toolbar, itemForItemIdentifier: id, willBeInsertedIntoToolbar: flag) }
     let it = NSToolbarItem(itemIdentifier: id)
@@ -35,9 +35,9 @@ final class SettingsWindow {
   private var window: NSWindow?
   private var tabs: NSTabViewController?
 
-  /// Как стандартные настройки macOS (Alex, 16.12): вкладки-кнопки в тулбаре с SF Symbols, системная тема,
-  /// окно меняет высоту под вкладку, заголовок — имя вкладки.
-  /// Смена языка: подписи вкладок и заголовок окна — AppKit, их переписываем сами.
+  /// Like standard macOS settings (Alex, Dec 16): toolbar tab buttons with SF Symbols, system appearance,
+  /// the window resizes to the tab, the title is the tab name.
+  /// Language change: tab labels and the window title belong to AppKit, so we rewrite them ourselves.
   func relabel() {
     guard let tabs else { return }
     for (i, s) in SettingsView.Section.allCases.enumerated() where i < tabs.tabViewItems.count {
@@ -97,7 +97,7 @@ struct SettingsView: View {
   var body: some View {
     Form { detail }
       .formStyle(.grouped)
-      // Ближе к вкладкам: у сгруппированной формы сверху запас ~20 pt, оставляем 4.
+      // Closer to the tabs: a grouped form has ~20 pt of space at the top, keep 4.
       .padding(.top, -14)
       .scrollDisabled(true)
       .frame(width: 520)
@@ -234,7 +234,7 @@ struct SettingsView: View {
 }
 
 
-/// «Варианты слов»: включён ли двуязычный словарь первым в «Словаре» (чипы значений во вкладке «Перевод»).
+/// "Word options": whether a bilingual dictionary is enabled first in Dictionary (sense chips in the Translate tab).
 private struct DictStatusRow: View {
   @State private var hint = DictSetup.settingsStatus
   var body: some View {

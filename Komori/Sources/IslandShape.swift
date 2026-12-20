@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Форма острова: прямой верх, прилегающий к краю экрана, вогнутые «плечи»
-/// по бокам сверху и нижние углы-суперэллипсы (сглаживание как в Figma, 60%).
-/// Прямоугольник формы = тело острова; плечи рисуются за его пределами.
+/// Island shape: a straight top against the screen edge, concave "shoulders"
+/// on both sides at the top and superellipse bottom corners (smoothing as in Figma, 60%).
+/// The shape's rectangle is the island body; the shoulders are drawn outside it.
 struct IslandShape: Shape {
   var radius: CGFloat
   var shoulder: CGFloat
@@ -38,8 +38,8 @@ struct IslandShape: Shape {
   }
 }
 
-/// Один угол-суперэллипс по алгоритму Figma (figma-squircle).
-/// vertex — вершина угла, u — направление ребра, по которому приходим, v — по которому уходим.
+/// One superellipse corner using Figma's algorithm (figma-squircle).
+/// vertex is the corner point, u the direction of the incoming edge, v the outgoing one.
 func squircleCorner(_ path: inout Path, vertex V: CGPoint, u: CGVector, v: CGVector, radius R: CGFloat, smoothing s0: CGFloat, budget: CGFloat, isFirst: Bool) {
   func world(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
     CGPoint(x: V.x + x * u.dx + y * v.dx, y: V.y + x * u.dy + y * v.dy)

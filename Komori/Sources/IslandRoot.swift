@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Вход/выход контента: opacity 0→1, scale 0.94→1, blur 6→0 (contentIn / contentOut).
+/// Content in/out: opacity 0→1, scale 0.94→1, blur 6→0 (contentIn / contentOut).
 struct ContentFX: ViewModifier {
   let on: Bool
   func body(content: Content) -> some View {
@@ -22,7 +22,7 @@ struct ReleasedFX: ViewModifier {
   }
 }
 
-/// Листание страниц: контент уезжает вбок на 48 pt с blur 4.
+/// Paging: content slides sideways by 48 pt with blur 4.
 struct SlideFX: ViewModifier {
   let dx: CGFloat
   var dy: CGFloat = 0
@@ -43,7 +43,7 @@ extension AnyTransition {
     )
   }
 
-  /// Баннеры устройств выпадают из нотча: scale 0.55, y −36, blur — пружина released.
+  /// Device banners drop out of the notch: scale 0.55, y −36, blur, released spring.
   static var released: AnyTransition {
     .asymmetric(
       insertion: .modifier(active: ReleasedFX(on: false), identity: ReleasedFX(on: true)).animation(T.spring(T.released)),
@@ -52,8 +52,8 @@ extension AnyTransition {
   }
 
   static func pageSlide(_ dir: Int) -> AnyTransition {
-    // Вкладки в спутнике стоят столбиком — страницы листаются вертикально (Alex, 17.12):
-    // вкладка ниже — контент уезжает вверх, выше — вниз. Пружина та же.
+    // Tabs in the satellite are stacked in a column, so pages scroll vertically (Alex, Dec 17):
+    // a lower tab moves content up, a higher one moves it down. Same spring.
     if T.tabsSatellite {
       return .asymmetric(
         insertion: .modifier(active: SlideFX(dx: 0, dy: CGFloat(dir) * 32), identity: SlideFX(dx: 0)).animation(T.spring(T.page)),
@@ -77,7 +77,7 @@ struct IslandRoot: View {
     let expanded = model.phase == .expanded
 
     ZStack(alignment: .top) {
-      // Тень — отдельный слой, меняется только её прозрачность.
+      // The shadow is a separate layer; only its opacity changes.
       shape
         .fill(Color.black)
         .frame(width: size.width, height: size.height)
@@ -92,7 +92,7 @@ struct IslandRoot: View {
         content
           .frame(width: size.width, height: size.height, alignment: .top)
           .clipShape(shape)
-        // Шапка (заголовок) обрезается формой острова, как контент: не висит снаружи, пока форма растёт (Alex, 17.12).
+        // The header (title) is clipped by the island shape, like the content: it doesn't hang outside while the shape grows (Alex, Dec 17).
         TabBar(model: model)
           .frame(width: size.width, height: size.height, alignment: .top)
           .clipShape(shape)
@@ -101,17 +101,17 @@ struct IslandRoot: View {
       .contentShape(shape)
       .onTapGesture {
         guard model.phase != .expanded else { return }
-        // Compact ведёт в свою вкладку: «в созвоне» → «Созвон», «осталось мало» → «Лимиты».
+        // A compact view leads to its own tab: "in a call" → Call, "running low" → Limits.
         switch model.contentKey {
         case "call": controller.expand(page: CallPage.tabFeature ? .call : nil)
         case "limit-low" where Prefs.shared.openTab != "Последнюю": controller.expand(page: .limits)
         default: controller.expand()
         }
       }
-      // На экране без нотча idle невидим: остров появляется только с активностью или по наведению.
+      // On a screen without a notch idle is invisible: the island appears only with an activity or on hover.
       .animation(T.spring(T.contentOut)) { $0.opacity(!model.hasNotch && model.phase == .idle ? 0 : 1) }
 
-      // Спутник с вкладками слева от раскрытого острова (Figma «Флоу 10 · N2»).
+      // Tabs satellite to the left of the expanded island (Figma "Flow 10 · N2").
       ZStack {
         if T.tabsSatellite && expanded && model.contentKey != "onboard" && model.page != .translate {
           SatelliteTabs(model: model)
@@ -124,7 +124,7 @@ struct IslandRoot: View {
       .frame(width: T.satW, height: T.satH, alignment: .top)
       .offset(x: -(size.width / 2 + T.satGapX + T.satW / 2), y: T.satTop)
 
-      // Правый спутник «Лимиты» (Figma, флоу 12): капсула 44×44 в 10 pt справа от острова, сверху 6.
+      // Right "Limits" satellite (Figma, flow 12): a 44×44 capsule 10 pt to the right of the island, 6 from the top.
       ZStack {
         if T.tabsSatellite && expanded && model.contentKey != "onboard" && model.page != .translate {
           RightSatellite(model: model)
@@ -137,7 +137,7 @@ struct IslandRoot: View {
       .frame(width: 44, height: RightSatellite.height, alignment: .top)
       .offset(x: size.width / 2 + 10 + 22, y: 6)
 
-      // Круг split: вторая активность справа от острова.
+      // Split circle: the second activity to the right of the island.
       ZStack {
         if model.splitMusic {
           SplitBubble(np: model.np)
@@ -265,10 +265,10 @@ struct BubbleFX: ViewModifier {
   }
 }
 
-/// Вкладки — капсула под вырезом (Figma «Флоу 10 · B», 17.12): строка 32 сразу под шапкой, капсула 188×32 по центру,
-/// фон white 8%, r12, отступ 3, зазор 2; вкладки 44×26, r9, иконка 16. Неактивная — Linear 50%, наведение — иконка 100%, без фона;
-/// активная — Bold на плашке white 14% с внутренней тенью, плашка переезжает пружиной. Шапка и капсула стоят на месте,
-/// меняется только высота контента ниже.
+/// Tabs as a capsule under the notch (Figma "Flow 10 · B", Dec 17): a 32 row right under the header, a centred 188×32 capsule,
+/// background white 8%, r12, padding 3, gap 2; tabs 44×26, r9, icon 16. Inactive: Linear 50%; hover: icon 100%, no background;
+/// active: Bold on a white 14% plate with an inner shadow, the plate moves with a spring. Header and capsule stay put,
+/// only the content height below changes.
 struct TabBar: View {
   @Bindable var model: IslandModel
   @Namespace private var ns
@@ -291,7 +291,7 @@ struct TabBar: View {
             model.setPage(p)
           } label: {
             ZStack {
-              // Наведение — без фона, только иконка ярче (Alex, 17.12).
+              // Hover: no background, just a brighter icon (Alex, Dec 17).
               if on {
                 shape
                   .fill(Color.white.opacity(0.14).shadow(.inner(color: .white.opacity(0.1), radius: 0, x: 0, y: 1)))
@@ -325,8 +325,8 @@ struct TabBar: View {
   }
 }
 
-/// Спутник выкатывается из-под острова: сдвиг вправо к острову, scale 0.6, blur.
-/// Спутник выезжает из-за острова наружу: левый — справа налево, правый — слева направо (Alex, 18.12).
+/// The satellite rolls out from under the island: offset right towards the island, scale 0.6, blur.
+/// The satellite slides outwards from behind the island: the left one right to left, the right one left to right (Alex, Dec 18).
 struct SatFX: ViewModifier {
   let on: Bool
   var right = false
@@ -339,10 +339,10 @@ struct SatFX: ViewModifier {
   }
 }
 
-/// Спутник: отдельная чёрная капля слева от острова, как разделённый Dynamic Island (Figma «Флоу 10 · N2», 17.12).
-/// 44 шириной, полная капсула r22; вкладки 36×36 кругами (r18 = 22 − 4) в столбик, отступ 4, зазор 2.
-/// Неактивная — Linear 50%, наведение — иконка 100% без фона; активная — Bold на плашке white 14% с внутренней тенью.
-/// Пока идёт таймер, вокруг его вкладки замыкается оранжевое кольцо — прогресс того же цвета, что контур таймера.
+/// Satellite: a separate black drop to the left of the island, like a split Dynamic Island (Figma "Flow 10 · N2", Dec 17).
+/// 44 wide, full capsule r22; 36×36 circular tabs (r18 = 22 − 4) in a column, padding 4, gap 2.
+/// Inactive: Linear 50%; hover: icon 100% without background; active: Bold on a white 14% plate with an inner shadow.
+/// While the timer runs, an orange ring closes around its tab: progress in the same colour as the timer outline.
 struct SatelliteTabs: View {
   @Bindable var model: IslandModel
   @Namespace private var ns
@@ -362,7 +362,7 @@ struct SatelliteTabs: View {
                 .fill(Color.white.opacity(0.14).shadow(.inner(color: .white.opacity(0.1), radius: 0, x: 0, y: 1)))
                 .matchedGeometryEffect(id: "sat", in: ns)
             }
-            // Кольцо таймера — меньше круга вкладки (26 pt), чтобы вкладка не казалась крупнее соседних (Alex, 17.12).
+            // The timer ring is smaller than the tab circle (26 pt) so the tab doesn't look bigger than its neighbours (Alex, Dec 17).
             if p == .timer, let t = model.s.timer, t.state != .done {
               Circle().stroke(Color.white.opacity(0.12), lineWidth: 2).frame(width: 26, height: 26)
               Circle()
@@ -394,8 +394,8 @@ struct SatelliteTabs: View {
   }
 }
 
-/// Левое ухо раскрытого острова — название страницы (12, white 55%); у полки — со счётчиком, у календаря — месяц.
-/// Смена заголовка: из прозрачности и размытия (blur 6), чуть снизу/сверху по направлению вкладок, scale 0.96.
+/// Left ear of the expanded island: the page title (12, white 55%); the shelf adds a counter, the calendar shows the month.
+/// Title change: from transparency and blur (blur 6), slightly from below/above following the tab direction, scale 0.96.
 struct TitleFX: ViewModifier {
   let on: Bool
   let dy: CGFloat
@@ -412,14 +412,14 @@ struct PageTitle: View {
   @Bindable var model: IslandModel
   @State private var prevIndex: CGFloat = 0
   @State private var backHover = false
-  /// Заголовок белым, дополнительный текст — серым, без точки: «Полка 66» (Alex, 17.12).
+  /// Title in white, extra text in grey, no dot: "Shelf 66" (Alex, Dec 17).
   var body: some View {
     let (title, extra) = parts
-    // Виджеты: в галерее, настройках и деталях заголовок — кнопка «назад».
+    // Widgets: in the gallery, settings and details the title is a "back" button.
     let back = model.page == .widgets && WidgetStore.shared.canGoBack
     let backHover = backHover || WidgetStore.shared.debugHover
     let dir = CGFloat(Page.tabs.firstIndex(of: model.page) ?? 0) >= prevIndex ? 1.0 : -1.0
-    // При смене вкладки заголовок проявляется из прозрачности на месте, без сдвига (Alex, 17.12).
+    // On tab change the title fades in from transparency in place, without moving (Alex, Dec 17).
     ZStack(alignment: .leading) {
       Button {
         guard back else { return }
@@ -435,7 +435,7 @@ struct PageTitle: View {
               .transition(.opacity)
           }
         }
-        // «Назад» под курсором: та же плашка white 7% r7, что у кнопок шапки; текст с места не сдвигается.
+        // "Back" under the pointer: the same white 7% r7 plate as the header buttons; the text doesn't move.
         .padding(.leading, 4).padding(.trailing, 7)
         .frame(height: 24)
         .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(0.07)).opacity(back && backHover ? 1 : 0))
@@ -462,7 +462,7 @@ struct PageTitle: View {
     switch model.page {
     case .shelf: return (L("Полка"), model.s.shelfCount > 0 ? "\(model.s.shelfCount)" : nil)
     case .calendar:
-      // Месяц — заголовок, год (если не текущий) — серым.
+      // Month as the title, the year (if not the current one) in grey.
       let t = CalendarStore.shared.monthTitle.split(separator: " ")
       return (String(t.first ?? ""), t.count > 1 ? String(t[1]) : nil)
     case .widgets: return (WidgetStore.shared.title, nil)
@@ -471,7 +471,7 @@ struct PageTitle: View {
   }
 }
 
-/// Нажатие пружинит (scale 0.84, press).
+/// Press springs (scale 0.84, press).
 struct PressStyle: ButtonStyle {
   var scale: CGFloat = 0.84
   func makeBody(configuration: Configuration) -> some View {
@@ -481,7 +481,7 @@ struct PressStyle: ButtonStyle {
   }
 }
 
-/// Заголовок страницы справа от камеры (в правом «ухе»).
+/// Page title to the right of the camera (in the right "ear").
 struct PageHead: View {
   let title: String
   var body: some View {

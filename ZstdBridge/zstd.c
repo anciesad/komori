@@ -1,4 +1,4 @@
-// Распаковка zstd для буфера Figma (fig-kiwi): Compression.framework zstd не умеет. libzstd — статически.
+// zstd decompression for the Figma clipboard (fig-kiwi): Compression.framework can't do zstd. libzstd is static.
 #include <zstd.h>
 #include <stdlib.h>
 #include <stdint.h>

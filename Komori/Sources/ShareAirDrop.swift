@@ -1,19 +1,19 @@
 import AppKit
 import SwiftUI
 
-/// AirDrop и «Поделиться» (Figma, флоу 11, Alex 17.12) — только системными средствами:
-/// значки и список служб берём у macOS (NSSharingService), окно выбора устройства AirDrop — системное.
-/// Список устройств рядом и прогресс по каждому macOS приложениям не отдаёт — их показывает её окно.
+/// AirDrop and Share (Figma, flow 11, Alex Dec 17), using only system means:
+/// icons and the list of services come from macOS (NSSharingService); the AirDrop device picker is the system one.
+/// macOS doesn't give apps the list of nearby devices or per-device progress; its own window shows them.
 final class ShareCenter: NSObject, NSSharingServiceDelegate {
   static let shared = ShareCenter()
   weak var model: IslandModel?
   private var started: Date?
-  /// Закрыть остров, когда открывается окно AirDrop/«Поделиться».
+  /// Close the island when the AirDrop/Share window opens.
   var onShare: (() -> Void)?
 
   static var airDrop: NSSharingService? { NSSharingService(named: .sendViaAirDrop) }
 
-  /// Службы для файлов, как в системном «Поделиться»: AirDrop первым.
+  /// Services for files, as in the system Share menu: AirDrop first.
   static func services(for items: [Any]) -> [NSSharingService] {
     let all = NSSharingService.sharingServices(forItems: items)
     return all.sorted { a, b in (a == airDrop || a.title == "AirDrop" ? 0 : 1) < (b == airDrop || b.title == "AirDrop" ? 0 : 1) }
@@ -21,7 +21,7 @@ final class ShareCenter: NSObject, NSSharingServiceDelegate {
 
   func airDrop(_ urls: [URL]) {
     guard let s = Self.airDrop, s.canPerform(withItems: urls) else {
-      komoriLog("AirDrop: недоступен")
+      komoriLog("AirDrop: unavailable")
       return
     }
     perform(s, urls)
@@ -29,46 +29,46 @@ final class ShareCenter: NSObject, NSSharingServiceDelegate {
 
   func perform(_ s: NSSharingService, _ items: [Any]) {
     s.delegate = self
-    // Окно AirDrop/служб — у приложения; Komori живёт без Dock, поэтому поднимаем её на передний план.
+    // The AirDrop/services window belongs to the app; Komori has no Dock icon, so we bring it to the front.
     NSApp.activate(ignoringOtherApps: true)
-    // Лист, прикреплённый к невидимому окну под камерой, давал полупрозрачный квадрат и обрезанную тень,
-    // а раскрытый остров его перекрывал (Alex, 17.12). Теперь — обычное системное окно по центру,
-    // а остров перед ним закрываем.
+    // A sheet attached to an invisible window under the camera gave a translucent square and a clipped shadow,
+    // and the expanded island covered it (Alex, Dec 17). Now it's a regular system window in the centre,
+    // and the island in front of it is closed.
     DispatchQueue.main.async { self.onShare?() }
     started = Date()
     s.perform(withItems: items)
-    komoriLog("поделиться: \(s.title), \(items.count) шт.")
+    komoriLog("share: \(s.title), \(items.count) items")
   }
 
   func sharingService(_ s: NSSharingService, didShareItems items: [Any]) {
     let dt = started.map { Date().timeIntervalSince($0) } ?? 0
-    komoriLog("поделиться: \(s.title) — готово за \(String(format: "%.1f", dt)) с, получатели \(s.recipients?.count ?? -1), файлы \(s.attachmentFileURLs?.count ?? -1), тема \(s.subject ?? "-")")
-    // macOS сообщает «готово» и когда окно AirDrop просто закрыли, без отправки (Alex, 17.12).
-    // Надёжного признака отправки нет, поэтому галочку для AirDrop пока не показываем.
+    komoriLog("share: \(s.title) done in \(String(format: "%.1f", dt)) s, recipients \(s.recipients?.count ?? -1), files \(s.attachmentFileURLs?.count ?? -1), subject \(s.subject ?? "-")")
+    // macOS reports "done" even when the AirDrop window was simply closed without sending (Alex, Dec 17).
+    // There's no reliable sign of sending, so no checkmark for AirDrop for now.
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.host?.orderOut(nil) }
   }
 
   func sharingService(_ s: NSSharingService, didFailToShareItems items: [Any], error: Error) {
-    komoriLog("поделиться: \(s.title) — не вышло: \(error.localizedDescription)")
+    komoriLog("share: \(s.title) failed: \(error.localizedDescription)")
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.host?.orderOut(nil) }
   }
 
-  /// Невидимое окно-«крючок» прямо под вырезом: система вешает на него AirDrop листом (Alex, 17.12),
-  /// и он выезжает из-под камеры, а не открывается отдельным окном посреди экрана.
+  /// An invisible "hook" window right under the notch: the system hangs AirDrop on it as a sheet (Alex, Dec 17),
+  /// so it slides out from under the camera instead of opening as a separate window in the middle of the screen.
   private(set) var host: NSWindow?
 
-  /// Для отладки: закрыть открытый лист AirDrop.
+  /// For debugging: close the open AirDrop sheet.
   func closeSheet() {
     if let h = host, let s = h.attachedSheet { h.endSheet(s); s.orderOut(nil) }
-    // Окна AirDrop системные: закрывать их по одному нельзя — остаётся тень (Alex, 17.12).
+    // AirDrop windows are system windows: closing them one by one leaves a shadow behind (Alex, Dec 17).
     host?.orderOut(nil)
   }
 
   private func placeHost() {
     guard let screen = anchor?.screen ?? NSScreen.main else { return }
     let w: CGFloat = 400
-    // Тень листа уходит ~40 pt выше его верхнего края: опускаем лист, чтобы она не обрезалась краем экрана
-    // и не заходила под остров (Alex, 17.12: «обрезанная тень»).
+    // The sheet's shadow extends ~40 pt above its top edge: move the sheet down so the shadow isn't clipped by the screen edge
+    // and doesn't go under the island (Alex, Dec 17: "clipped shadow").
     let top = screen.frame.maxY - max(screen.safeAreaInsets.top, T.notch.height) - 46
     let f = NSRect(x: screen.frame.midX - w / 2, y: top - 262, width: w, height: 262)
     let win = host ?? {
@@ -88,8 +88,8 @@ final class ShareCenter: NSObject, NSSharingServiceDelegate {
     anchorRect = NSRect(x: f.midX - 20, y: top - 40, width: 40, height: 40)
   }
 
-  /// Окно, к которому система «прикрепит» AirDrop: панель острова — тогда лист выезжает из-под выреза,
-  /// а не отдельным окном посреди экрана (если система так умеет для этой службы).
+  /// The window the system will attach AirDrop to: the island panel, so the sheet slides out from under the notch
+  /// rather than as a separate window in the middle of the screen (if the system supports this for the service).
   weak var anchor: NSWindow?
   var anchorRect: NSRect = .zero
 
@@ -101,8 +101,8 @@ final class ShareCenter: NSObject, NSSharingServiceDelegate {
   func sharingService(_ s: NSSharingService, sourceFrameOnScreenForShareItem item: Any) -> NSRect { anchorRect }
 }
 
-/// Значок AirDrop — монохромный системный глиф из боковой панели Finder (Alex, 17.12: цветной слишком яркий).
-/// SF Symbol для AirDrop публично нет; глиф берём из CoreTypes и красим как наши Linear-иконки.
+/// The AirDrop icon is the monochrome system glyph from the Finder sidebar (Alex, Dec 17: the colour one is too bright).
+/// There's no public SF Symbol for AirDrop; the glyph comes from CoreTypes and is tinted like our Linear icons.
 struct AirDropIcon: View {
   var size: CGFloat = 24
   var color: Color = .white
@@ -121,7 +121,7 @@ struct AirDropIcon: View {
   }
 }
 
-/// Карман AirDrop справа от зоны полки при перетаскивании (Figma «AirDrop · карман при перетаскивании»).
+/// AirDrop pocket to the right of the shelf zone while dragging (Figma "AirDrop · pocket while dragging").
 struct AirDropPocket: View {
   let over: Bool
   static let width: CGFloat = 80
@@ -141,7 +141,7 @@ struct AirDropPocket: View {
   }
 }
 
-/// «Поделиться» в меню строки: AirDrop отдельно, ниже — подменю с системными службами и их значками.
+/// "Share" in the row menu: AirDrop on its own, below it a submenu with system services and their icons.
 struct ShareMenuItems: View {
   let items: [Any]
   let controller: IslandController

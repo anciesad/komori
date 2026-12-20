@@ -2,11 +2,11 @@ import SwiftUI
 import AppKit
 import Observation
 
-/// Живые лимиты Claude через официальную строку состояния Claude Code (Alex, 18.12).
-/// Claude Code сам запускает команду statusLine из ~/.claude/settings.json и передаёт ей JSON, где есть
+/// Live Claude limits through the official Claude Code status line (Alex, Dec 18).
+/// Claude Code itself runs the statusLine command from ~/.claude/settings.json and passes it JSON that includes
 /// rate_limits.five_hour / seven_day (used_percentage, resets_at) — https://code.claude.com/docs/en/statusline
-/// Komori по кнопке в настройках дописывает туда свой маленький скрипт: он сохраняет этот JSON в папку Komori
-/// и, если у человека уже была своя строка состояния, запускает её и выводит её текст. Токены и сеть не трогаем.
+/// On a button press in settings, Komori adds its small script there: it saves this JSON into the Komori folder
+/// and, if the user already had a status line, runs it and prints its output. No tokens, no network.
 @Observable
 final class ClaudeStatusLine {
   static let shared = ClaudeStatusLine()
@@ -16,12 +16,12 @@ final class ClaudeStatusLine {
   var settingsURL: URL { home.appendingPathComponent(".claude/settings.json") }
   private var dir: URL { home.appendingPathComponent("Library/Application Support/Komori") }
   var scriptURL: URL { dir.appendingPathComponent("claude-statusline.sh") }
-  /// Что сохранил скрипт: последний JSON от Claude Code.
+  /// What the script saved: the latest JSON from Claude Code.
   var dataURL: URL { dir.appendingPathComponent("claude-status.json") }
-  /// Прежняя строка состояния человека, чтобы вернуть её при отключении.
+  /// The user's previous status line, to restore it on disconnect.
   private var prevURL: URL { dir.appendingPathComponent("claude-statusline-prev.json") }
 
-  /// Подключена ли: в settings.json стоит наш скрипт.
+  /// Connected or not: our script is set in settings.json.
   private(set) var connected = false
 
   init() { connected = Self.readConnected(settingsURL, scriptURL) }
@@ -33,7 +33,7 @@ final class ClaudeStatusLine {
   }
 
   private func readSettings() -> [String: Any]? {
-    guard let d = try? Data(contentsOf: settingsURL) else { return [:] }  // файла нет — начнём с пустого
+    guard let d = try? Data(contentsOf: settingsURL) else { return [:] }  // no file yet: start from an empty one
     return try? JSONSerialization.jsonObject(with: d) as? [String: Any]
   }
 
@@ -43,7 +43,7 @@ final class ClaudeStatusLine {
     try d.write(to: settingsURL, options: .atomic)
   }
 
-  /// Подключить: копия settings.json рядом, свой скрипт, statusLine → скрипт. Прежнюю строку сохраняем и вызываем из скрипта.
+  /// Connect: back up settings.json next to it, install our script, statusLine → script. The previous status line is kept and called from the script.
   func connect() -> String? {
     guard var j = readSettings() else { return L("Не получилось прочитать настройки Claude Code") }
     do {
@@ -68,8 +68,8 @@ final class ClaudeStatusLine {
       }
       let script = """
       #!/bin/sh
-      # Komori: сохраняет данные строки состояния Claude Code (в том числе лимиты) для вкладки «Лимиты».
-      # Отключить: Komori → Настройки → Лимиты → Отключить. Прежняя строка состояния, если была, работает как раньше.
+      # Komori: saves the Claude Code status line data (including limits) for the Limits tab.
+      # To disconnect: Komori → Settings → Limits → Disconnect. Your previous status line, if any, keeps working as before.
       D="$HOME/Library/Application Support/Komori"
       IN=$(cat)
       umask 077
@@ -85,14 +85,14 @@ final class ClaudeStatusLine {
       j["statusLine"] = sl
       try writeSettings(j)
       connected = true
-      komoriLog("лимиты: строка состояния Claude Code подключена")
+      komoriLog("limits: Claude Code status line connected")
       return nil
     } catch {
       return error.localizedDescription
     }
   }
 
-  /// Отключить: вернуть прежнюю строку состояния (или убрать нашу) и удалить сохранённые данные.
+  /// Disconnect: restore the previous status line (or remove ours) and delete the saved data.
   func disconnect() -> String? {
     guard var j = readSettings() else { return L("Не получилось прочитать настройки Claude Code") }
     if let d = try? Data(contentsOf: prevURL), let prev = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
@@ -103,11 +103,11 @@ final class ClaudeStatusLine {
     do { try writeSettings(j) } catch { return error.localizedDescription }
     for u in [scriptURL, dataURL, prevURL, dir.appendingPathComponent("claude-statusline-prev.sh")] { try? fm.removeItem(at: u) }
     connected = false
-    komoriLog("лимиты: строка состояния Claude Code отключена")
+    komoriLog("limits: Claude Code status line disconnected")
     return nil
   }
 
-  /// Лимиты из сохранённого JSON: окна и время сброса — как их отдал Claude Code.
+  /// Limits from the saved JSON: windows and reset times exactly as Claude Code reported them.
   nonisolated static func agent(dataURL: URL) -> (LimitAgent, Date)? {
     guard let d = try? Data(contentsOf: dataURL), let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
           let rl = j["rate_limits"] as? [String: Any],
@@ -119,7 +119,7 @@ final class ClaudeStatusLine {
       var reset: Date?
       if let n = w["resets_at"] as? NSNumber { reset = Date(timeIntervalSince1970: n.doubleValue > 1e12 ? n.doubleValue / 1000 : n.doubleValue) }
       else if let s = w["resets_at"] as? String { reset = iso.date(from: s) }
-      // Окно уже сбросилось, а Claude Code с тех пор не работал — значит, снова полное.
+      // The window has already reset and Claude Code hasn't run since, so it is full again.
       if let r = reset, r < Date() { windows.append(LimitWindow(minutes: mins, remaining: 1, resetsAt: nil)); continue }
       windows.append(LimitWindow(minutes: mins, remaining: max(0, min(1, 1 - used / 100)), resetsAt: reset))
     }
@@ -129,7 +129,7 @@ final class ClaudeStatusLine {
   }
 }
 
-/// Строка в настройках «Лимиты»: подключить / отключить строку состояния Claude Code с явным согласием.
+/// Row in Limits settings: connect / disconnect the Claude Code status line with explicit consent.
 struct ClaudeCodeConnectRow: View {
   var line = ClaudeStatusLine.shared
   var body: some View {
