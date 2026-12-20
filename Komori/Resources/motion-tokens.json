@@ -1,0 +1,390 @@
+{
+  "$schema": "shima-motion-tokens/1",
+  "units": {
+    "size": "pt",
+    "delay": "ms",
+    "speed": "pt/ms",
+    "response": "s"
+  },
+  "springs": {
+    "morphOpen": {
+      "response": 0.48,
+      "dampingFraction": 0.78,
+      "swiftUI": ".spring(response: 0.48, dampingFraction: 0.78)",
+      "web": {
+        "stiffness": 171.35,
+        "damping": 20.42,
+        "mass": 1
+      }
+    },
+    "morphClose": {
+      "response": 0.4,
+      "dampingFraction": 0.92,
+      "swiftUI": ".spring(response: 0.4, dampingFraction: 0.92)",
+      "web": {
+        "stiffness": 246.74,
+        "damping": 28.9,
+        "mass": 1
+      }
+    },
+    "peek": {
+      "response": 0.32,
+      "dampingFraction": 0.7,
+      "swiftUI": ".spring(response: 0.32, dampingFraction: 0.7)",
+      "web": {
+        "stiffness": 385.53,
+        "damping": 27.49,
+        "mass": 1
+      }
+    },
+    "contentIn": {
+      "response": 0.42,
+      "dampingFraction": 0.9,
+      "swiftUI": ".spring(response: 0.42, dampingFraction: 0.9)",
+      "web": {
+        "stiffness": 223.8,
+        "damping": 26.93,
+        "mass": 1
+      }
+    },
+    "contentOut": {
+      "response": 0.18,
+      "dampingFraction": 1,
+      "swiftUI": ".spring(response: 0.18, dampingFraction: 1)",
+      "web": {
+        "stiffness": 1218.47,
+        "damping": 69.81,
+        "mass": 1
+      }
+    },
+    "split": {
+      "response": 0.45,
+      "dampingFraction": 0.72,
+      "swiftUI": ".spring(response: 0.45, dampingFraction: 0.72)",
+      "web": {
+        "stiffness": 194.96,
+        "damping": 20.11,
+        "mass": 1
+      }
+    },
+    "trackSwap": {
+      "response": 0.38,
+      "dampingFraction": 0.86,
+      "swiftUI": ".spring(response: 0.38, dampingFraction: 0.86)",
+      "web": {
+        "stiffness": 273.4,
+        "damping": 28.44,
+        "mass": 1
+      }
+    },
+    "released": {
+      "response": 0.6,
+      "dampingFraction": 0.74,
+      "swiftUI": ".spring(response: 0.6, dampingFraction: 0.74)",
+      "web": {
+        "stiffness": 109.66,
+        "damping": 15.5,
+        "mass": 1
+      }
+    },
+    "page": {
+      "response": 0.44,
+      "dampingFraction": 0.86,
+      "swiftUI": ".spring(response: 0.44, dampingFraction: 0.86)",
+      "web": {
+        "stiffness": 203.92,
+        "damping": 24.56,
+        "mass": 1
+      }
+    },
+    "press": {
+      "response": 0.22,
+      "dampingFraction": 0.6,
+      "swiftUI": ".spring(response: 0.22, dampingFraction: 0.6)",
+      "web": {
+        "stiffness": 815.67,
+        "damping": 34.27,
+        "mass": 1
+      }
+    }
+  },
+  "delays": {
+    "hoverOpen": 150,
+    "hoverCloseGrace": 320,
+    "maxIntentSpeed": 0.9,
+    "hudHide": 1500,
+    "deviceShow": 4200,
+    "deviceBanner": 1900,
+    "shelfShow": 4200,
+    "shelfBanner": 2200
+  },
+  "sizes": {
+    "notch": {
+      "width": 185,
+      "height": 32
+    },
+    "peek": {
+      "width": 203,
+      "height": 38
+    },
+    "compactSide": 40,
+    "peekDelta": {
+      "width": 18,
+      "height": 6
+    },
+    "splitBubble": 32,
+    "splitGap": 6,
+    "hud": {
+      "width": 320,
+      "height": 58
+    },
+    "drop": {
+      "width": 420,
+      "height": 126
+    },
+    "deviceBanner": {
+      "width": 400,
+      "height": 84
+    },
+    "pages": {
+      "music": {
+        "width": 420,
+        "height": 202
+      },
+      "shelf": {
+        "width": 420,
+        "height": 302
+      },
+      "devices": {
+        "width": 420,
+        "height": 211
+      }
+    },
+    "musicRoute": {
+      "width": 420,
+      "height": 392
+    }
+  },
+  "radii": {
+    "idle": 10,
+    "peek": 14,
+    "expanded": 32,
+    "compact": 12,
+    "hud": 22,
+    "banner": 32,
+    "shoulderIdle": 5,
+    "shoulderExpanded": 12
+  },
+  "zones": {
+    "exitInsetX": 28,
+    "exitInsetBottom": 32
+  },
+  "content": {
+    "scaleFrom": 0.94,
+    "blurFrom": 6
+  },
+  "scopeV1": {
+    "activities": [
+      "music",
+      "hud",
+      "device",
+      "shelf",
+      "drop",
+      "picker"
+    ],
+    "pages": [
+      "music",
+      "shelf",
+      "devices"
+    ],
+    "notInV1": [
+      "календарь и встречи",
+      "«Поймать мысль»",
+      "интеграция с Fragment"
+    ]
+  },
+  "priority": {
+    "drop": 100,
+    "picker": 95,
+    "hud": 90,
+    "shelf": 75,
+    "device": 70,
+    "music": 40
+  },
+  "transient": [
+    "hud",
+    "device",
+    "shelf",
+    "drop",
+    "picker"
+  ],
+  "persistent": [
+    "music"
+  ],
+  "notchZone": {
+    "rule": "В зоне камеры (185×32 по центру верха любого состояния) ничего не рисуем: ни текста, ни иконок, ни заливок. Верхняя строка — только в «ушах».",
+    "width": 185,
+    "height": 32,
+    "earWidth": "(ширина острова − 185) / 2 − 12; 105 на 420, 95 на 400"
+  },
+  "layout": {
+    "islandWidth": 420,
+    "inset": 12,
+    "gap": 8,
+    "bottomRadius": 32,
+    "innerRadius": 12,
+    "bottomCornerRadius": 20,
+    "nestedRadius": "радиус родителя − отступ (поле 12/20 → кнопка внутри 8/16)",
+    "cornerStyle": "continuous (суперэллипс, Figma smoothing 0.6)",
+    "pageBottomPadding": 20,
+    "tabs": {
+      "size": {
+        "width": 26,
+        "height": 24
+      },
+      "place": "левое ухо"
+    },
+    "compact": {
+      "height": 32,
+      "radius": 12,
+      "inset": 5,
+      "slot": 22,
+      "coverRadius": 7,
+      "textPadding": 3
+    },
+    "banner": {
+      "thumb": {
+        "width": 64,
+        "height": 40
+      },
+      "thumbRadii": [
+        12,
+        12,
+        12,
+        20
+      ]
+    },
+    "rowCascade": {
+      "y": 8,
+      "delay": 40,
+      "perRow": 35
+    },
+    "pageSlide": {
+      "x": 48,
+      "blur": 4
+    }
+  },
+  "buttons": {
+    "iconButton": {
+      "width": 48,
+      "height": 40
+    },
+    "textButtonHeight": 40,
+    "radius": 12,
+    "fillTonal": "white 14%",
+    "fillSecondary": "white 10%",
+    "innerShadow": {
+      "color": "white 10%",
+      "y": 1,
+      "blur": 0
+    },
+    "press": {
+      "scale": 0.84,
+      "spring": "press"
+    },
+    "playerButtonBackground": "только при наведении или когда включено"
+  },
+  "typography": {
+    "font": "SF Pro",
+    "listRow": {
+      "size": 14,
+      "weight": 500,
+      "rule": "выбор меняет только цвет и фон, не начертание"
+    },
+    "meta": {
+      "size": 12,
+      "color": "white 45%"
+    },
+    "menu": {
+      "size": 13,
+      "weight": 400,
+      "rowHeight": 26,
+      "highlight": "#0A84FF"
+    }
+  },
+  "colors": {
+    "island": "#000000, без градиентов и свечений",
+    "component": "#C4A0FF",
+    "charging": "#30D158",
+    "dimText": "white 45%"
+  },
+  "icons": {
+    "set": "Solar",
+    "inactive": "Linear",
+    "active": "Bold",
+    "player": "Bold Duotone",
+    "toggleOn": "та же Linear-иконка, белая; у «перемешать» точка 4 pt снизу",
+    "opacityRule": "полупрозрачность на всю иконку, не на цвет штриха",
+    "bolt": "своя цельная молния одним контуром"
+  },
+  "sliders": {
+    "track": 4,
+    "trackHover": 12,
+    "hitRowHeight": 36,
+    "rubberBand": {
+      "max": 6,
+      "falloff": 60,
+      "formula": "max·(1−e^(−d/falloff))"
+    },
+    "hudEdgeBump": {
+      "max": 4,
+      "duration": 360
+    },
+    "volumeStep": 0.0625
+  },
+  "equalizer": {
+    "bars": 5,
+    "barWidth": 2,
+    "gap": 2,
+    "color": "white"
+  },
+  "shelf": {
+    "pageMaxListHeight": 246,
+    "row": {
+      "thumb": {
+        "width": 52,
+        "height": 40
+      },
+      "thumbRadius": 6,
+      "lastRowThumbRadius": 14
+    },
+    "scrollbar": {
+      "width": 2.5,
+      "color": "white 16%",
+      "activeColor": "white 28%",
+      "fromIslandEdge": 4
+    },
+    "dropNearDistance": 220,
+    "autoRenameDelay": 1100,
+    "removeBackgroundLift": 650,
+    "noteFlash": 1600,
+    "expiryHours": 24,
+    "menu": [
+      "Быстрый просмотр",
+      "Скопировать",
+      "Скопировать текст",
+      "Открыть ссылку из QR",
+      "Удалить фон",
+      "Переименовать по содержимому",
+      "Показать в Finder",
+      "Поделиться…",
+      "Убрать с полки"
+    ],
+    "disabledItems": "серые 35%, не прячутся"
+  },
+  "hover": {
+    "enterOnlyInsideIsland": true,
+    "holdDuringDrag": true,
+    "holdWhileMenuOpen": true
+  }
+}

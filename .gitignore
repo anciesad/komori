@@ -1,0 +1,17 @@
+# macOS
+.DS_Store
+
+# SwiftPM / Xcode
+.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.xcworkspace/xcuserdata/
+
+# Local build output (run.sh)
+build/
+
+# Large local media: demo takes and screenshots
+demo/
+shots-widgets/

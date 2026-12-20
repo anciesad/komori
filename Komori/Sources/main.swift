@@ -1,0 +1,364 @@
+import AppKit
+import Carbon.HIToolbox
+import SwiftUI
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+  static var fakeIndex = 0
+  private var islands: [IslandController] = []
+  private var statusItem: NSStatusItem?
+
+  /// Continuity Camera спрашивает цепочку ответчиков, кто примет картинку; в конце цепочки — делегат приложения.
+  @objc func validRequestor(forSendType sendType: NSPasteboard.PasteboardType?, returnType: NSPasteboard.PasteboardType?) -> Any? {
+    IPhoneImport.shared.validRequestor(forSendType: sendType, returnType: returnType)
+  }
+
+  func applicationDidFinishLaunching(_ notification: Notification) {
+    LegacyMigration.run()
+    T.load()
+    _ = Prefs.shared
+    Prefs.shared.onScreensChange = { [weak self] in self?.buildIslands() }
+    CalendarStore.shared.onRemindersChange = { [weak self] in self?.islands.forEach { $0.model.syncCalendar() } }
+    Prefs.shared.onWindowsChange = { [weak self] in self?.islands.forEach { $0.applyWindowPrefs() } }
+    NowPlaying.shared.start()
+    AudioOutputs.shared.refresh()
+    PowerMonitor.shared.start()
+    BrightnessMonitor.shared.start()
+    InputSourceMonitor.shared.start()
+    LimitsStore.shared.start()
+    CallMonitor.shared.onChange = { [weak self] in self?.notchIsland?.model.syncCall() }
+    CallMonitor.shared.onMicStart = { [weak self] a in self?.notchIsland?.model.showListening(a) }
+    CallMonitor.shared.start()
+    FocusMonitor.shared.onChange = { [weak self] m, on in self?.notchIsland?.model.showFocus(m, on: on) }
+    FocusMonitor.shared.start()
+    IPhoneImport.shared.modelProvider = { [weak self] in self?.notchIsland?.model }
+    // ⌃⌥M — глобальный мьют микрофона (Figma, флоу 13). ⌘⇧I — открыть или закрыть остров.
+    // Carbon-хоткеи: работают без «Универсального доступа», в отличие от глобального монитора клавиш.
+    // Сочетания меняются в настройках «Клавиши» (по умолчанию ⇧⌘I, ⌃⌥T, ⌃⌥M).
+    HotKeys.shared.register(.mute) { CallMonitor.shared.toggleMute() }
+    HotKeys.shared.register(.translate) { [weak self] in
+      (self?.pointerIsland ?? self?.notchIsland)?.openTranslate()
+    }
+    HotKeys.shared.register(.toggle) { [weak self] in
+      guard let island = self?.pointerIsland ?? self?.notchIsland else { komoriLog("хоткей: нет острова"); return }
+      komoriLog("хоткей \(HotKeys.shared.combo(.toggle).label): \(island.model.expanded ? "закрываю" : "открываю")")
+      if island.model.expanded { island.collapse() } else { island.expandByKey() }
+    }
+    MediaKeys.shared.start()
+    AirPodsMonitor.shared.refreshBattery()
+    ShelfStore.shared.start()
+    WidgetStore.shared.onLayout = { [weak self] in self?.islands.forEach { $0.model.syncWidgets() } }
+    WCatalog.warm()
+    WidgetStore.shared.start()
+    Geo.warm()
+    buildIslands()
+    hookSystemEvents()
+    NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+      self?.buildIslands()
+    }
+    setupStatusItem()
+    // Первый запуск: остров сам вырастает из нотча.
+    if !Prefs.shared.onboarded {
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.notchIsland?.model.startOnboarding() }
+    }
+    // Отладка без мыши: `swift scripts/komori.swift expand|collapse|peek|route|page2`
+    DistributedNotificationCenter.default().addObserver(forName: Notification.Name("komori.debug"), object: nil, queue: .main) { [weak self] n in
+      guard let cmd = n.object as? String, let island = self?.islands.first(where: { $0.model.hasNotch }) ?? self?.islands.first else { return }
+      switch cmd {
+      case "expand": island.model.expand(byPointer: false)
+      case "collapse": island.collapse()
+      case "peek": island.model.setPeek(true)
+      case "unpeek": island.model.setPeek(false)
+      case "route": island.model.toggleRoute()
+      case "page1": island.model.setPage(.music)
+      case "page2": island.model.setPage(.shelf)
+      case "page3": island.model.setPage(.timer)
+      case "page4": island.model.setPage(.calendar)
+      case "hold": island.model.holdOpen(30)
+      case "sleepsheet": island.model.toggleSleep()
+      case "sleep30": SleepTimer.shared.set(30)
+      case "sleepoff": SleepTimer.shared.off()
+      case "timer": TimerStore.shared.start(minutes: 25, label: "Фокус"); island.model.syncTimer()
+      case "timer1": TimerStore.shared.start(minutes: 1, label: "Фокус"); island.model.syncTimer()
+      case "plus": TimerStore.shared.addMinute(); island.model.syncTimer()
+      case "sleepdry": SleepAction.dryRun = true; TimerStore.shared.sleep = true; TimerStore.shared.start(minutes: 1, label: "Сон"); island.model.syncTimer()
+      case "sleeptoggle": TimerStore.shared.sleep.toggle()
+      case let c where c.hasPrefix("selday"): CalendarStore.shared.selected = Calendar.current.date(byAdding: .day, value: Int(c.dropFirst(7)) ?? 7, to: Date())
+      case "timerstop": TimerStore.shared.cancel(); island.model.syncTimer()
+      case "airpods": island.model.showDevice(.airpods)
+      case "airdropsent": island.model.showDevice(.airdrop)
+      case let c where c.hasPrefix("limitsdemo"):
+        let n = Int(c.split(separator: " ").last ?? "") ?? 0
+        LimitsStore.shared.demo = n == 0 ? nil : LimitsStore.demoAgents(n)
+        LimitsStore.shared.refresh()
+      case let c where c.hasPrefix("lang "): Prefs.shared.language = String(c.dropFirst(5))
+      case "ccconnect": komoriLog("ccconnect: \(ClaudeStatusLine.shared.connect() ?? "ok")"); LimitsStore.shared.refresh()
+      case "page8": if island.model.s.expanded { island.model.setPage(.translator) } else { island.expand(page: .translator) }
+      case "trtype": TabTranslator.shared.input = "The weather is lovely today, let's go for a walk along the river."
+      case "lyricson": Prefs.shared.lyrics = true
+      case "trword": TabTranslator.shared.input = "run"
+      case "trdog": TabTranslator.shared.input = "dog"
+      case "trru": TabTranslator.shared.input = "говорить"
+      case "trhint": TabTranslator.shared.senses = []; TabTranslator.shared.dictHint = DictSetup.Hint(name: L("Русский") + " — " + "English", enabled: true)
+      case "trclear": TabTranslator.shared.clear()
+      case "trswap": TabTranslator.shared.swap()
+      case "page6": if island.model.s.expanded { island.model.setPage(.call) } else { island.expand(page: .call) }
+      case "callfake":
+        CallMonitor.shared.fake = CallMonitor.App(bundleID: "us.zoom.xos", name: "Zoom", icon: NSWorkspace.shared.urlForApplication(withBundleIdentifier: "us.zoom.xos").map { NSWorkspace.shared.icon(forFile: $0.path) } ?? NSApp.applicationIconImage)
+        island.model.syncCall()
+      case "callend": CallMonitor.shared.fake = nil; island.model.syncCall()
+      case "listenfake": island.model.showListening(CallMonitor.App(bundleID: "com.apple.FaceTime", name: "FaceTime", icon: NSWorkspace.shared.icon(forFile: "/System/Applications/FaceTime.app")))
+      case let c where c.hasPrefix("shelfdrop "):
+        let path = String(c.dropFirst(10))
+        if let it = ShelfStore.shared.items.first(where: { $0.fileURL?.lastPathComponent == (path as NSString).lastPathComponent }) { ShelfStore.shared.remove(it); komoriLog("shelfdrop: ok \(it.fileURL?.path ?? "")") } else { komoriLog("shelfdrop: нет") }
+      case "sheettest": IPhoneImport.shared.sheetTest()
+      case "iphonemenutest": IPhoneImport.shared.testCancel = true; IPhoneImport.shared.showMenu()
+      case "photowait": island.model.startPhotoWait()
+      case let c where c.hasPrefix("photofake "): island.model.finishPhoto(IPhoneResult(url: URL(fileURLWithPath: String(c.dropFirst(10))), pages: 3))
+      case "page5": if island.model.s.expanded { island.model.setPage(.limits) } else { island.expand(page: .limits) }
+      case "page9": if island.model.s.expanded { island.model.setPage(.widgets) } else { island.expand(page: .widgets) }
+      case let c where c.hasPrefix("w "):
+        // Виджеты: w demo 1 · w edit · w done · w gallery · w pick crypto · w conf 0 · w detail 0 · w back · w save · w remove 0 · w chip 0 · w set ключ значение · w size full
+        let a = c.split(separator: " ").dropFirst().map(String.init)
+        let w = WidgetStore.shared
+        let n = a.count > 1 ? Int(a[1]) ?? 0 : 0
+        switch a.first ?? "" {
+        case "demo": w.demo(n)
+        case "mix": if a.count > 2 { w.mix(a[1] == "full" ? .full : .half, Array(a.dropFirst(2))) }
+        case "edit": w.startEdit()
+        case "done": w.done()
+        case "gallery": w.openGallery()
+        case "pick": if a.count > 1, let k = WidgetKind(rawValue: a[1]) { w.pick(k) }
+        case "conf": if w.items.indices.contains(n) { w.configure(w.items[n].id) }
+        case "detail": if w.items.indices.contains(n) { w.openDetail(w.items[n].id) }
+        case "back": island.model.widgetsBack()
+        case "save": w.saveDraft()
+        case "remove": if w.items.indices.contains(n) { w.remove(w.items[n].id) }
+        case "undo": w.undoRemove()
+        case "chip": if w.strip.indices.contains(n) { island.model.openWidget(w.strip[n]) }
+        case "sort": if a.count > 1 { w.loadSort = a[1] }
+        case "picker":
+          // w picker city|shortcut|zone|coin|currency [ячейка]
+          switch a.count > 1 ? a[1] : "city" {
+          case "shortcut": w.openPicker(.shortcut)
+          case "zone": w.openPicker(.zone("tz1"))
+          case "coin": w.openPicker(.coin)
+          case "currency": w.openPicker(.currency(a.count > 2 ? a[2] : "cur"))
+          default: w.openPicker(.city)
+          }
+        case "cal": CalendarFeed.shared.fake()
+        case "search": w.search(a.dropFirst().joined(separator: " "))
+        case "period": if a.count > 1 { w.period = a[1]; if let d = w.detailItem { CryptoFeed.shared.loadHistory(CryptoFeed.key(d), period: a[1]) } }
+        case "set": if a.count > 2 { w.edit { $0[a[1]] = a.dropFirst(2).joined(separator: " ") } }
+        case "size": if a.count > 1 { w.edit { $0.size = a[1] == "full" ? .full : .half } }
+        case "strip": w.edit { $0.strip.toggle() }
+        case "drag":
+          // w drag 0 3 — плитку 0 несут к центру плитки 3 (как пальцем), w drop — отпустили.
+          let cells = WidgetLayout(w.items, roundLast: false).cells
+          let to = a.count > 2 ? Int(a[2]) ?? 0 : 0
+          if cells.indices.contains(n), cells.indices.contains(to) {
+            let c = cells[to].rect
+            w.dragMoved(w.items[n].id, at: CGPoint(x: c.midX + 20, y: c.midY + 6), grab: CGSize(width: 60, height: 30), cells: cells)
+          }
+        case "drop": w.dragEnded()
+        case "solo":
+          // w solo N — в полосе плеера остаётся только плитка N (проверить одиночный чип).
+          for c in w.items where c.strip { w.toggleStrip(c.id) }
+          if w.items.indices.contains(n) { w.toggleStrip(w.items[n].id) }
+        case "hover": withAnimation(.easeOut(duration: 0.12)) { w.debugHover.toggle() }
+        case "state": komoriLog("виджеты: режим \(w.mode.rawValue), плиток \(w.items.count), в полосе \(w.strip.count), высота \(Int(WidgetsPage.height(w))), остров \(Int(island.model.size.height))")
+        default: komoriLog("виджеты: неизвестная команда \(c)")
+        }
+      case "limitlow": if let a = LimitsStore.shared.agents.min(by: { $0.lowest < $1.lowest }) { island.model.showLimitLow(a) }
+      case "limitreset": if let a = LimitsStore.shared.agents.first, let w = a.windows.first { island.model.showLimitReset(a, w) }
+      case "capson": island.model.showLayout(code: "caps:1", icon: nil)
+      case "capsoff": island.model.showLayout(code: "caps:0", icon: nil)
+      case "layout": if let (c, i) = InputSourceMonitor.current() { komoriLog("раскладка: \(c), иконка \(i.map { "\(Int($0.size.width))×\(Int($0.size.height))" } ?? "нет")"); island.model.showLayout(code: c, icon: i) }
+      case "airdropclose": ShareCenter.shared.closeSheet()
+      case let c where c.hasPrefix("acceptfiles "):
+        let pb = NSPasteboard(name: NSPasteboard.Name("komori.test"))
+        pb.clearContents()
+        pb.writeObjects(c.dropFirst(12).split(separator: "|").map { URL(fileURLWithPath: String($0)) as NSURL })
+        island.model.holdOpen(30)
+        _ = ShelfStore.shared.accept(pb)
+      case "figparse":
+        let h = NSPasteboard.general.string(forType: .html) ?? ""
+        let t0 = CACurrentMediaTime()
+        if let c = FigmaClip.parse(html: h) { komoriLog("figparse: \(c.type) «\(c.name)» \(c.size.map { "\(Int($0.width))×\(Int($0.height))" } ?? "-") слоёв \(c.layers) выделено \(c.count) текст \(c.text ?? "-") цвет \(c.color?.hexString ?? "-") за \(Int((CACurrentMediaTime() - t0) * 1000)) мс") } else { komoriLog("figparse: не вышло") }
+      case let c where c.hasPrefix("airdroptest "): ShareCenter.shared.model = island.model; ShareCenter.shared.anchor = island.panel; ShareCenter.shared.onShare = { [weak island] in island?.collapse() }; ShareCenter.shared.airDrop([URL(fileURLWithPath: String(c.dropFirst(12)))])
+      case "toggle": NowPlaying.shared.toggle()
+      case "saveart": if let img = NowPlaying.shared.artwork, let t = img.tiffRepresentation, let r = NSBitmapImageRep(data: t), let d = r.representation(using: .png, properties: [:]) { try? d.write(to: URL(fileURLWithPath: NSTemporaryDirectory() + "komori-art.png")); komoriLog("art \(img.size)") }
+      case "live": island.model.apply { $0.live.toggle() }
+      case "sel": let m = island.model; m.shelfSelection = Set(m.store.items.prefix(2).map(\.id))
+      case "unsel": island.model.clearSelection()
+      case "onboard": island.model.startOnboarding()
+      case "clear": island.model.holdOpen(30); ShelfStore.shared.removeAll()
+      case let c where c.hasPrefix("addfile "): island.model.holdOpen(30); ShelfStore.shared.addFile(URL(fileURLWithPath: String(c.dropFirst(8))), source: .dropped)
+      case let c where c.hasPrefix("quick "):
+        // quick <номер действия 0…6> — над первой строкой с «qa-» в имени.
+        let a = QuickAction.allCases[Int(c.dropFirst(6)) ?? 0]
+        if let it = ShelfStore.shared.items.first(where: { $0.name.hasPrefix("qa-") && $0.source != .komori }) { island.model.holdOpen(30); ShelfStore.shared.run(a, on: it) }
+      case "qaclean": island.model.holdOpen(); ShelfStore.shared.remove(ShelfStore.shared.items.filter { $0.name.hasPrefix("qa-") })
+      case let c where c.hasPrefix("rmname "): ShelfStore.shared.remove(ShelfStore.shared.items.filter { $0.name == String(c.dropFirst(7)) })
+      case "hstate": let st = ShelfStore.shared; komoriLog("hstate items \(st.items.count) model \(island.model.s.shelfCount) vanish \(st.vanish.count) undo \(st.undo?.items.count ?? -1) h \(Int(island.model.size.height)) exp \(island.model.s.expanded) page \(island.model.page) drawn \(Int(island.model.renderedHeight)) temp \(island.model.hasTemp) music \(island.model.s.musicActive) phase \(island.model.phase)")
+      case "restore": island.model.holdOpen(30); ShelfStore.shared.restoreRemoved()
+      case "fill":
+        for hex in ["#FF6B3D", "#4598FF", "#34C759", "#AF52DE", "#FFD60A", "#2457AA"] {
+          let c = NSColor(hex: hex) ?? .black
+          ShelfStore.shared.add(ShelfItem(kind: .color, source: .dropped, name: hex, detail: c.rgbString, hex: hex))
+        }
+      case "onnext": island.model.onboardNext()
+      case let c where c.hasPrefix("onstep "): let n = Int(c.dropFirst(7)) ?? 0; island.model.apply(T.contentIn) { $0.onboard = n; $0.onboardDenied = false }
+      case "ondeny": island.model.onboardDenied(!island.model.s.onboardDenied)
+      case "onend": island.model.apply(T.morphClose) { $0.onboard = nil }
+      case "settings-shelf": SettingsWindow.shared.show(.shelf)
+      case "settings": SettingsWindow.shared.show()
+      case "settings-keys": SettingsWindow.shared.show(.keys)
+      case "kbd": island.model.showHUD(HudState(kind: .keyboard, value: KeyboardLight.level ?? 0.5))
+      case "kbdlevel": komoriLog("подсветка: \(KeyboardLight.level.map { String($0) } ?? "нет API")")
+      case "lyricsfake": Lyrics.shared.fake()
+      case "hotkey": if island.model.expanded { island.collapse() } else { island.expandByKey() }
+      case "focuson": island.model.showFocus(FocusMonitor.mode("com.apple.donotdisturb.mode.default"), on: true)
+      case "focuswork": island.model.showFocus(FocusMonitor.mode("com.apple.focus.work"), on: true)
+      case "focusoff": island.model.showFocus(FocusMonitor.mode("com.apple.donotdisturb.mode.default"), on: false)
+      case "iphonetext": island.model.apply(T.morphOpen) { $0.lineBanner = LineBannerEvent(kind: .iphoneText) }
+      case "iphonelink": if let u = URL(string: "https://www.figma.com/community/file/komori") { island.model.apply(T.morphOpen) { $0.photo = IPhoneResult(url: u, pages: 0, link: u) } }
+      case "translated": island.model.apply(T.morphOpen) { $0.lineBanner = LineBannerEvent(kind: .translated) }
+      case "translatetest": Translator.shared.start("The quick brown fox jumps over the lazy dog, and the island shows the translation right under the camera."); island.expand(page: .translate); island.keyOpened = true
+      case "translateword": Translator.shared.start("serendipity"); island.expand(page: .translate); island.keyOpened = true
+      case "remfake": CalendarStore.shared.fakeReminders()
+      case "np": let np = NowPlaying.shared; komoriLog("np: «\(np.title)» / «\(np.artist)» / «\(np.album)» dur \(np.duration) art \(np.artworkID ?? "-") bundle \(np.bundleID ?? "-") playing \(np.playing) sound \(AudioLevels.shared.bands != nil)")
+    case "pos": let np = NowPlaying.shared; komoriLog(String(format: "pos %.2f playing %d", np.position(), np.playing ? 1 : 0))
+      case "volume": island.model.showHUD(HudState(kind: .volume, value: AudioOutputs.shared.volume, muted: AudioOutputs.shared.muted))
+      case "brightness": island.model.showHUD(HudState(kind: .brightness, value: 0.62))
+      case "charging": island.model.showDevice(.charging)
+      case "unplugged": island.model.showDevice(.unplugged)
+      case "airpods": AirPodsMonitor.shared.refreshBattery { island.model.showDevice(.airpods) }
+      case "picker": island.pickColor()
+      case "eqhover": withAnimation { island.model.eqHover.toggle() }
+      case "fakenext", "fakeprev":
+        // Имитация смены трека без команды плееру (для записи анимации).
+        let np = NowPlaying.shared
+        island.model.trackDir = cmd == "fakenext" ? 1 : -1
+        let demo: [(String, String, NSColor)] = [("Midnight City", "M83", .systemPurple), ("Nightcall", "Kavinsky", .systemPink), ("Genesis", "Grimes", .systemTeal), ("Everything In Its Right Place (Live in Paris, Remastered 2025)", "Radiohead", .systemOrange)]
+        AppDelegate.fakeIndex = (AppDelegate.fakeIndex + (cmd == "fakenext" ? 1 : demo.count - 1)) % demo.count
+        let d = demo[AppDelegate.fakeIndex]
+        np.title = d.0
+        np.artist = d.1
+        np.artwork = NSImage(size: NSSize(width: 200, height: 200), flipped: false) { r in
+          d.2.setFill(); r.fill()
+          NSColor.white.withAlphaComponent(0.25).setFill()
+          NSBezierPath(ovalIn: r.insetBy(dx: 50, dy: 50)).fill()
+          return true
+        }
+      case "removebg": if let it = ShelfStore.shared.items.first(where: { $0.hasSubject }) { ShelfStore.shared.removeBackground(it) }
+      case "copytext": if let it = ShelfStore.shared.items.first(where: { !($0.lines ?? []).isEmpty }) { ShelfStore.shared.copyText(it) }
+      case "rename": if let it = ShelfStore.shared.items.first(where: { !($0.lines ?? []).isEmpty }) { Task { await ShelfStore.shared.rename(it) } }
+      case "shelf-color": ShelfStore.shared.add(ShelfItem(kind: .color, source: .clipboard, name: "#5E5CE6", detail: "rgb 94 92 230", hex: "#5E5CE6"))
+      case "shelf-text": ShelfStore.shared.add(ShelfItem(kind: .text, source: .clipboard, name: "Тарифы для команд от 990 ₽", detail: "26 символов", text: "Тарифы для команд от 990 ₽"))
+      case let c where c.hasPrefix("shelf-file "):
+        ShelfStore.shared.addFile(URL(fileURLWithPath: String(c.dropFirst(11))), source: .screenshot)
+      case let c where c.hasPrefix("dropm "):
+        // "dropm 1 /a.png|/b.pdf|/c.jpg" — веер из нескольких файлов.
+        let parts = c.dropFirst(6).split(separator: " ", maxSplits: 1).map(String.init)
+        island.debugDrop = true
+        let urls = (parts.count > 1 ? parts[1] : "").split(separator: "|").map { URL(fileURLWithPath: String($0)) }
+        var d = ShelfStore.dropState(urls, over: parts.first != "0")
+        d?.airdrop = parts.first == "2"
+        island.model.setDrop(d)
+      case let c where c.hasPrefix("drop "):
+        // Имитация: файл несут к нотчу (over 0|1), "drop off" — унесли.
+        // "drop 1 /путь/к/файлу" — с превью этого файла.
+        let parts = c.dropFirst(5).split(separator: " ", maxSplits: 1).map(String.init)
+        let arg = parts.first ?? "off"
+        let url = parts.count > 1 ? URL(fileURLWithPath: parts[1]) : nil
+        island.debugDrop = arg != "off"
+        if arg == "off" { island.model.setDrop(nil) } else {
+          island.model.setDrop(DropState(over: arg == "1", kind: .png, detail: url.map { ShelfStore.fileDetail($0) } ?? "1440×900 · @2x · 412 КБ", url: url, count: 1))
+        }
+      default: break
+      }
+    }
+  }
+
+  func applicationWillTerminate(_ notification: Notification) {
+    FocusMonitor.shared.stop()
+    NowPlaying.shared.stop()
+  }
+
+  /// По острову на каждый экран: на экране с нотчем он прячется в нотче, на внешнем — появляется по делу.
+  private func buildIslands() {
+    islands.forEach { $0.close() }
+    let draw = Prefs.shared.noNotchScreens != "Не показывать"
+    islands = NSScreen.screens.filter { draw || $0.safeAreaInsets.top > 0 }.map { IslandController(screen: $0) }
+  }
+
+  /// Остров на встроенном экране (с нотчем) — для событий устройств.
+  private var notchIsland: IslandController? { islands.first { $0.model.hasNotch } ?? islands.first }
+
+  /// Остров на экране, где сейчас курсор, — для HUD.
+  private var pointerIsland: IslandController? {
+    let p = NSEvent.mouseLocation
+    return islands.first { NSMouseInRect(p, $0.screen.frame, false) || $0.screen.frame.contains(CGPoint(x: p.x, y: p.y - 1)) } ?? notchIsland
+  }
+
+  private func hookSystemEvents() {
+    ShelfStore.shared.onArrive = { [weak self] item, n in
+      self?.notchIsland?.model.shelfArrived(item, count: n)
+    }
+    ShelfStore.shared.onChange = { [weak self] in
+      self?.islands.forEach { $0.model.syncShelf() }
+    }
+    AudioOutputs.shared.onVolumeChange = { [weak self] v, muted in
+      self?.pointerIsland?.model.showHUD(HudState(kind: .volume, value: v, muted: muted))
+    }
+    MediaKeys.shared.onKeyboardLight = { [weak self] v in
+      self?.notchIsland?.model.showHUD(HudState(kind: .keyboard, value: v))
+    }
+    BrightnessMonitor.shared.onChange = { [weak self] v in
+      self?.notchIsland?.model.showHUD(HudState(kind: .brightness, value: v))
+    }
+    PowerMonitor.shared.onPlugChange = { [weak self] ac in
+      self?.notchIsland?.model.showDevice(ac ? .charging : .unplugged)
+    }
+    LimitsStore.shared.onLow = { [weak self] a, _ in self?.notchIsland?.model.showLimitLow(a) }
+    LimitsStore.shared.onReset = { [weak self] a, w in self?.notchIsland?.model.showLimitReset(a, w) }
+    InputSourceMonitor.shared.onChange = { [weak self] code, icon in
+      self?.pointerIsland?.model.showLayout(code: code, icon: icon)
+    }
+    AirPodsMonitor.shared.onConnect = { [weak self] _ in
+      self?.notchIsland?.model.showDevice(.airpods)
+    }
+  }
+
+  private func setupStatusItem() {
+    let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    item.button?.image = NSImage(systemSymbolName: "capsule.fill", accessibilityDescription: "Komori")
+    let menu = NSMenu()
+    Prefs.shared.onLanguageChange = { [weak self] in
+      guard let self else { return }
+      self.statusItem.map { NSStatusBar.system.removeStatusItem($0) }
+      self.setupStatusItem()
+      SettingsWindow.shared.relabel()
+    }
+    let st = NSMenuItem(title: L("Настройки…"), action: #selector(openSettings), keyEquivalent: ",")
+    st.target = self
+    menu.addItem(st)
+    let ob = NSMenuItem(title: L("Показать первый запуск"), action: #selector(showOnboarding), keyEquivalent: "")
+    ob.target = self
+    menu.addItem(ob)
+    menu.addItem(.separator())
+    let quit = NSMenuItem(title: L("Выйти из Komori"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    menu.addItem(quit)
+    item.menu = menu
+    statusItem = item
+  }
+
+  @objc private func openSettings() { SettingsWindow.shared.show() }
+  @objc private func showOnboarding() { notchIsland?.model.startOnboarding() }
+}
+
+let app = NSApplication.shared
+let delegate = AppDelegate()
+app.delegate = delegate
+app.setActivationPolicy(.accessory)
+app.run()

@@ -1,0 +1,26 @@
+name: Feature idea
+description: Suggest something new for the island
+labels: ["idea"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Komori tries to stay calm and small, so not every good idea will fit. Describing the problem, not only the solution, helps a lot.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do?
+      description: The situation and what's missing today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How do you picture it?
+      description: Sketches, screenshots of other apps and mockups are all welcome.
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Contributing
+      options:
+        - label: I'd like to build this myself

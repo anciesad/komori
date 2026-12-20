@@ -1,0 +1,1534 @@
+import AppKit
+import SwiftUI
+
+/// Вкладка «Виджеты» (Figma, флоу 15): плитки в половину и во всю ширину, правка по карандашу
+/// (шестерёнка и минус на плитках, «Добавить виджет»), галерея, страница виджета, списки с поиском и детали.
+struct WidgetsPage: View {
+  @Bindable var model: IslandModel
+  var store = WidgetStore.shared
+
+  static let top: CGFloat = 32 + 8
+
+  /// Высота содержимого под шапкой и предел, после которого оно прокручивается.
+  static func content(_ s: WidgetStore) -> (h: CGFloat, cap: CGFloat) {
+    switch s.mode {
+    case .view:
+      if s.items.isEmpty && s.removed == nil { return (WidgetEmpty.h, 400) }
+      return (list(s) + undo(s), 332)
+    case .edit:
+      return (list(s) + undo(s), 416)
+    case .gallery: return (WidgetGallery.height, 400)
+    case .settings: return (s.draft.map { WidgetSettings.height($0) } ?? 100, 416)
+    case .picker:
+      return (34 + 8 + WidgetPickerView.listHeight(s.picker?.rows ?? []), 400)
+    case .detail: return (s.detailItem.map { WidgetDetail.height($0) } ?? 100, 400)
+    }
+  }
+
+  /// Прокручиваемая часть: в правке — плитки и «Добавить виджет»; на вкладке — одни плитки.
+  static func list(_ s: WidgetStore) -> CGFloat {
+    let g = WidgetLayout(s.items, roundLast: false).height
+    return s.mode == .edit ? g + (g > 0 ? 8 : 0) + 44 : g
+  }
+
+  /// Полоса «Вернуть» прижата к низу под списком и не закрывает его: 40 и зазор 8.
+  static func undo(_ s: WidgetStore) -> CGFloat {
+    s.removed == nil ? 0 : 40 + (list(s) > 0 ? 8 : 0)
+  }
+
+  static func height(_ s: WidgetStore) -> CGFloat {
+    let c = content(s)
+    return top + min(c.h, c.cap) + T.pad
+  }
+
+  var body: some View {
+    let c = Self.content(store)
+    let h = min(c.h, c.cap)
+    VStack(spacing: 0) {
+      head
+      ZStack(alignment: .top) {
+        switch store.mode {
+        case .view, .edit:
+          tiles(scroll: c.h > c.cap, h: h)
+        case .gallery:
+          WidgetGallery(store: store).transition(.islandContent)
+        case .settings:
+          WidgetSettings(store: store, model: model, scroll: c.h > c.cap, h: h).transition(.islandContent)
+        case .picker:
+          WidgetPickerView(store: store).transition(.islandContent)
+        case .detail:
+          WidgetDetail(store: store).transition(.islandContent)
+        }
+      }
+      .frame(width: T.expandedWidth, height: h, alignment: .top)
+      .padding(.top, 8)
+      Spacer(minLength: 0)
+    }
+    .foregroundStyle(.white)
+    .frame(width: T.expandedWidth, height: Self.height(store), alignment: .top)
+    .onAppear { store.show("page", true) }
+    .onDisappear { store.show("page", false) }
+  }
+
+  /// Правое ухо: карандаш, «Готово» в правке, шестерёнка на странице деталей.
+  private var head: some View {
+    HStack(spacing: 0) {
+      Spacer()
+      switch store.mode {
+      case .view:
+        if !store.items.isEmpty {
+          IconTileButton(icon: "pen-linear", size: 14, help: L("Изменить виджеты")) { model.holdOpen(); store.startEdit() }
+            .transition(.opacity.combined(with: .scale(scale: 0.8)))
+        }
+      case .edit:
+        Button { model.holdOpen(); store.done() } label: {
+          Text(L("Готово")).font(.system(size: 12, weight: .semibold))
+            .padding(.horizontal, 12)
+            .frame(height: 24)
+            .background(Capsule(style: .continuous).fill(Color.white.opacity(0.14)))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressStyle(scale: 0.94))
+        .transition(.opacity.combined(with: .scale(scale: 0.8)))
+      case .detail:
+        IconTileButton(icon: "settings-linear", size: 14, help: L("Настроить")) { if let id = store.detail { model.holdOpen(); store.configure(id) } }
+          .transition(.opacity.combined(with: .scale(scale: 0.8)))
+      default:
+        EmptyView()
+      }
+    }
+    .padding(.trailing, T.pad)
+    .padding(.top, 4)
+    .frame(height: 32, alignment: .top)
+  }
+
+  @ViewBuilder
+  private func tiles(scroll: Bool, h: CGFloat) -> some View {
+    let edit = store.mode == .edit
+    if store.items.isEmpty && !edit && store.removed == nil {
+      WidgetEmpty(store: store).transition(.islandContent)
+    } else {
+      let layout = WidgetLayout(store.items, roundLast: !edit && store.removed == nil)
+      // Полоса «Вернуть» — под списком, вне прокрутки: список от неё только укорачивается.
+      let undo = Self.undo(store)
+      let listH = max(0, h - undo)
+      // Без полосы «Вернуть» список доходит до самого низа острова, как в полке: при прокрутке плитки
+      // уходят под край острова, а не под чёрное поле в 12 pt. Само поле — внутри прокрутки.
+      let open = store.removed == nil
+      VStack(spacing: 0) {
+      ScrollView(.vertical) {
+        VStack(spacing: 0) {
+          WidgetGrid(layout: layout, edit: edit, store: store, model: model)
+          if edit {
+            WidgetAddTile(last: store.removed == nil) { model.holdOpen(); store.openGallery() }
+              .padding(.top, layout.height > 0 ? 8 : 0)
+              .transition(.opacity.combined(with: .scale(scale: 0.96)))
+          }
+        }
+        .padding(.horizontal, T.pad)
+      }
+      .scrollIndicators(.never)
+      .contentMargins(.bottom, open ? T.pad : 0, for: .scrollContent)
+      .scrollClipDisabled()
+      .scrollDisabled(!scroll)
+      .mask(WScrollMask(open: open))
+      .frame(width: T.expandedWidth, height: listH + (open ? T.pad : 0))
+      if let r = store.removed {
+        WidgetUndoBar(removed: r, store: store)
+          .padding(.top, undo - 40)
+          .transition(.opacity.combined(with: .offset(y: 12)))
+      }
+      }
+      .frame(width: T.expandedWidth, height: h, alignment: .top)
+      .transition(.islandContent)
+    }
+  }
+}
+
+/// Маска прокрутки: во всю ширину острова (минусы плиток выступают за край).
+/// open — список идёт до низа острова, его режет сам остров; иначе низ скруглён над полосой «Вернуть».
+struct WScrollMask: Shape {
+  var open = true
+  var radius: CGFloat = 12
+  func path(in r: CGRect) -> Path {
+    if open { return Path(CGRect(x: 0, y: -8, width: r.width, height: r.height + 8)) }
+    var p = Path(CGRect(x: 0, y: -8, width: r.width, height: max(0, r.height - 20) + 8))
+    let low = CGRect(x: T.pad, y: max(0, r.height - 44), width: max(0, r.width - 2 * T.pad), height: min(44, r.height))
+    p.addPath(UnevenRoundedRectangle(cornerRadii: .init(topLeading: 0, bottomLeading: radius, bottomTrailing: radius, topTrailing: 0), style: .continuous).path(in: low))
+    return p
+  }
+}
+
+// MARK: - Пустое состояние
+
+struct WidgetEmpty: View {
+  static let h: CGFloat = 110 + 8 + 34
+  var store: WidgetStore
+  @State private var hover = false
+
+  var body: some View {
+    VStack(spacing: 8) {
+      VStack(spacing: 4) {
+        Solar("widget-add-linear", size: 28).opacity(0.35).padding(.bottom, 6)
+        Text(L("Здесь будут твои виджеты")).font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.85))
+        Text(L("курсы, погода, нагрузка Mac или своя Быстрая команда")).font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.45))
+          .multilineTextAlignment(.center).lineLimit(2)
+      }
+      .padding(.horizontal, 18)
+      .frame(width: WidgetLayout.width, height: 110)
+      Button { store.openGallery() } label: {
+        HStack(spacing: 6) {
+          Solar("add-circle-linear", size: 14).opacity(0.6)
+          Text(L("Добавить виджет")).font(.system(size: 12, weight: .semibold))
+        }
+        .frame(width: WidgetLayout.width, height: 34)
+        .background(UnevenRoundedRectangle(cornerRadii: .init(topLeading: 12, bottomLeading: T.rInner, bottomTrailing: T.rInner, topTrailing: 12), style: .continuous)
+          .fill(Color.white.opacity(hover ? 0.1 : 0.06)))
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(PressStyle(scale: 0.97))
+      .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+    }
+  }
+}
+
+// MARK: - Сетка плиток
+
+struct WidgetGrid: View {
+  let layout: WidgetLayout
+  let edit: Bool
+  var store: WidgetStore
+  let model: IslandModel
+
+  var body: some View {
+    ZStack(alignment: .topLeading) {
+      // Место, откуда подняли плитку: пунктир.
+      if let d = store.drag, let cell = layout.cells.first(where: { $0.id == d.id }) {
+        WidgetCell.shape(cell).strokeBorder(Color.white.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+          .frame(width: cell.rect.width, height: cell.rect.height)
+          .offset(x: cell.rect.minX, y: cell.rect.minY)
+      }
+      ForEach(layout.cells) { cell in
+        if let cfg = store.items.first(where: { $0.id == cell.id }) {
+          let drag = store.drag?.id == cell.id ? store.drag : nil
+          WidgetCell(cfg: cfg, cell: cell, edit: edit, cells: layout.cells, store: store, model: model)
+            .frame(width: cell.rect.width, height: cell.rect.height)
+            .offset(x: drag.map { $0.at.x - $0.grab.width } ?? cell.rect.minX, y: drag.map { $0.at.y - $0.grab.height } ?? cell.rect.minY)
+            .zIndex(drag != nil ? 10 : 0)
+            .transition(.scale(scale: 0.9).combined(with: .opacity))
+        }
+      }
+    }
+    .frame(width: WidgetLayout.width, height: layout.height, alignment: .topLeading)
+    .coordinateSpace(.named("wgrid"))
+  }
+}
+
+struct WidgetCell: View {
+  let cfg: WidgetConfig
+  let cell: WidgetLayout.Cell
+  let edit: Bool
+  let cells: [WidgetLayout.Cell]
+  var store: WidgetStore
+  let model: IslandModel
+  @State private var hover = false
+
+  static func shape(_ c: WidgetLayout.Cell) -> UnevenRoundedRectangle {
+    UnevenRoundedRectangle(cornerRadii: .init(topLeading: 12, bottomLeading: c.bl, bottomTrailing: c.br, topTrailing: 12), style: .continuous)
+  }
+
+  var body: some View {
+    let shape = Self.shape(cell)
+    let dragging = store.drag?.id == cfg.id
+    let flash = store.flash == cfg.id
+    // В правке плитку только таскают; настройка — одной кнопкой, шестерёнкой (Alex, 20.12).
+    let tappable = !edit && [.crypto, .weather, .load, .pr, .custom, .calendar].contains(cfg.kind)
+    WidgetTile(cfg: cfg)
+      .environment(\.widgetEdit, edit)
+      .background {
+        if dragging {
+          shape.fill(Color(red: 0x1B / 255, green: 0x1B / 255, blue: 0x1C / 255))
+        } else {
+          shape.fill(Color.white.opacity(hover && tappable ? 0.09 : 0.06))
+        }
+      }
+      .overlay {
+        shape.strokeBorder(Color.white.opacity(dragging ? 0.08 : flash ? 0.5 : 0), lineWidth: flash ? 1.5 : 1)
+      }
+      .overlay(alignment: .topTrailing) {
+        if edit && !dragging {
+          WidgetGear { model.holdOpen(); store.configure(cfg.id) }
+            .padding(8)
+            .transition(.scale(scale: 0.5).combined(with: .opacity))
+        }
+      }
+      .overlay(alignment: .topLeading) {
+        if edit && !dragging {
+          WidgetMinus { model.holdOpen(); store.remove(cfg.id) }
+          .offset(x: -6, y: -6)
+          .transition(.scale(scale: 0.5).combined(with: .opacity))
+        }
+      }
+      .contentShape(shape)
+      .rotationEffect(.degrees(dragging ? -2 : 0))
+      .shadow(color: .black.opacity(dragging ? 0.5 : 0), radius: 14, y: 8)
+      .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+      .onTapGesture { tap() }
+      .gesture(edit ? reorder : nil)
+      .contextMenu { WidgetMenu(cfg: cfg, store: store, model: model) }
+  }
+
+  private var reorder: some Gesture {
+    DragGesture(minimumDistance: 5, coordinateSpace: .named("wgrid"))
+      .onChanged { v in
+        // Точку захвата запоминаем один раз: дальше ячейка плитки переезжает, а палец держит то же место.
+        let grab = store.drag?.id == cfg.id ? store.drag!.grab
+          : CGSize(width: v.startLocation.x - cell.rect.minX, height: v.startLocation.y - cell.rect.minY)
+        if store.drag == nil { model.holdOpen(30) }
+        store.dragMoved(cfg.id, at: v.location, grab: grab, cells: cells)
+      }
+      .onEnded { _ in
+        model.holdOpen()
+        store.dragEnded()
+      }
+  }
+
+  private func tap() {
+    if edit { return }
+    model.holdOpen()
+    switch cfg.kind {
+    case .crypto, .weather, .load: store.openDetail(cfg.id)
+    case .pr:
+      if let k = GitHubFeed.key(cfg), let u = GitHubFeed.shared.prs[k]?.url { NSWorkspace.shared.open(u) }
+    case .custom: ShortcutFeed.shared.run(cfg)
+    case .calendar:
+      // Нет доступа — просим его; есть — открываем вкладку календаря.
+      if CalendarStore.shared.access { model.setPage(.calendar) } else { CalendarStore.shared.allow(); CalendarFeed.shared.load() }
+    default: break
+    }
+  }
+}
+
+/// Шестерёнка на плитке в правке: плашка 24×22 r7, как кнопки шапки. Единственный вход в настройки виджета.
+struct WidgetGear: View {
+  let action: () -> Void
+  @State private var hover = false
+  var body: some View {
+    let hover = hover || WidgetStore.shared.debugHover
+    Button(action: action) {
+      RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(hover ? 0.18 : 0.08))
+        .frame(width: 24, height: 22)
+        .overlay { Solar("settings-linear", size: 13).opacity(hover ? 1 : T.headIconDim) }
+        .contentShape(Rectangle().inset(by: -4))
+    }
+    .buttonStyle(PressStyle(scale: 0.86))
+    .onHover { h in withAnimation(.easeOut(duration: h ? 0.12 : 0.2)) { self.hover = h } }
+    .islandTip(L("Настроить"))
+  }
+}
+
+/// Минус на плитке в правке: тёмно-серый кружок 20 с чёрной обводкой (отделяет от плитки), под курсором — красный.
+struct WidgetMinus: View {
+  let action: () -> Void
+  @State private var hover = false
+  var body: some View {
+    let hover = hover || WidgetStore.shared.debugHover
+    Button(action: action) {
+      Circle().fill(hover ? WFmt.red : Color(white: 0.26))
+        .frame(width: 18, height: 18)
+        .overlay { Capsule().fill(Color.white.opacity(hover ? 1 : 0.85)).frame(width: 8, height: 1.75) }
+        .padding(2)
+        .background(Circle().fill(Color.black))
+        .contentShape(Circle().inset(by: -3))
+    }
+    .buttonStyle(PressStyle(scale: 0.85))
+    .onHover { h in withAnimation(.easeOut(duration: h ? 0.12 : 0.2)) { self.hover = h } }
+    .islandTip(L("Убрать"))
+  }
+}
+
+/// Правый клик по плитке: то же, что в правке, без входа в неё.
+struct WidgetMenu: View {
+  let cfg: WidgetConfig
+  var store: WidgetStore
+  let model: IslandModel
+
+  var body: some View {
+    Button(L("Настроить…")) { model.holdOpen(); store.configure(cfg.id) }
+    if !(cfg.kind == .custom && cfg["type"] == "image") {
+      Menu(L("Размер")) {
+        Toggle(L("Половина"), isOn: Binding(get: { cfg.size == .half }, set: { _ in model.holdOpen(); store.setSize(cfg.id, .half) }))
+        Toggle(L("Во всю ширину"), isOn: Binding(get: { cfg.size == .full }, set: { _ in model.holdOpen(); store.setSize(cfg.id, .full) }))
+      }
+    }
+    Toggle(L("В полосе плеера"), isOn: Binding(get: { cfg.strip }, set: { _ in store.toggleStrip(cfg.id) }))
+      .disabled(!cfg.strip && store.stripFull)
+    Divider()
+    Button(store.mode == .edit ? L("Закончить правку") : L("Изменить виджеты")) {
+      model.holdOpen()
+      if store.mode == .edit { store.done() } else { store.startEdit() }
+    }
+    Button(L("Удалить"), role: .destructive) { model.holdOpen(); store.remove(cfg.id) }
+  }
+}
+
+/// «Добавить виджет»: пунктирная плитка под сеткой в правке.
+struct WidgetAddTile: View {
+  /// Последняя на странице — нижние углы по острову (20); над полосой «Вернуть» — обычные 12.
+  var last = true
+  let action: () -> Void
+  @State private var hover = false
+  var body: some View {
+    let low = last ? T.rInner : 12
+    let shape = UnevenRoundedRectangle(cornerRadii: .init(topLeading: 12, bottomLeading: low, bottomTrailing: low, topTrailing: 12), style: .continuous)
+    Button(action: action) {
+      HStack(spacing: 6) {
+        Solar("add-circle-linear", size: 16)
+        Text(L("Добавить виджет")).font(.system(size: 13, weight: .semibold))
+      }
+      .opacity(hover ? 1 : 0.7)
+      .frame(width: WidgetLayout.width, height: 44)
+      .background(shape.fill(Color.white.opacity(hover ? 0.06 : 0)))
+      .overlay(shape.strokeBorder(Color.white.opacity(hover ? 0.35 : 0.22), style: StrokeStyle(lineWidth: 1, dash: [4, 4])))
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(PressStyle(scale: 0.97))
+    .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+  }
+}
+
+/// Полоса «Убрано: … Вернуть» — 5 секунд после минуса.
+struct WidgetUndoBar: View {
+  let removed: WidgetStore.Removed
+  var store: WidgetStore
+  var body: some View {
+    HStack(spacing: 8) {
+      WKindIcon(cfg: removed.cfg, size: 22)
+      Text(L("Убрано: %@", removed.cfg.kind.title)).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+      Spacer(minLength: 4)
+      Button { store.undoRemove() } label: {
+        Text(L("Вернуть")).font(.system(size: 12, weight: .semibold)).foregroundStyle(.black)
+          .padding(.horizontal, 12)
+          .frame(height: 28)
+          .background(UnevenRoundedRectangle(cornerRadii: .init(topLeading: 6, bottomLeading: 6, bottomTrailing: 14, topTrailing: 6), style: .continuous).fill(Color.white))
+      }
+      .buttonStyle(PressStyle(scale: 0.94))
+    }
+    .padding(.leading, 9)
+    .padding(.trailing, 6)
+    .frame(width: WidgetLayout.width, height: 40)
+    .background(UnevenRoundedRectangle(cornerRadii: .init(topLeading: 12, bottomLeading: T.rInner, bottomTrailing: T.rInner, topTrailing: 12), style: .continuous).fill(Color.white.opacity(0.1)))
+  }
+}
+
+// MARK: - Галерея
+
+struct WidgetGallery: View {
+  var store: WidgetStore
+  @State private var hover: WidgetKind?
+
+  var body: some View {
+    let kinds = WidgetKind.gallery
+    let w = (WidgetLayout.width - 12) / 3
+    let rows = Self.rows
+    VStack(spacing: 6) {
+      ForEach(0..<rows, id: \.self) { r in
+        HStack(spacing: 6) {
+          ForEach(0..<3, id: \.self) { c in
+            let i = r * 3 + c
+            if i < kinds.count {
+              let k = kinds[i]
+              // Нижние углы острова: левая плитка последнего ряда и правая, если ряд полный.
+              let shape = UnevenRoundedRectangle(cornerRadii: .init(topLeading: 12, bottomLeading: r == rows - 1 && c == 0 ? T.rInner : 12,
+                                                                    bottomTrailing: r == rows - 1 && c == 2 ? T.rInner : 12, topTrailing: 12), style: .continuous)
+              Button { store.pick(k) } label: {
+                VStack(alignment: .leading, spacing: 0) {
+                  icon(k)
+                  Text(k.title).font(.system(size: 12, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8).padding(.top, 8)
+                  Text(k.source).font(.system(size: 10)).foregroundStyle(.white.opacity(0.45)).lineLimit(1).padding(.top, 2)
+                }
+                .padding(10)
+                .frame(width: w, height: 84, alignment: .topLeading)
+                .background(shape.fill(Color.white.opacity(hover == k ? 0.14 : 0.06)))
+                .contentShape(Rectangle())
+              }
+              .buttonStyle(PressStyle(scale: 0.95))
+              .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h ? k : (hover == k ? nil : hover) } }
+            }
+          }
+        }
+        .frame(width: WidgetLayout.width, alignment: .leading)
+      }
+    }
+    .frame(width: WidgetLayout.width)
+  }
+
+  static var rows: Int { (WidgetKind.gallery.count + 2) / 3 }
+  static var height: CGFloat { CGFloat(rows) * 84 + CGFloat(rows - 1) * 6 }
+
+  @ViewBuilder private func icon(_ k: WidgetKind) -> some View {
+    switch k {
+    case .crypto: WLogo(name: "logos-bitcoin", size: 26)
+    case .rate:
+      // Пара флагов: доллар поверх драма.
+      ZStack(alignment: .leading) {
+        WLogo(name: "circle-flags-am", size: 22).offset(x: 14)
+        WLogo(name: "circle-flags-us", size: 22).overlay(Circle().stroke(Color.black, lineWidth: 2))
+      }
+      .frame(width: 36, height: 26, alignment: .leading)
+    default: WBadge(icon: k.icon, size: 26)
+    }
+  }
+}
+
+// MARK: - Страница виджета
+
+/// Системное меню для коротких списков (монета, валюта, интервал) — как меню языков в переводе.
+final class WMenuTarget: NSObject {
+  static let shared = WMenuTarget()
+  private var actions: [() -> Void] = []
+
+  func pop(_ items: [(title: String, on: Bool, action: () -> Void)]) {
+    guard let e = NSApp.currentEvent, let v = e.window?.contentView else { return }
+    let menu = NSMenu()
+    actions = items.map(\.action)
+    for (i, it) in items.enumerated() {
+      let m = NSMenuItem(title: it.title, action: #selector(pick(_:)), keyEquivalent: "")
+      m.target = self
+      m.tag = i
+      m.state = it.on ? .on : .off
+      menu.addItem(m)
+    }
+    menu.popUp(positioning: nil, at: v.convert(e.locationInWindow, from: nil), in: v)
+  }
+
+  @objc private func pick(_ s: NSMenuItem) {
+    guard actions.indices.contains(s.tag) else { return }
+    actions[s.tag]()
+  }
+}
+
+/// Строка параметра: название 13 Semibold, значение 13 Regular 50%, шеврон.
+struct WRow: View {
+  let title: String
+  let value: String
+  let action: () -> Void
+  @State private var hover = false
+  var body: some View {
+    Button(action: action) {
+      HStack(spacing: 6) {
+        Text(title).font(.system(size: 13, weight: .semibold))
+        Spacer(minLength: 8)
+        Text(value).font(.system(size: 13)).foregroundStyle(.white.opacity(hover ? 0.8 : 0.5)).lineLimit(1)
+        Solar("alt-arrow-right-linear", size: 12).opacity(0.4)
+      }
+      .frame(height: 36)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hover = h } }
+  }
+}
+
+/// Строка с полем ввода: значение справа.
+struct WFieldRow: View {
+  let title: String
+  let prompt: String
+  @Binding var text: String
+  var bad = false
+  var body: some View {
+    HStack(spacing: 8) {
+      Text(title).font(.system(size: 13, weight: .semibold)).fixedSize()
+      TextField("", text: $text, prompt: Text(prompt).foregroundStyle(.white.opacity(0.3)))
+        .textFieldStyle(.plain)
+        .font(.system(size: 13))
+        .foregroundStyle(bad ? WFmt.red : .white.opacity(0.9))
+        .tint(.white)
+        .multilineTextAlignment(.trailing)
+    }
+    .frame(height: 36)
+  }
+}
+
+/// Дата в поле: 25.01.2027. Пока не разобрали — красным, значение не трогаем.
+struct WDateRow: View {
+  let title: String
+  let iso: String
+  let onPick: (String) -> Void
+  @State private var text = ""
+  var body: some View {
+    WFieldRow(title: title, prompt: "25.01.2027", text: $text, bad: !text.isEmpty && WFmt.parseDate(text) == nil)
+      .onAppear { text = WFmt.fieldDate(iso) }
+      .onChange(of: text) { _, t in if let d = WFmt.parseDate(t) { onPick(WFmt.iso.string(from: d)) } }
+  }
+}
+
+struct WSwitch: View {
+  let on: Bool
+  var body: some View {
+    Capsule().fill(on ? WFmt.green : Color.white.opacity(0.14))
+      .frame(width: 32, height: 20)
+      .overlay(alignment: on ? .trailing : .leading) { Circle().fill(Color.white).frame(width: 16, height: 16).padding(2) }
+      .animation(T.spring(T.press), value: on)
+  }
+}
+
+struct WToggleRow: View {
+  let title: String
+  var sub: String? = nil
+  let on: Bool
+  var disabled = false
+  var height: CGFloat = 40
+  let action: () -> Void
+  var body: some View {
+    Button(action: action) {
+      HStack(spacing: 8) {
+        Text(title).font(.system(size: 13, weight: .semibold))
+        Spacer(minLength: 8)
+        if let sub { Text(sub).font(.system(size: 11)).foregroundStyle(.white.opacity(0.4)) }
+        WSwitch(on: on)
+      }
+      .frame(height: height)
+      .contentShape(Rectangle())
+      .opacity(disabled ? 0.5 : 1)
+    }
+    .buttonStyle(.plain)
+    .disabled(disabled)
+  }
+}
+
+/// Сегменты: фон white 6% r12, отступ 2; сегмент h28 r10, выбранный — white 14%.
+struct WSegment: View {
+  let options: [(id: String, title: String)]
+  let selected: String
+  var bottom: CGFloat = 12
+  let pick: (String) -> Void
+  @Namespace private var ns
+  var body: some View {
+    HStack(spacing: 2) {
+      ForEach(options, id: \.id) { o in
+        let on = o.id == selected
+        Button { pick(o.id) } label: {
+          Text(o.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(on ? 1 : 0.55)).lineLimit(1)
+            .frame(maxWidth: .infinity, minHeight: 28, maxHeight: 28)
+            .background {
+              if on {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                  .fill(Color.white.opacity(0.14).shadow(.inner(color: .white.opacity(0.1), radius: 0, x: 0, y: 1)))
+                  .matchedGeometryEffect(id: "seg", in: ns)
+              }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+      }
+    }
+    .padding(2)
+    .background(UnevenRoundedRectangle(cornerRadii: .init(topLeading: 12, bottomLeading: bottom, bottomTrailing: bottom, topTrailing: 12), style: .continuous).fill(Color.white.opacity(0.06)))
+    .animation(T.spring(T.page), value: selected)
+  }
+}
+
+/// Карточка со строками и линиями между ними.
+struct WCard: View {
+  let rows: [AnyView]
+  var bottom: CGFloat = 12
+  var body: some View {
+    VStack(spacing: 0) {
+      ForEach(Array(rows.enumerated()), id: \.offset) { i, r in
+        if i > 0 { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1) }
+        r
+      }
+    }
+    .padding(.horizontal, 12)
+    .padding(.vertical, 2)
+    .background(UnevenRoundedRectangle(cornerRadii: .init(topLeading: 12, bottomLeading: bottom, bottomTrailing: bottom, topTrailing: 12), style: .continuous).fill(Color.white.opacity(0.06)))
+  }
+}
+
+struct WidgetSettings: View {
+  var store: WidgetStore
+  let model: IslandModel
+  let scroll: Bool
+  let h: CGFloat
+
+  static func rowCount(_ c: WidgetConfig) -> Int {
+    switch c.kind {
+    case .crypto: 2
+    case .rate: 4
+    case .weather: c.size == .full ? 2 : 1
+    case .load: 0
+    case .custom: c["type"] == "number" && c.size == .full ? 4 : 3
+    case .clocks: 3
+    case .sun: 1
+    case .countdown: 3
+    case .pr: 2
+    case .calendar: 0
+    }
+  }
+
+  static func sizeChoice(_ c: WidgetConfig) -> Bool { !(c.kind == .custom && c["type"] == "image") }
+  static func card(_ n: Int) -> CGFloat { n == 0 ? 0 : 4 + CGFloat(n) * 36 + CGFloat(n - 1) }
+  static func options(_ c: WidgetConfig) -> CGFloat { 4 + (sizeChoice(c) ? 48 + 1 : 0) + 40 }
+
+  static func height(_ c: WidgetConfig) -> CGFloat {
+    let n = rowCount(c)
+    return WidgetLayout.tileHeight(c) + 8 + (n > 0 ? card(n) + 8 : 0) + (c.kind == .custom ? 32 + 8 : 0) + options(c) + 8 + 36
+  }
+
+  var body: some View {
+    if let c = store.draft {
+      VStack(spacing: 8) {
+        ScrollView(.vertical) { form(c) }
+          .scrollIndicators(.never)
+          .scrollDisabled(!scroll)
+          .frame(height: max(0, h - 44))
+          .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        buttons(c)
+      }
+      .frame(width: WidgetLayout.width, height: h, alignment: .top)
+    }
+  }
+
+  private func form(_ c: WidgetConfig) -> some View {
+    let full = c.effectiveSize == .full
+    let rows = params(c)
+    return VStack(spacing: 8) {
+      // Живой предпросмотр: та же плитка, что встанет на вкладку.
+      WidgetTile(cfg: c)
+        .frame(width: full ? WidgetLayout.width : WidgetLayout.halfW, height: WidgetLayout.tileHeight(c))
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.06)))
+        .frame(maxWidth: .infinity)
+      if !rows.isEmpty { WCard(rows: rows) }
+      if c.kind == .custom {
+        WSegment(options: [("number", L("Число")), ("text", L("Текст")), ("image", L("Картинка"))], selected: c["type"].isEmpty ? "number" : c["type"]) { t in
+          model.holdOpen()
+          store.edit { $0["type"] = t }
+          if let d = store.draft { ShortcutFeed.shared.run(d) }
+        }
+        .frame(height: 32)
+      }
+      WCard(rows: optionRows(c))
+    }
+  }
+
+  private func set(_ k: String, _ v: String) { model.holdOpen(); store.edit { $0[k] = v } }
+
+  private func field(_ k: String) -> Binding<String> {
+    Binding(get: { store.draft?[k] ?? "" }, set: { v in store.edit { $0[k] = v } })
+  }
+
+  private func params(_ c: WidgetConfig) -> [AnyView] {
+    var rows: [AnyView] = []
+    switch c.kind {
+    case .crypto:
+      // Монет сотни — список с поиском; валют у монеты две-три — системное меню.
+      rows.append(AnyView(WRow(title: L("Монета"), value: WCoins.name(c["coin"])) { model.holdOpen(); store.openPicker(.coin) }))
+      rows.append(AnyView(WRow(title: L("Валюта"), value: c["cur"]) {
+        WMenuTarget.shared.pop(WCoins.quotes(c["coin"]).map { cur in (cur, cur == c["cur"], { set("cur", cur) }) })
+      }))
+    case .rate:
+      // Любая валюта к любой: до трёх валют и одна, в которой считаем.
+      // Три валюты всегда: плитка в половину показывает первую, широкая и чип в плеере — все.
+      let keys = ["cur", "cur2", "cur3"]
+      let names = [L("Валюта"), L("Вторая"), L("Третья")]
+      for (i, k) in keys.enumerated() {
+        rows.append(AnyView(WRow(title: names[i], value: WCurrencies.name(c[k])) { model.holdOpen(); store.openPicker(.currency(k)) }))
+      }
+      rows.append(AnyView(WRow(title: L("Цена в"), value: WCurrencies.name(WRate.to(c))) { model.holdOpen(); store.openPicker(.currency("to")) }))
+    case .weather:
+      rows.append(AnyView(WRow(title: L("Город"), value: WWeather.city(c)) { model.holdOpen(); store.openPicker(.city) }))
+      if c.size == .full {
+        rows.append(AnyView(WToggleRow(title: L("Прогноз по часам"), on: c["hours"] == "1", height: 36) { set("hours", c["hours"] == "1" ? "" : "1") }))
+      }
+    case .load: break
+    case .custom:
+      rows.append(AnyView(WRow(title: L("Команда"), value: c["cmd"].isEmpty ? L("выбрать") : c["cmd"]) { model.holdOpen(); store.openPicker(.shortcut) }))
+      rows.append(AnyView(WFieldRow(title: L("Подпись"), prompt: L("как назвать"), text: field("label"))))
+      let every = Int(c["every"]) ?? 15
+      rows.append(AnyView(WRow(title: L("Запускать"), value: Self.every(every)) {
+        WMenuTarget.shared.pop([5, 15, 30, 60, 180].map { m in (Self.every(m), m == every, { set("every", "\(m)") }) })
+      }))
+      if c["type"] == "number" && c.size == .full {
+        rows.append(AnyView(WFieldRow(title: L("Цель"), prompt: L("необязательно"), text: field("goal"))))
+      }
+    case .clocks:
+      // Три города всегда: плитка в половину показывает первый, широкая и чип в плеере — все.
+      let keys = ["tz1", "tz2", "tz3"]
+      let names = [L("Город"), L("Второй"), L("Третий")]
+      for (i, k) in keys.enumerated() {
+        rows.append(AnyView(WRow(title: names[i], value: WFmt.city(c[k])) { model.holdOpen(); store.openPicker(.zone(k)) }))
+      }
+    case .sun:
+      rows.append(AnyView(WRow(title: L("Город"), value: WWeather.city(c)) { model.holdOpen(); store.openPicker(.city) }))
+    case .countdown:
+      rows.append(AnyView(WFieldRow(title: L("Название"), prompt: L("чего ждём"), text: field("title"))))
+      rows.append(AnyView(WDateRow(title: L("Дата"), iso: c["date"]) { v in store.edit { $0["date"] = v } }))
+      rows.append(AnyView(WDateRow(title: L("Считать с"), iso: c["from"]) { v in store.edit { $0["from"] = v } }))
+    case .pr:
+      rows.append(AnyView(WFieldRow(title: L("Репозиторий"), prompt: L("owner/repo или ссылка на PR"), text: field("repo"))))
+      rows.append(AnyView(WFieldRow(title: L("Номер"), prompt: "42", text: field("num"))))
+    case .calendar: break
+    }
+    return rows
+  }
+
+  static func every(_ m: Int) -> String {
+    switch m {
+    case 60: L("каждый час")
+    case 180: L("каждые 3 часа")
+    default: L("каждые %d минут", m)
+    }
+  }
+
+  private func optionRows(_ c: WidgetConfig) -> [AnyView] {
+    var rows: [AnyView] = []
+    if Self.sizeChoice(c) {
+      rows.append(AnyView(
+        HStack(spacing: 8) {
+          Text(L("Размер")).font(.system(size: 13, weight: .semibold))
+          Spacer(minLength: 8)
+          WSegment(options: [("half", L("Половина")), ("full", L("Вся ширина"))], selected: c.size.rawValue) { v in
+            model.holdOpen()
+            store.edit { $0.size = v == "full" ? .full : .half }
+          }
+          .frame(width: 190, height: 32)
+        }
+        .frame(height: 48)
+      ))
+    }
+    // В полосе — до трёх виджетов: четвёртый не включить.
+    let saved = store.items.first { $0.id == c.id }?.strip ?? false
+    let busy = !c.strip && !saved && store.stripFull
+    rows.append(AnyView(WToggleRow(title: L("В полосе плеера"), sub: busy ? L("занято 3 из 3") : nil, on: c.strip, disabled: busy) {
+      store.edit { $0.strip.toggle() }
+    }))
+    return rows
+  }
+
+  private func buttons(_ c: WidgetConfig) -> some View {
+    HStack(spacing: 8) {
+      if store.draftNew {
+        WBigButton(title: L("Добавить"), primary: true, radii: .init(topLeading: 12, bottomLeading: T.rInner, bottomTrailing: T.rInner, topTrailing: 12)) {
+          model.holdOpen(); store.saveDraft()
+        }
+      } else {
+        WBigButton(title: L("Удалить"), primary: false, radii: .init(topLeading: 12, bottomLeading: T.rInner, bottomTrailing: 12, topTrailing: 12)) {
+          model.holdOpen(); store.remove(c.id)
+        }
+        WBigButton(title: L("Сохранить"), primary: true, radii: .init(topLeading: 12, bottomLeading: 12, bottomTrailing: T.rInner, topTrailing: 12)) {
+          model.holdOpen(); store.saveDraft()
+        }
+      }
+    }
+    .frame(height: 36)
+  }
+}
+
+struct WBigButton: View {
+  let title: String
+  let primary: Bool
+  let radii: RectangleCornerRadii
+  let action: () -> Void
+  @State private var hover = false
+  var body: some View {
+    Button(action: action) {
+      Text(title).font(.system(size: 13, weight: .semibold))
+        .foregroundStyle(primary ? Color.black : WFmt.red)
+        .frame(maxWidth: .infinity, minHeight: 36, maxHeight: 36)
+        .background(UnevenRoundedRectangle(cornerRadii: radii, style: .continuous).fill(primary ? Color.white.opacity(hover ? 0.9 : 1) : Color.white.opacity(hover ? 0.1 : 0.06)))
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(PressStyle(scale: 0.97))
+    .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+  }
+}
+
+// MARK: - Список с поиском
+
+struct WidgetPickerView: View {
+  var store: WidgetStore
+  @State private var text = ""
+  @FocusState private var focused: Bool
+
+  var body: some View {
+    let p = store.picker
+    let rows = p?.rows ?? []
+    let scroll = Self.total(rows) > 5 * 47
+    VStack(spacing: 8) {
+      HStack(spacing: 8) {
+        Solar("magnifer-linear", size: 16).opacity(0.5)
+        TextField("", text: $text, prompt: Text(p?.prompt ?? "").foregroundStyle(.white.opacity(0.3)))
+          .textFieldStyle(.plain)
+          .font(.system(size: 13))
+          .foregroundStyle(.white.opacity(0.9))
+          .tint(.white)
+          .focused($focused)
+      }
+      .padding(.horizontal, 12)
+      .frame(height: 34)
+      .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.08)))
+
+      Group {
+        if rows.isEmpty {
+          Text(emptyText(p)).font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.45))
+            .multilineTextAlignment(.center).padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 47, maxHeight: 47)
+        } else {
+          ScrollView(.vertical) {
+            LazyVStack(spacing: 0) {
+              ForEach(rows) { r in
+                if r.header {
+                  Text(r.title).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.4))
+                    .padding(.horizontal, 12).padding(.top, 6)
+                    .frame(maxWidth: .infinity, minHeight: Self.headerH, maxHeight: Self.headerH, alignment: .leading)
+                } else {
+                  WPickRow(row: r, icon: icon(p)) { store.choose(r) }
+                }
+              }
+            }
+          }
+          .scrollIndicators(.never)
+          .scrollDisabled(!scroll)
+          .contentMargins(.bottom, scroll ? T.pad : 0, for: .scrollContent)
+          // Новый запрос — список снова с начала.
+          .id(p?.query ?? "")
+        }
+      }
+      // Длинный список идёт до самого низа острова (как полка): его режет край острова, а не чёрное поле.
+      .frame(height: Self.listHeight(rows) + (scroll ? T.pad : 0))
+      .background(Color.white.opacity(0.06))
+      .clipShape(UnevenRoundedRectangle(cornerRadii: .init(topLeading: 12, bottomLeading: scroll ? 0 : T.rInner, bottomTrailing: scroll ? 0 : T.rInner, topTrailing: 12), style: .continuous))
+    }
+    .frame(width: WidgetLayout.width, height: 34 + 8 + Self.listHeight(rows), alignment: .top)
+    .onChange(of: text) { _, t in store.search(t) }
+    .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { focused = true } }
+  }
+
+  static let headerH: CGFloat = 30
+  private static func total(_ rows: [WidgetPicker.Row]) -> CGFloat { rows.reduce(0) { $0 + ($1.header ? headerH : 47) } }
+  /// Высота списка: по строкам, но не выше пяти — дальше прокрутка.
+  static func listHeight(_ rows: [WidgetPicker.Row]) -> CGFloat { max(47, min(5 * 47, total(rows))) }
+
+  private func icon(_ p: WidgetPicker?) -> String {
+    switch p?.kind {
+    case .shortcut: "layers-minimalistic-bold"
+    case .zone: "clock-circle-bold"
+    default: "map-point-bold"
+    }
+  }
+
+  private func emptyText(_ p: WidgetPicker?) -> String {
+    if p?.loading == true { return p?.kind == .shortcut ? L("Читаю список команд") : L("Ищу") }
+    if p?.kind == .coin { return L("Такой монеты на Coinbase нет") }
+    if p?.kind == .shortcut { return ShortcutFeed.shared.names.isEmpty ? L("Команд нет. Собери её в приложении «Команды».") : L("Ничего не найдено") }
+    return L("Ничего не найдено")
+  }
+}
+
+private struct WPickRow: View {
+  let row: WidgetPicker.Row
+  let icon: String
+  let action: () -> Void
+  @State private var hover = false
+  var body: some View {
+    Button(action: action) {
+      HStack(spacing: 10) {
+        if row.logo.isEmpty { WBadge(icon: icon, size: 26) } else { WLogo(name: row.logo, size: 26) }
+        VStack(alignment: .leading, spacing: 1) {
+          Text(row.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+          if !row.sub.isEmpty { Text(row.sub).font(.system(size: 11)).foregroundStyle(.white.opacity(0.5)).lineLimit(1) }
+        }
+        Spacer(minLength: 4)
+        if row.on { Solar("check-circle-bold", size: 20) }
+      }
+      .padding(.horizontal, 12)
+      .frame(height: 47)
+      .background(Color.white.opacity(hover ? 0.06 : 0))
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .onHover { h in hover = h }
+  }
+}
+
+// MARK: - Детали (нажатие на плитку)
+
+struct WidgetDetail: View {
+  var store: WidgetStore
+
+  static func height(_ c: WidgetConfig) -> CGFloat {
+    switch c.kind {
+    case .crypto: 207 + 8 + 32
+    case .weather: 143 + 8 + 73
+    case .load: 73 + 8 + WLoadList.h + 8 + 32
+    default: 100
+    }
+  }
+
+  var body: some View {
+    if let c = store.detailItem {
+      VStack(spacing: 8) {
+        switch c.kind {
+        case .crypto: crypto(c)
+        case .weather: weather(c)
+        case .load: load
+        default: EmptyView()
+        }
+      }
+      .frame(width: WidgetLayout.width, alignment: .top)
+    }
+  }
+
+  private var low: UnevenRoundedRectangle {
+    UnevenRoundedRectangle(cornerRadii: .init(topLeading: 12, bottomLeading: T.rInner, bottomTrailing: T.rInner, topTrailing: 12), style: .continuous)
+  }
+  private var card: RoundedRectangle { RoundedRectangle(cornerRadius: 12, style: .continuous) }
+
+  @ViewBuilder private func crypto(_ c: WidgetConfig) -> some View {
+    let key = CryptoFeed.key(c)
+    let cur = c["cur"].isEmpty ? "USD" : c["cur"]
+    let q = CryptoFeed.shared.quotes[key]
+    let period = store.period
+    let hist = period == "day" ? q?.series : CryptoFeed.shared.history[key + "|" + period]
+    let base = period == "day" ? q?.open : hist?.first
+    let price = q?.price
+    let diff = price.flatMap { p in base.map { p - $0 } }
+    let pct = diff.flatMap { d in base.map { $0 > 0 ? d / $0 * 100 : 0 } }
+    let color: Color = diff.map { $0 >= 0 ? WFmt.green : WFmt.red } ?? .white.opacity(0.5)
+    let since = period == "day" ? L("за сутки") : period == "week" ? L("за неделю") : period == "month" ? L("за месяц") : L("за год")
+    let lo = period == "day" ? q?.low : hist?.min(), hi = period == "day" ? q?.high : hist?.max()
+    VStack(alignment: .leading, spacing: 0) {
+      HStack(alignment: .top) {
+        VStack(alignment: .leading, spacing: 2) {
+          Text(price.map { WFmt.money($0, cur) } ?? "—").font(.system(size: 28, weight: .bold)).wDigits().frame(height: 34)
+          Text(diff.map { WCrypto.change($0, cur, price: price ?? 0) + " " + since } ?? L("загружаю")).font(.system(size: 12, weight: .medium)).foregroundStyle(color).wDigits().frame(height: 15)
+        }
+        Spacer(minLength: 4)
+        if let pct { WPill(text: WFmt.pct(pct), color: color).padding(.top, 5) }
+      }
+      WChart(values: hist ?? [], base: base, color: color)
+        .frame(height: 84)
+        .padding(.top, 10)
+      WAxis(labels: WCrypto.axis(period, now: Date())).padding(.top, 5)
+      HStack {
+        Text(q?.source ?? "Coinbase")
+        Spacer()
+        if let lo, let hi { Text(L("мин %@ · макс %@", WFmt.money(lo, cur), WFmt.money(hi, cur))).wDigits() }
+      }
+      .font(.system(size: 11)).foregroundStyle(.white.opacity(0.45))
+      .frame(height: 13)
+      .padding(.top, 8)
+    }
+    .padding(12)
+    .frame(width: WidgetLayout.width, height: 207, alignment: .top)
+    .background(card.fill(Color.white.opacity(0.06)))
+    .onAppear { CryptoFeed.shared.loadHistory(key, period: period) }
+
+    WSegment(options: [("day", L("День")), ("week", L("Неделя")), ("month", L("Месяц")), ("year", L("Год"))], selected: period, bottom: T.rInner) { p in
+      withAnimation(T.spring(T.contentIn)) { store.period = p }
+      CryptoFeed.shared.loadHistory(key, period: p)
+    }
+    .frame(height: 32)
+  }
+
+  @ViewBuilder private func weather(_ c: WidgetConfig) -> some View {
+    let w = WWeather.data(c)
+    let city = WWeather.city(c)
+    VStack(alignment: .leading, spacing: 0) {
+      HStack(alignment: .center, spacing: 10) {
+        Solar(w.map { WeatherFeed.icon($0.code, day: $0.isDay) } ?? "cloud-bold", size: 34)
+        VStack(alignment: .leading, spacing: 0) {
+          Text(w.map { WFmt.temp($0.temp) } ?? "—").font(.system(size: 24, weight: .bold)).wDigits()
+          Text(w.map { city + ", " + WeatherFeed.text($0.code) } ?? city).font(.system(size: 11)).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
+        }
+        Spacer(minLength: 4)
+        if let w {
+          Text("↑ " + WFmt.temp(w.hi) + "  ↓ " + WFmt.temp(w.lo)).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.7)).wDigits()
+        }
+      }
+      .frame(height: 46)
+      Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1).padding(.top, 11)
+      Group { if let w { WHours(w: w) } else { Color.clear } }
+        .frame(height: 62)
+        .padding(.top, 11)
+    }
+    .padding(.horizontal, 12)
+    .frame(width: WidgetLayout.width, height: 143)
+    .background(card.fill(Color.white.opacity(0.06)))
+
+    let aqi = w?.aqi
+    let air = aqi.map { WeatherFeed.air($0) }
+    VStack(alignment: .leading, spacing: 0) {
+      HStack {
+        Text(L("Качество воздуха")).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.7))
+        Spacer()
+        Text(aqi.map { "\($0), " + (air?.0 ?? "") } ?? "—").font(.system(size: 12, weight: .semibold)).foregroundStyle(air?.1 ?? .white.opacity(0.5))
+      }
+      .frame(height: 15)
+      WBar(value: Double(aqi ?? 0) / 200, color: air?.1 ?? .white).padding(.top, 8)
+      HStack {
+        Text(w?.pm25.map { L("PM2.5 %@ мкг/м³", WFmt.num($0, digits: 0)) } ?? "").font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
+        Spacer()
+        Text(L("данные Open-Meteo")).font(.system(size: 10)).foregroundStyle(.white.opacity(0.35))
+      }
+      .frame(height: 13)
+      .padding(.top, 8)
+    }
+    .padding(.horizontal, 12)
+    .frame(width: WidgetLayout.width, height: 73)
+    .background(low.fill(Color.white.opacity(0.06)))
+  }
+
+  @ViewBuilder private var load: some View {
+    let s = SystemLoad.shared
+    let (net, unit) = WFmt.speed(s.down)
+    let (upv, _) = WFmt.speed(s.up, like: s.down)
+    HStack(alignment: .top, spacing: 14) {
+      column(L("ЦП"), "\(Int((s.cpu * 100).rounded()))", "00", "%", s.cpu)
+      column(L("Память"), "\(Int((s.mem * 100).rounded()))", "00", "%", s.mem)
+      column(L("Сеть"), net, "0,0", unit, s.netBar, note: "↑ " + upv)
+    }
+    .padding(.horizontal, 12)
+    .frame(width: WidgetLayout.width, height: 73)
+    .background(card.fill(Color.white.opacity(0.06)))
+
+    // Что именно нагружает: приложения по памяти или по процессору (Alex, 20.12).
+    WLoadList(sort: store.loadSort)
+
+    WSegment(options: [("mem", L("Память")), ("cpu", L("Процессор"))], selected: store.loadSort, bottom: T.rInner) { v in
+      withAnimation(WidgetStore.roll) { store.loadSort = v }
+    }
+    .frame(height: 32)
+  }
+
+  private func column(_ label: String, _ value: String, _ sample: String, _ unit: String, _ bar: Double, note: String? = nil) -> some View {
+    VStack(alignment: .leading, spacing: 0) {
+      HStack(spacing: 0) {
+        Text(label).wLabel()
+        Spacer(minLength: 2)
+        if let note { Text(note).wNote().wDigits() }
+      }
+      .frame(height: 13)
+      HStack(alignment: .firstTextBaseline, spacing: 3) {
+        WSlot(text: value, sample: sample).font(.system(size: 17, weight: .bold)).wDigits()
+        Text(unit).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.5)).lineLimit(1).fixedSize()
+      }
+      .frame(height: 21).padding(.top, 2)
+      WBar(value: bar).padding(.top, 5)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  private func info(_ title: String, _ value: String) -> some View {
+    HStack {
+      Text(title).font(.system(size: 13, weight: .semibold))
+      Spacer(minLength: 8)
+      Text(value).font(.system(size: 13)).foregroundStyle(.white.opacity(0.5)).wDigits().lineLimit(1)
+    }
+    .frame(height: 36)
+  }
+}
+
+/// Детали нагрузки: пять приложений, которые больше всех занимают память или процессор.
+struct WLoadList: View {
+  static let rows = 5
+  static let h: CGFloat = 12 + 15 + 8 + CGFloat(rows) * 26 + 8
+  let sort: String
+
+  private static var icons: [String: NSImage?] = [:]
+  /// Значок приложения — если оно запущено под этим именем; у системных процессов его нет.
+  private static func icon(_ p: SystemLoad.Proc) -> NSImage? {
+    if let i = icons[p.name] { return i }
+    let app = NSRunningApplication(processIdentifier: p.pid)
+      ?? NSWorkspace.shared.runningApplications.first { $0.localizedName == p.name || $0.executableURL?.lastPathComponent == p.name }
+    let i = app?.activationPolicy == .prohibited ? nil : app?.icon
+    icons[p.name] = i
+    return i
+  }
+
+  static func size(_ bytes: Double) -> String {
+    let gb = bytes / 1_073_741_824
+    return gb >= 1 ? L("%@ ГБ", WFmt.num(gb, digits: 1)) : L("%@ МБ", WFmt.num(bytes / 1_048_576, digits: 0))
+  }
+
+  var body: some View {
+    let s = SystemLoad.shared
+    let mem = sort != "cpu"
+    let list = Array(s.procs.sorted { mem ? $0.mem > $1.mem : $0.cpu > $1.cpu }.prefix(Self.rows))
+    let top = max(list.first.map { mem ? $0.mem : $0.cpu } ?? 1, 0.0001)
+    VStack(alignment: .leading, spacing: 0) {
+      HStack {
+        Text(mem ? L("Что занимает память") : L("Что грузит процессор")).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.7))
+        Spacer(minLength: 8)
+        Text(mem ? L("%@ из %@ ГБ", WFmt.num(s.memUsed / 1_073_741_824, digits: 1), WFmt.num(s.memTotal / 1_073_741_824, digits: 0))
+             : "\(Int((s.cpu * 100).rounded())) %")
+          .font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.5)).wDigits()
+      }
+      .frame(height: 15)
+      if list.isEmpty {
+        Text(L("загружаю")).wSub().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+      } else {
+        VStack(spacing: 0) {
+          ForEach(list) { p in
+            let v = mem ? p.mem : p.cpu
+            HStack(spacing: 8) {
+              if let i = Self.icon(p) {
+                Image(nsImage: i).resizable().interpolation(.high).frame(width: 16, height: 16)
+              } else {
+                WBadge(icon: "cpu-bold", size: 16)
+              }
+              Text(p.name).font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.9)).lineLimit(1)
+              Spacer(minLength: 8)
+              WBar(value: v / top).frame(width: 56)
+              WSlot(text: mem ? Self.size(p.mem) : WFmt.num(p.cpu, digits: p.cpu >= 10 ? 0 : 1) + " %", sample: mem ? Self.size(88.8 * 1_073_741_824) : "00,0 %")
+                .font(.system(size: 12, weight: .semibold)).wDigits()
+            }
+            .frame(height: 26)
+          }
+        }
+        .padding(.top, 8)
+      }
+    }
+    .padding(.horizontal, 12).padding(.top, 12)
+    .frame(width: WidgetLayout.width, height: Self.h, alignment: .top)
+    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.06)))
+  }
+}
+
+// MARK: - Полоса под плеером
+
+/// До трёх чипов под кнопками плеера; нажатие открывает под чипом лист — ту же плитку во всю ширину.
+struct WidgetStrip: View {
+  @Bindable var model: IslandModel
+  var store = WidgetStore.shared
+
+  /// Что показывает лист под чипом: широкая плитка, у погоды — с прогнозом по часам.
+  static func sheetConfig(_ c: WidgetConfig) -> WidgetConfig {
+    var s = c
+    s.size = .full
+    if c.kind == .weather { s["hours"] = "1" }
+    return s
+  }
+  static func sheetHeight(_ c: WidgetConfig) -> CGFloat { WidgetLayout.tileHeight(sheetConfig(c)) }
+
+  var body: some View {
+    let items = store.strip
+    let open = store.stripOpen.flatMap { id in items.first { $0.id == id } }
+    let low = UnevenRoundedRectangle(cornerRadii: .init(topLeading: 12, bottomLeading: T.rInner, bottomTrailing: T.rInner, topTrailing: 12), style: .continuous)
+    VStack(spacing: 8) {
+      HStack(spacing: 8) {
+        ForEach(Array(items.enumerated()), id: \.element.id) { i, c in
+          WidgetChip(cfg: c, count: items.count, on: open?.id == c.id,
+                     bl: open == nil && i == 0 ? T.rInner : 12, br: open == nil && i == items.count - 1 ? T.rInner : 12) {
+            // Чип ведёт в сам виджет; лист под чипом больше не открываем (Alex, 20.12).
+            model.openWidget(c)
+          }
+        }
+      }
+      .frame(height: 32)
+      if let open {
+        let s = Self.sheetConfig(open)
+        WidgetTile(cfg: s)
+          .frame(width: WidgetLayout.width, height: WidgetLayout.tileHeight(s))
+          .background(low.fill(Color.white.opacity(0.06)))
+          .id(open.id)
+          .transition(.islandContent)
+      }
+    }
+    .frame(width: WidgetLayout.width, alignment: .top)
+    .foregroundStyle(.white)
+    .onAppear { store.show("strip", true) }
+    .onDisappear { store.show("strip", false) }
+  }
+}
+
+struct WidgetChip: View {
+  let cfg: WidgetConfig
+  let count: Int
+  let on: Bool
+  let bl: CGFloat
+  let br: CGFloat
+  let action: () -> Void
+  @State private var hover = false
+
+  var body: some View {
+    let shape = UnevenRoundedRectangle(cornerRadii: .init(topLeading: 12, bottomLeading: bl, bottomTrailing: br, topTrailing: 12), style: .continuous)
+    Button(action: action) {
+      content
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, minHeight: 32, maxHeight: 32)
+        .background(shape.fill(Color.white.opacity(on ? 0.14 : hover ? 0.1 : 0.06)))
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(PressStyle(scale: 0.96))
+    .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+    .islandTip(cfg.kind.title)
+  }
+
+  @ViewBuilder private var content: some View {
+    if count == 1 { single } else { compact }
+  }
+
+  private func val(_ s: String, _ color: Color = .white) -> some View {
+    Text(s).font(.system(size: 13, weight: .semibold)).foregroundStyle(color).wDigits().lineLimit(1)
+  }
+  private func dim(_ s: String, _ color: Color = .white.opacity(0.5)) -> some View {
+    Text(s).font(.system(size: 11, weight: .semibold)).foregroundStyle(color).wDigits().lineLimit(1)
+  }
+
+  /// Один чип занимает всю ширину полосы — показываем всё главное, а не одно число (Alex, 20.12).
+  @ViewBuilder private var single: some View {
+    let now = WidgetStore.shared.now
+    switch cfg.kind {
+    case .crypto:
+      let q = CryptoFeed.shared.quotes[CryptoFeed.key(cfg)]
+      let cur = cfg["cur"].isEmpty ? "USD" : cfg["cur"]
+      let color = WCrypto.color(q)
+      HStack(spacing: 6) {
+        WLogo(name: WCoins.logo(cfg["coin"]), size: 16)
+        val(q.map { WFmt.money($0.price, cur) } ?? "—")
+        if let q {
+          dim(WFmt.pct(q.change) + " " + L("за сутки"), color)
+          Spacer(minLength: 6)
+          WChart(values: q.series, color: color, line: 1.25, area: false, dot: false).frame(width: 72, height: 14)
+        }
+      }
+    case .rate:
+      let to = WRate.to(cfg)
+      // В чипе места хватает на все три валюты, даже если плитка в половину (Alex, 20.12).
+      let curs = WRate.curs(cfg, max: 3)
+      if curs.count > 1 {
+        HStack(spacing: 0) {
+          ForEach(Array(curs.enumerated()), id: \.offset) { _, c in
+            HStack(spacing: 5) {
+              WLogo(name: WCurrencies.flag(c), size: 16)
+              val(RatesFeed.shared.rates[WRate.pair(c, to)].map { WRate.value($0) } ?? "—")
+              dim(WCurrencies.unit(to)).layoutPriority(-1)
+            }
+            .frame(maxWidth: .infinity)
+          }
+        }
+      } else {
+        let r = RatesFeed.shared.rates[WRate.pair(curs[0], to)]
+        HStack(spacing: 6) {
+          WLogo(name: WCurrencies.flag(curs[0]), size: 16)
+          val(r.map { WRate.value($0) } ?? "—")
+          dim(WCurrencies.unit(to))
+          if let (t, col) = WRate.delta(r) { dim(t, col) }
+          Spacer(minLength: 6)
+          if let r { dim(WRate.asOf(r.date), .white.opacity(0.35)).layoutPriority(-1) }
+        }
+      }
+    case .weather:
+      let w = WWeather.data(cfg)
+      HStack(spacing: 6) {
+        Solar(w.map { WeatherFeed.icon($0.code, day: $0.isDay) } ?? "cloud-bold", size: 16)
+        val(w.map { WFmt.temp($0.temp) } ?? "—")
+        dim(w.map { WWeather.city(cfg) + ", " + WeatherFeed.text($0.code) } ?? WWeather.city(cfg)).layoutPriority(-1)
+        Spacer(minLength: 6)
+        if let w {
+          dim("↑ " + WFmt.temp(w.hi) + " ↓ " + WFmt.temp(w.lo), .white.opacity(0.7))
+          if let a = w.aqi {
+            Circle().fill(WeatherFeed.air(a).1).frame(width: 6, height: 6).padding(.leading, 4)
+            dim("\(a)", .white)
+          }
+        }
+      }
+    case .load:
+      let s = SystemLoad.shared
+      let (net, unit) = WFmt.speed(s.down)
+      // Значения стоят в гнёздах постоянной ширины: цифры меняются, а подписи и полосы не ездят.
+      HStack(spacing: 0) {
+        meter(L("ЦП"), "\(Int((s.cpu * 100).rounded())) %", "00 %", s.cpu)
+        Spacer(minLength: 4)
+        meter(L("память"), "\(Int((s.mem * 100).rounded())) %", "00 %", s.mem)
+        Spacer(minLength: 4)
+        meter(L("сеть"), net + " " + unit, "0,0 " + L("МБ/с"), s.netBar)
+      }
+    case .clocks:
+      let zones = [cfg["tz1"], cfg["tz2"], cfg["tz3"]].filter { !$0.isEmpty }
+      if zones.count > 1 {
+        HStack(spacing: 0) {
+          ForEach(Array(zones.enumerated()), id: \.offset) { _, z in
+            HStack(spacing: 5) {
+              dim(WFmt.city(z)).layoutPriority(-1)
+              val(TimeZone(identifier: z).map { WFmt.clock(now, zone: $0) } ?? "—")
+            }
+            .frame(maxWidth: .infinity)
+          }
+        }
+      } else {
+        let z = zones[0]
+        HStack(spacing: 6) {
+          Solar("clock-circle-bold", size: 16)
+          val(TimeZone(identifier: z).map { WFmt.clock(now, zone: $0) } ?? "—")
+          dim(WFmt.city(z))
+          Spacer(minLength: 6)
+          dim(WFmt.offsetShort(z, now: now), .white.opacity(0.35)).layoutPriority(-1)
+        }
+      }
+    case .sun:
+      let w = WWeather.data(cfg)
+      let info = w.flatMap { WSun.info($0, now: now) }
+      let zone = w?.zone ?? .current
+      HStack(spacing: 6) {
+        Solar("sunrise-bold", size: 16, color: .white.opacity(0.6))
+        val(info.map { WFmt.clock($0.sunrise, zone: zone) } ?? "—")
+        Solar("sunset-bold", size: 16, color: WFmt.yellow).padding(.leading, 6)
+        val(info.map { WFmt.clock($0.sunset, zone: zone) } ?? "—")
+        Spacer(minLength: 6)
+        if let info { dim(info.day ? L("до заката %@", WFmt.span(info.left)) : L("до восхода %@", WFmt.span(info.left))).layoutPriority(-1) }
+      }
+    case .countdown:
+      let info = WCountdown.info(cfg, now: now)
+      let n = max(0, info?.left ?? 0)
+      HStack(spacing: 6) {
+        Solar("hourglass-bold", size: 16)
+        val(info == nil ? "—" : "\(n) " + WFmt.days(n))
+        dim(cfg["title"]).layoutPriority(-1)
+        Spacer(minLength: 6)
+        if let info { dim(L("до %@", WFmt.day(info.target)), .white.opacity(0.35)) }
+      }
+    case .pr:
+      let pr = GitHubFeed.key(cfg).flatMap { GitHubFeed.shared.prs[$0] }
+      let st = pr.map { WPR.status($0) }
+      // Статус, счёт проверок, одобрения; имя PR — только если помещается целиком.
+      ViewThatFits(in: .horizontal) {
+        prLine(pr, st, name: true)
+        prLine(pr, st, name: false)
+      }
+    case .calendar:
+      let events = CalendarFeed.shared.events.filter { $0.end > now }
+      HStack(spacing: 6) {
+        Solar("calendar-bold", size: 16)
+        if events.isEmpty {
+          val(WCal.dateShort(now))
+          dim(WCal.empty).layoutPriority(-1)
+          Spacer(minLength: 0)
+        } else if events.count == 1, let e = events.first {
+          calEvent(e, now)
+          Spacer(minLength: 6)
+          dim(WCal.soon(e, now: now) ?? WCal.dateShort(now), .white.opacity(0.35)).fixedSize()
+        } else {
+          // Два ближайших события, каждому половина чипа.
+          ForEach(events.prefix(2)) { e in calEvent(e, now).frame(maxWidth: .infinity, alignment: .leading) }
+        }
+      }
+    case .custom:
+      let res = ShortcutFeed.shared.results[cfg.id]
+      let name = cfg["label"].isEmpty ? cfg["cmd"] : cfg["label"]
+      HStack(spacing: 6) {
+        Solar("layers-minimalistic-bold", size: 16)
+        if cfg["type"] == "image" {
+          val(name)
+        } else {
+          val(res?.text ?? "—")
+          dim(name).layoutPriority(-1)
+        }
+        Spacer(minLength: 6)
+        if let res { dim(WFmt.ago(res.at, now: now), .white.opacity(0.35)).layoutPriority(-2) }
+      }
+    }
+  }
+
+  /// Два-три чипа: иконка 16, значение 13 Semibold, второе значение 11 Semibold — пока чипов не больше двух.
+  @ViewBuilder private var compact: some View {
+    let now = WidgetStore.shared.now
+    let wide = count <= 2
+    switch cfg.kind {
+    case .crypto:
+      let q = CryptoFeed.shared.quotes[CryptoFeed.key(cfg)]
+      chip(AnyView(WLogo(name: WCoins.logo(cfg["coin"]), size: 16)), q.map { WFmt.money($0.price, cfg["cur"].isEmpty ? "USD" : cfg["cur"]) } ?? "—",
+           wide ? q.map { WFmt.pct($0.change) } : nil, WCrypto.color(q))
+    case .rate:
+      let to = WRate.to(cfg)
+      let curs = WRate.curs(cfg, max: wide ? 2 : 1)
+      if curs.count > 1 {
+        // Два чипа и широкий курс: помещаются две валюты.
+        HStack(spacing: 10) {
+          ForEach(Array(curs.enumerated()), id: \.offset) { _, c in
+            HStack(spacing: 5) {
+              WLogo(name: WCurrencies.flag(c), size: 16)
+              val(RatesFeed.shared.rates[WRate.pair(c, to)].map { WRate.value($0) } ?? "—")
+            }
+          }
+        }
+      } else {
+        let r = RatesFeed.shared.rates[WRate.pair(curs[0], to)]
+        chip(AnyView(WLogo(name: WCurrencies.flag(curs[0]), size: 16)), r.map { WRate.value($0) } ?? "—", wide ? WCurrencies.unit(to) : nil)
+      }
+    case .weather:
+      let w = WWeather.data(cfg)
+      chip(AnyView(Solar(w.map { WeatherFeed.icon($0.code, day: $0.isDay) } ?? "cloud-bold", size: 16)), w.map { WFmt.temp($0.temp) } ?? "—",
+           wide ? w?.aqi.map { L("воздух %d", $0) } : nil, w?.aqi.map { WeatherFeed.air($0).1 } ?? .white.opacity(0.5))
+    case .load:
+      let s = SystemLoad.shared
+      HStack(spacing: 6) {
+        Solar("cpu-bold", size: 16)
+        WSlot(text: "\(Int((s.cpu * 100).rounded())) %", sample: "00 %").font(.system(size: 13, weight: .semibold)).wDigits()
+        if wide { dim(L("память %d %%", Int((s.mem * 100).rounded()))).fixedSize() }
+      }
+    case .clocks:
+      let z = cfg["tz1"]
+      chip(AnyView(Solar("clock-circle-bold", size: 16)), TimeZone(identifier: z).map { WFmt.clock(now, zone: $0) } ?? "—", wide ? WFmt.city(z) : nil)
+    case .sun:
+      let w = WWeather.data(cfg)
+      let info = w.flatMap { WSun.info($0, now: now) }
+      chip(AnyView(Solar(info?.day == false ? "sunrise-bold" : "sunset-bold", size: 16, color: info?.day == false ? .white : WFmt.yellow)),
+           info.map { WFmt.clock($0.day ? $0.sunset : $0.sunrise, zone: w?.zone ?? .current) } ?? "—", wide ? (info?.day == false ? L("восход") : L("закат")) : nil)
+    case .countdown:
+      let n = max(0, WCountdown.info(cfg, now: now)?.left ?? 0)
+      chip(AnyView(Solar("hourglass-bold", size: 16)), "\(n) " + WFmt.days(n), wide ? cfg["title"] : nil)
+    case .pr:
+      let pr = GitHubFeed.key(cfg).flatMap { GitHubFeed.shared.prs[$0] }
+      let st = pr.map { WPR.status($0) }
+      chip(AnyView(Solar("github-bold", size: 16)), st?.0 ?? "PR", nil, .white.opacity(0.5), color: st?.1 ?? .white)
+    case .calendar:
+      let e = CalendarFeed.shared.events.first { $0.end > now }
+      chip(AnyView(Solar("calendar-bold", size: 16)), e.map { WCal.when($0, now: now) } ?? WCal.dateShort(now), wide ? e?.title : nil)
+    case .custom:
+      let res = ShortcutFeed.shared.results[cfg.id]
+      chip(AnyView(Solar("layers-minimalistic-bold", size: 16)), cfg["type"] == "image" ? (cfg["label"].isEmpty ? cfg["cmd"] : cfg["label"]) : (res?.text ?? "—"),
+           wide && cfg["type"] != "image" ? cfg["label"] : nil)
+    }
+  }
+
+  private func chip(_ icon: AnyView, _ value: String, _ extra: String?, _ extraColor: Color = .white.opacity(0.5), color: Color = .white) -> some View {
+    HStack(spacing: 6) {
+      icon
+      Text(value).font(.system(size: 13, weight: .semibold)).foregroundStyle(color).wDigits().lineLimit(1)
+      if let extra, !extra.isEmpty {
+        Text(extra).font(.system(size: 11, weight: .semibold)).foregroundStyle(extraColor).wDigits().lineLimit(1).layoutPriority(-1)
+      }
+    }
+  }
+
+  /// Событие в чипе: цветная черта календаря, время, название.
+  private func calEvent(_ e: CalendarFeed.Event, _ now: Date) -> some View {
+    HStack(spacing: 5) {
+      RoundedRectangle(cornerRadius: 1.5, style: .continuous).fill(e.color).frame(width: 3, height: 14)
+      val(WCal.when(e, now: now)).fixedSize()
+      dim(e.title)
+    }
+  }
+
+  private func prLine(_ pr: GitHubFeed.PR?, _ st: (String, Color)?, name: Bool) -> some View {
+    HStack(spacing: 6) {
+      Solar("github-bold", size: 16)
+      val(st?.0 ?? "PR", st?.1 ?? .white).fixedSize()
+      if let pr, pr.checks > 0, pr.state == "open" { dim(L("%d из %d", pr.passed, pr.checks)).fixedSize() }
+      Spacer(minLength: 6)
+      if name { dim(WPR.name(cfg, short: true), .white.opacity(0.35)).fixedSize() }
+      if let pr { dim(WPR.approvals(pr.approvals)).fixedSize() }
+    }
+  }
+
+  private func meter(_ label: String, _ value: String, _ sample: String, _ bar: Double) -> some View {
+    HStack(spacing: 5) {
+      Text(label).font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.5)).lineLimit(1).fixedSize()
+      WSlot(text: value, sample: sample).font(.system(size: 13, weight: .semibold)).wDigits()
+      WBar(value: bar).frame(width: 24)
+    }
+  }
+}

@@ -1,0 +1,231 @@
+import AppKit
+import CoreAudio
+import CoreMediaIO
+import Observation
+
+/// Кто держит микрофон и камеру, и глобальный мьют (Figma, флоу 13, 18.12).
+/// • Микрофон: процессы CoreAudio (kAudioHardwarePropertyProcessObjectList + IsRunningInput + BundleID), без доступа к звуку.
+/// • Камера: kCMIODevicePropertyDeviceIsRunningSomewhere. Какое приложение держит камеру, публично не узнать:
+///   приписываем её приложению, которое держит микрофон.
+/// • Мьют: kAudioDevicePropertyMute на устройстве ввода по умолчанию; если не умеет — громкость ввода 0 и возврат.
+@Observable
+final class CallMonitor {
+  static let shared = CallMonitor()
+
+  struct App: Identifiable, Equatable {
+    var id: String { bundleID }
+    let bundleID: String
+    let name: String
+    let icon: NSImage?
+    static func == (a: App, b: App) -> Bool { a.bundleID == b.bundleID }
+  }
+
+  /// Приложения, которые сейчас слушают микрофон (без Komori и системных служб).
+  private(set) var micApps: [App] = []
+  private(set) var micBusy = false
+  private(set) var camBusy = false
+  private(set) var muted = false
+
+  /// Приложение начало слушать микрофон — для баннера «слушает».
+  @ObservationIgnored var onMicStart: ((App) -> Void)?
+  /// Появился или пропал созвон — для compact.
+  @ObservationIgnored var onChange: (() -> Void)?
+
+  @ObservationIgnored private var timer: Timer?
+  @ObservationIgnored private var savedVolume: Float32?
+  @ObservationIgnored private var mutedDevice: AudioObjectID = 0
+  @ObservationIgnored private var lastIDs: Set<String> = []
+  /// Debug: подставное приложение в созвоне (komorictl callfake).
+  @ObservationIgnored var fake: App?
+
+  /// Созвон — только пока конкретное приложение держит микрофон (без приложения compact не показываем).
+  var inCall: Bool { !micApps.isEmpty || fake != nil }
+  var leadApp: App? { fake ?? micApps.first }
+
+  func start() {
+    poll()
+    timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.poll() }
+    RunLoop.main.add(timer!, forMode: .common)
+  }
+
+  private static let ignored: Set<String> = [
+    "com.apple.controlcenter", "com.apple.coreaudiod", "com.apple.siri", "com.apple.assistantd",
+    "com.apple.corespeechd", "com.apple.CoreSpeech", "com.apple.voicetrigger", "com.apple.accessibility.heard", "com.apple.SpeechRecognitionCore.speechrecognitiond", "com.apple.dictation",
+  ]
+
+  private func poll() {
+    let own = Bundle.main.bundleIdentifier ?? ""
+    var apps: [App] = []
+    var any = false
+    for p in Self.processObjects() where Self.bool(p, kAudioProcessPropertyIsRunningInput) {
+      guard let bid = Self.string(p, kAudioProcessPropertyBundleID), bid != own, !Self.ignored.contains(bid) else { continue }
+      // Системные службы без приложения («Привет, Siri», диктовка) созвоном не считаем.
+      if NSRunningApplication(processIdentifier: Self.pid(p)) == nil && NSWorkspace.shared.urlForApplication(withBundleIdentifier: bid) == nil { continue }
+      any = true
+      // Вспомогательные процессы браузеров и мессенджеров («… Helper») приводим к главному приложению.
+      let main = Self.mainApp(for: bid, pid: Self.pid(p))
+      if apps.contains(where: { $0.bundleID == main.bundleID }) { continue }
+      apps.append(main)
+    }
+    let cam = Self.cameraRunning()
+    let mute = Self.isMuted()
+    let ids = Set(apps.map(\.bundleID))
+    for a in apps where !lastIDs.contains(a.bundleID) { onMicStart?(a) }
+    let changed = ids != lastIDs || any != micBusy || cam != camBusy || mute != muted
+    lastIDs = ids
+    if apps != micApps { micApps = apps }
+    if any != micBusy { micBusy = any }
+    if cam != camBusy { camBusy = cam }
+    if mute != muted { muted = mute }
+    if changed {
+      komoriLog("микрофон: \(apps.isEmpty ? "свободен" : apps.map(\.bundleID).joined(separator: ", "))\(cam ? ", камера занята" : "")")
+      onChange?()
+    }
+  }
+
+  private static func mainApp(for bid: String, pid: pid_t) -> App {
+    var app = NSRunningApplication(processIdentifier: pid)
+    if app?.bundleIdentifier != bid { app = NSRunningApplication.runningApplications(withBundleIdentifier: bid).first }
+    // Helper → родительское .app по пути бандла.
+    if let url = app?.bundleURL, url.path.contains(".app/Contents/") {
+      let parentPath = url.path.components(separatedBy: ".app/Contents/")[0] + ".app"
+      if let b = Bundle(path: parentPath), let pbid = b.bundleIdentifier {
+        let icon = NSWorkspace.shared.icon(forFile: parentPath)
+        let name = (b.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String) ?? (b.object(forInfoDictionaryKey: "CFBundleName") as? String) ?? pbid
+        return App(bundleID: pbid, name: name, icon: icon)
+      }
+    }
+    if let app {
+      return App(bundleID: bid, name: app.localizedName ?? bid, icon: app.icon)
+    }
+    if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bid) {
+      return App(bundleID: bid, name: FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: ""), icon: NSWorkspace.shared.icon(forFile: url.path))
+    }
+    return App(bundleID: bid, name: bid, icon: nil)
+  }
+
+  // MARK: Мьют
+
+  /// Глобальный мьют микрофона: всё, что слушает устройство ввода по умолчанию, слышит тишину.
+  func toggleMute() { setMuted(!muted) }
+
+  func setMuted(_ on: Bool) {
+    let dev = Self.defaultInput()
+    guard dev != 0 else { return }
+    if Self.setMute(dev, on) {
+      muted = on
+    } else {
+      // Устройство не умеет мьют — громкость ввода в 0 с запоминанием.
+      if on {
+        savedVolume = Self.inputVolume(dev) ?? 1
+        Self.setInputVolume(dev, 0)
+      } else {
+        Self.setInputVolume(dev, savedVolume ?? 1)
+        savedVolume = nil
+      }
+      muted = on
+    }
+    mutedDevice = on ? dev : 0
+    komoriLog("созвон: микрофон \(on ? "выключен" : "включён") везде")
+    onChange?()
+  }
+
+  private static func isMuted() -> Bool {
+    let dev = defaultInput()
+    guard dev != 0 else { return false }
+    var addr = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyMute, mScope: kAudioDevicePropertyScopeInput, mElement: kAudioObjectPropertyElementMain)
+    if AudioObjectHasProperty(dev, &addr) {
+      var v: UInt32 = 0, size = UInt32(MemoryLayout<UInt32>.size)
+      if AudioObjectGetPropertyData(dev, &addr, 0, nil, &size, &v) == noErr { return v != 0 }
+    }
+    if shared.savedVolume != nil { return true }
+    return false
+  }
+
+  private static func setMute(_ dev: AudioObjectID, _ on: Bool) -> Bool {
+    var addr = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyMute, mScope: kAudioDevicePropertyScopeInput, mElement: kAudioObjectPropertyElementMain)
+    var settable: DarwinBoolean = false
+    guard AudioObjectHasProperty(dev, &addr), AudioObjectIsPropertySettable(dev, &addr, &settable) == noErr, settable.boolValue else { return false }
+    var v: UInt32 = on ? 1 : 0
+    return AudioObjectSetPropertyData(dev, &addr, 0, nil, UInt32(MemoryLayout<UInt32>.size), &v) == noErr
+  }
+
+  private static func inputVolume(_ dev: AudioObjectID) -> Float32? {
+    var addr = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyVolumeScalar, mScope: kAudioDevicePropertyScopeInput, mElement: kAudioObjectPropertyElementMain)
+    var v: Float32 = 0, size = UInt32(MemoryLayout<Float32>.size)
+    return AudioObjectGetPropertyData(dev, &addr, 0, nil, &size, &v) == noErr ? v : nil
+  }
+
+  private static func setInputVolume(_ dev: AudioObjectID, _ v: Float32) {
+    var addr = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyVolumeScalar, mScope: kAudioDevicePropertyScopeInput, mElement: kAudioObjectPropertyElementMain)
+    var val = v
+    AudioObjectSetPropertyData(dev, &addr, 0, nil, UInt32(MemoryLayout<Float32>.size), &val)
+  }
+
+  // MARK: CoreAudio
+
+  private static func defaultInput() -> AudioObjectID {
+    var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    var dev = AudioObjectID(0), size = UInt32(MemoryLayout<AudioObjectID>.size)
+    AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &dev)
+    return dev
+  }
+
+  private static func processObjects() -> [AudioObjectID] {
+    var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    var size: UInt32 = 0
+    let sys = AudioObjectID(kAudioObjectSystemObject)
+    guard AudioObjectGetPropertyDataSize(sys, &addr, 0, nil, &size) == noErr, size > 0 else { return [] }
+    var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+    guard AudioObjectGetPropertyData(sys, &addr, 0, nil, &size, &ids) == noErr else { return [] }
+    return ids
+  }
+
+  private static func bool(_ obj: AudioObjectID, _ sel: AudioObjectPropertySelector) -> Bool {
+    var addr = AudioObjectPropertyAddress(mSelector: sel, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    var v: UInt32 = 0, size = UInt32(MemoryLayout<UInt32>.size)
+    return AudioObjectGetPropertyData(obj, &addr, 0, nil, &size, &v) == noErr && v != 0
+  }
+
+  private static func pid(_ obj: AudioObjectID) -> pid_t {
+    var addr = AudioObjectPropertyAddress(mSelector: kAudioProcessPropertyPID, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    var v: pid_t = 0, size = UInt32(MemoryLayout<pid_t>.size)
+    AudioObjectGetPropertyData(obj, &addr, 0, nil, &size, &v)
+    return v
+  }
+
+  private static func string(_ obj: AudioObjectID, _ sel: AudioObjectPropertySelector) -> String? {
+    var addr = AudioObjectPropertyAddress(mSelector: sel, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    var s: Unmanaged<CFString>?
+    var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+    guard AudioObjectGetPropertyData(obj, &addr, 0, nil, &size, &s) == noErr, let v = s?.takeRetainedValue() else { return nil }
+    let str = v as String
+    return str.isEmpty ? nil : str
+  }
+
+  // MARK: Камера
+
+  private static func cameraRunning() -> Bool {
+    var addr = CMIOObjectPropertyAddress(mSelector: CMIOObjectPropertySelector(kCMIOHardwarePropertyDevices),
+                                         mScope: CMIOObjectPropertyScope(kCMIOObjectPropertyScopeGlobal),
+                                         mElement: CMIOObjectPropertyElement(kCMIOObjectPropertyElementMain))
+    var size: UInt32 = 0
+    let sys = CMIOObjectID(kCMIOObjectSystemObject)
+    guard CMIOObjectGetPropertyDataSize(sys, &addr, 0, nil, &size) == noErr, size > 0 else { return false }
+    var ids = [CMIOObjectID](repeating: 0, count: Int(size) / MemoryLayout<CMIOObjectID>.size)
+    var used: UInt32 = 0
+    guard CMIOObjectGetPropertyData(sys, &addr, 0, nil, size, &used, &ids) == noErr else { return false }
+    var run = CMIOObjectPropertyAddress(mSelector: CMIOObjectPropertySelector(kCMIODevicePropertyDeviceIsRunningSomewhere),
+                                        mScope: CMIOObjectPropertyScope(kCMIOObjectPropertyScopeWildcard),
+                                        mElement: CMIOObjectPropertyElement(kCMIOObjectPropertyElementWildcard))
+    for id in ids {
+      var v: UInt32 = 0, u: UInt32 = 0
+      if CMIOObjectGetPropertyData(id, &run, 0, nil, UInt32(MemoryLayout<UInt32>.size), &u, &v) == noErr, v != 0 {
+        // Свою камеру превью (вкладка «Созвон») не считаем.
+        if CallCamera.shared.running { continue }
+        return true
+      }
+    }
+    return false
+  }
+}

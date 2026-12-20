@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>Komori</string>
+	<key>CFBundleExecutable</key>
+	<string>Komori</string>
+	<key>CFBundleIdentifier</key>
+	<string>io.github.anciesad.komori</string>
+	<key>CFBundleName</key>
+	<string>Komori</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.1</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>15.0</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Komori слушает системный звук, чтобы волна в нотче двигалась в такт музыке. Звук никуда не записывается.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Календарь в острове показывает напоминания на день и отмечает их выполненными.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Вкладка «Созвон» показывает превью камеры перед встречей. Видео никуда не записывается.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Komori подключает AirPods по кнопке на странице «Зарядка».</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Полка ловит экспорт из Figma, который падает в Загрузки.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>Полка ловит новые скриншоты ⌘⇧4.</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>Komori. GPL-3.0</string>
+  <key>NSCalendarsFullAccessUsageDescription</key>
+  <string>Komori показывает ваши события в календаре острова и напоминает о ближайшей встрече.</string>
+</dict>
+</plist>
