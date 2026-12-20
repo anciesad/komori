@@ -32,7 +32,11 @@ enum T {
   static var shelfBanner: Double = 2200
 
   // Geometry
+  /// The notch the island hugs. Replaced at launch by the real notch of the built-in screen (see `measuredNotch`).
   static var notch = CGSize(width: 185, height: 32)
+  /// The cutout as designed: the notch of a 16" MacBook Pro at the default scaling. Drawn on screens without a notch
+  /// and used when no notch can be measured.
+  static var designNotch = CGSize(width: 185, height: 32)
   static var peekDelta = CGSize(width: 18, height: 6)
   static var compactSide: CGFloat = 40
   /// How far the compact view stretches down to show the new track's title.
@@ -131,6 +135,7 @@ enum T {
         return CGSize(width: w, height: h)
       }
       notch = size(s["notch"]) ?? notch
+      designNotch = notch
       peekDelta = size(s["peekDelta"]) ?? peekDelta
       if let c = s["compactSide"] as? Double { compactSide = c }
       hud = size(s["hud"]) ?? hud

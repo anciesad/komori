@@ -33,8 +33,35 @@ English and Russian interface.
 
 ## Requirements
 
-- A Mac with a notch (MacBook Air M2 or newer, MacBook Pro 14"/16" 2021 or newer). Other Macs work, but the island floats under the menu bar.
+- A Mac with a notch (MacBook Air M2 or newer, MacBook Pro 14"/16" 2021 or newer). Other Macs work, but the island floats under the menu bar. See [Compatibility](#compatibility) for what has been tested.
 - macOS 15 Sequoia or later. Some features, such as AI-generated screenshot names, need newer macOS versions and turn off silently when unavailable.
+
+## Compatibility
+
+Komori has been built and tested on one Mac so far:
+
+- **MacBook Pro 16" (M2 Pro, 2023)**, macOS 27.2, default display scaling (1728 × 1117). The notch there is 185 × 32 pt, and the designs are drawn for that size.
+
+Everything below is handled in code but nobody has checked it on real hardware yet. If you have one of these setups, please try it and report what you see in [Help test on other Macs](https://github.com/anciesad/komori/issues/1).
+
+| Setup | What Komori does | Status |
+|---|---|---|
+| MacBook Pro 14" (2021 or newer) | Measures the notch at launch and sizes the island to it | Untested |
+| MacBook Air 13" and 15" (M2 or newer) | Same: the island follows the measured notch | Untested |
+| Other display scalings ("Larger Text", "More Space") | The notch changes size in points; Komori measures it again when the display changes | Untested |
+| Macs without a notch (older MacBooks, iMac, Mac mini, Mac Studio) | Draws a 185 × 32 island under the menu bar, or hides it (Settings → General). Height is adjustable from 24 to 40 pt | Untested |
+| External displays next to a notched MacBook | One island per display; volume and brightness show on the display under the pointer | Untested |
+| Clamshell mode (lid closed, external display only) | Treated as a Mac without a notch | Untested |
+| Menu bar set to auto-hide, full-screen apps | No special handling yet | Unknown |
+| macOS 15 Sequoia and macOS 26 | Should build and run (the minimum is macOS 15); some features turn off on older systems | Untested |
+
+To preview another notch size on your own Mac, set a fake one and relaunch Komori:
+
+```bash
+defaults write io.github.anciesad.komori debugNotch -string "220x38"
+```
+
+Remove it with `defaults delete io.github.anciesad.komori debugNotch`.
 
 ## Install
 

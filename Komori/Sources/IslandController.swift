@@ -138,6 +138,17 @@ final class IslandController {
   var debugDrop = false
   private var menuObservers: [Any] = []
 
+  /// The notch of the built-in screen in points: the gap between the two menu bar areas beside the camera.
+  /// nil when no screen has a notch (or the system reports something implausible).
+  static func measuredNotch() -> CGSize? {
+    for s in NSScreen.screens where s.safeAreaInsets.top > 0 {
+      guard let l = s.auxiliaryTopLeftArea, let r = s.auxiliaryTopRightArea else { continue }
+      let w = s.frame.width - l.width - r.width
+      if w > 80 && w < 400 { return CGSize(width: w, height: s.safeAreaInsets.top) }
+    }
+    return nil
+  }
+
   init(screen: NSScreen) {
     self.screen = screen
     let hasNotch = screen.safeAreaInsets.top > 0

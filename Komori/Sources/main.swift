@@ -289,6 +289,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private func buildIslands() {
     islands.forEach { $0.close() }
     let draw = Prefs.shared.noNotchScreens != "Не показывать"
+    // The notch is a different size in points on different MacBooks and display scalings
+    // (185×32 on a 16" MacBook Pro at the default scaling). Every view sizes itself from T.notch, so measure it first.
+    T.notch = IslandController.measuredNotch() ?? T.designNotch
+    // To try other notch sizes on your own Mac: defaults write io.github.anciesad.komori debugNotch -string "220x38"
+    if let v = UserDefaults.standard.string(forKey: "debugNotch")?.split(separator: "x").compactMap({ Double($0) }), v.count == 2 {
+      T.notch = CGSize(width: v[0], height: v[1])
+    }
+    komoriLog("notch: \(Int(T.notch.width))×\(Int(T.notch.height)) pt")
     islands = NSScreen.screens.filter { draw || $0.safeAreaInsets.top > 0 }.map { IslandController(screen: $0) }
   }
 
