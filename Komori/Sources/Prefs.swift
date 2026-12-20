@@ -348,10 +348,7 @@ final class Permissions: NSObject, CBCentralManagerDelegate {
     switch st {
     case .granted: break
     case .denied:
-      // "Refused" for these two is our own note, macOS doesn't tell. If the app isn't in the list yet
-      // (permissions were reset), asking again puts it there, so the switch exists when Settings opens.
-      if k == .screen { registerScreen() }
-      NSWorkspace.shared.open(k.settingsURL)
+      openSettings(k)
     case .notAsked:
       Self.markAsked(k)
       willPrompt?()
@@ -432,7 +429,47 @@ final class Permissions: NSObject, CBCentralManagerDelegate {
     }
   }
 
-  func openSettings(_ k: Kind) { Self.markAsked(k); NSWorkspace.shared.open(k.settingsURL) }
+  /// System Settings on the right page, with Komori already in its list.
+  /// A privacy list only shows an app after the app has asked macOS for that access: after `tccutil reset`,
+  /// "Reset" in Settings or a new Mac user, the list is empty even though we remember asking (Alex, 20.12).
+  /// So ask once more right before opening: macOS adds the row (and may show its own alert with
+  /// the same "Open System Settings" button), and only then the page opens.
+  func openSettings(_ k: Kind) {
+    Self.markAsked(k)
+    willPrompt?()
+    let open: () -> Void = { _ = NSWorkspace.shared.open(k.settingsURL) }
+    switch k {
+    case .accessibility:
+      // Without a row in the list this shows the macOS alert and adds Komori; with a row it does nothing visible.
+      AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: open)
+    case .screen:
+      registerScreen()
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: open)
+    case .folders:
+      // Files and Folders has no "+": a row appears only after macOS asked about the folder.
+      // Reading it asks if there is no answer yet (and waits for it); after that Settings only if still refused.
+      queue.async {
+        let fm = FileManager.default
+        let ok = [FileManager.SearchPathDirectory.downloadsDirectory, .desktopDirectory].map {
+          (try? fm.contentsOfDirectory(atPath: fm.urls(for: $0, in: .userDomainMask)[0].path)) != nil
+        }.allSatisfy { $0 }
+        DispatchQueue.main.async {
+          self.refresh()
+          if ok { ShelfStore.shared.startWatching() } else { open() }
+        }
+      }
+    case .audio:
+      // macOS says exactly whether it was ever asked; if not, the prompt adds the row.
+      if Self.preflight("kTCCServiceAudioCapture") == .notAsked { askAudio(then: open) } else { open() }
+    case .bluetooth, .calendar, .camera:
+      // Here "refused" comes from macOS itself, so the row is already in the list.
+      open()
+    }
+  }
+
+  /// Komori in Finder, selected: for dragging it into a list in System Settings by hand (or adding it with "+").
+  static func revealApp() { NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL]) }
 
   func centralManagerDidUpdateState(_ central: CBCentralManager) { refresh() }
 }

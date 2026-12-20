@@ -73,6 +73,7 @@ private let en: [String: String] = [
   "Задержка наведения": "Hover delay",
   "Запись экрана и звука": "Screen & audio recording",
   "Ждём доступ": "Waiting for access",
+  "Komori нет в списке? Перетащи его туда из Finder": "Komori isn't in the list? Drag it there from Finder",
   "Запись экрана": "Screen recording", "Звук системы": "System audio", "лупа пипетки": "eyedropper loupe",
   "живой эквалайзер в такт музыке": "live equalizer in time with the music", "превью перед звонком": "preview before a call",
   "Звук": "Audio", "Отказано": "Refused", "Нет доступа к папкам": "No access to folders",

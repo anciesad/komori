@@ -74,6 +74,8 @@ struct OnboardView: View {
         Card(h: 84) { DeniedSwitch() }
         Title(Self.denied[k.rawValue].0)
         Note(Self.denied[k.rawValue].1)
+        // These two lists have a "+" and take a dragged app: the way out if Komori still isn't there.
+        if k == .accessibility || k == .screen { NotListed() }
         HStack(spacing: 8) {
           WideButton(L("Пропустить"), primary: false) { model.onboardNext() }
           // System Settings opens in the middle of the screen: step aside and wait for the switch there.
@@ -173,6 +175,23 @@ private struct Note: View {
     Text(t).font(.system(size: 11)).foregroundStyle(.white.opacity(0.4)).multilineTextAlignment(.center)
       .fixedSize(horizontal: false, vertical: true)
       .padding(.horizontal, 12)
+  }
+}
+
+/// "Komori isn't in the list?" with a link that shows the app in Finder, ready to drag into the list.
+private struct NotListed: View {
+  @State private var hover = false
+  var body: some View {
+    Button { Permissions.revealApp() } label: {
+      Text(L("Komori нет в списке? Перетащи его туда из Finder"))
+        .font(DS.Typo.meta)
+        .foregroundStyle(hover ? DS.Ink.primary : DS.Ink.secondary)
+        .underline(hover)
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+    .buttonStyle(.plain)
+    .onHover { h in withAnimation(DS.Motion.hover) { hover = h } }
   }
 }
 

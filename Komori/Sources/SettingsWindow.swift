@@ -234,8 +234,14 @@ struct SettingsView: View {
           }
         }
       } footer: {
-        Text(L("Komori ничего не записывает и не отправляет. Всё обрабатывается на Mac.")).font(.caption).foregroundStyle(.secondary)
-          .multilineTextAlignment(.center).frame(maxWidth: .infinity)
+        VStack(spacing: 6) {
+          Text(L("Komori ничего не записывает и не отправляет. Всё обрабатывается на Mac.")).font(.caption).foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+          // Accessibility and screen recording take a dragged app (or "+") if Komori isn't in their list.
+          Button(L("Komori нет в списке? Перетащи его туда из Finder")) { Permissions.revealApp() }
+            .buttonStyle(.link).font(.caption)
+        }
+        .frame(maxWidth: .infinity)
       }
     }
   }
