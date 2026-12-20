@@ -186,11 +186,11 @@ final class Permissions: NSObject, CBCentralManagerDelegate {
     }
     var tint: Color {
       switch self {
-      case .accessibility, .bluetooth: Color(red: 0.04, green: 0.52, blue: 1)
-      case .folders: Color(red: 0.25, green: 0.6, blue: 1)
-      case .screen, .audio: Color(red: 0.75, green: 0.35, blue: 0.95)
-      case .calendar: Color(red: 1, green: 0.27, blue: 0.23)
-      case .camera: Color(red: 0.2, green: 0.78, blue: 0.35)
+      case .accessibility, .bluetooth: DS.Palette.blue
+      case .folders: DS.Palette.blue
+      case .screen, .audio: DS.Palette.purple
+      case .calendar: DS.Palette.red
+      case .camera: DS.Palette.green
       }
     }
     var settingsURL: URL {

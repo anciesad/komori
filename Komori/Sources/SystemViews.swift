@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-let green = Color(red: 0x34 / 255, green: 0xC7 / 255, blue: 0x59 / 255)
+let green = DS.Palette.green
 let red = DS.Palette.red
 
 /// Device photos (PNGs from littlebyteorg/apple-device-images).
@@ -62,7 +62,7 @@ struct HudView: View {
         Text("\(Int((v * 100).rounded()))")
           .font(.system(size: 13, weight: .bold).monospacedDigit())
           .contentTransition(.numericText(value: v))
-          .animation(.spring(response: 0.3, dampingFraction: 0.9), value: v)
+          .animation(DS.Motion.roll, value: v)
       }
       .frame(height: 32)
       HudBar(value: v)
@@ -150,7 +150,7 @@ struct DeviceBannerView: View {
     HStack(spacing: 0) {
       if event.kind == .airdrop {
         // AirDrop sent: ✓ on the left, the system AirDrop icon on the right.
-        Image(systemName: "checkmark.circle.fill").font(.system(size: 20)).foregroundStyle(.white)
+        Solar("check-circle-bold", size: 20)
           .scaleEffect(shown || T.reducedMotion ? 1 : 0.5).opacity(shown ? 1 : 0)
           .animation(T.spring(T.released), value: shown)
         Spacer(minLength: 0)
@@ -298,7 +298,7 @@ struct DeviceCompactView: View {
   @ViewBuilder private var right: some View {
     switch event.kind {
     case .airdrop:
-      Image(systemName: "checkmark.circle.fill").font(.system(size: 17)).foregroundStyle(green)
+      Solar("check-circle-bold", size: 18, color: green)
     case .airpods:
       let avg = ((pods.left ?? 1) + (pods.right ?? 1)) / 2
       Ring(value: avg, size: 18, color: avg < 0.2 ? red : green)
@@ -346,10 +346,10 @@ struct DevicesPage: View {
               Solar("airbuds-linear", size: 24)
                 .opacity(pods.connecting ? 0.5 : 1)
                 .frame(width: 52, height: 52)
-                .background(Circle().fill(Color.white.opacity(0.08)))
+                .background(Circle().fill(DS.Fill.chip))
               Text(pods.connecting ? L("Подключаю…") : L("Подключить AirPods"))
                 .contentTransition(.opacity)
-                .font(.system(size: 12, weight: .medium))
+                .font(DS.Typo.label)
                 .foregroundStyle(.white.opacity(0.7))
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -399,7 +399,7 @@ struct DeviceTile: View {
             .offset(x: 19, y: -19)
             .onAppear {
               guard !T.reducedMotion else { return }
-              withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { pulse = true }
+              withAnimation(DS.Motion.breathe) { pulse = true }
             }
         }
       }
@@ -408,7 +408,7 @@ struct DeviceTile: View {
         .font(.system(size: 15, weight: .bold).monospacedDigit())
         .padding(.top, 6)
       Text(label)
-        .font(.system(size: 11, weight: .medium))
+        .font(DS.Typo.meta)
         .foregroundStyle(.white.opacity(0.55))
         .padding(.top, 1)
     }
@@ -421,7 +421,7 @@ struct DeviceTile: View {
         topTrailingRadius: 16,
         style: .continuous
       )
-      .fill(Color.white.opacity(0.06))
+      .fill(DS.Fill.card)
     )
   }
 }
@@ -463,7 +463,7 @@ struct LayoutCompactView: View {
         } else if let icon {
           Image(nsImage: icon).renderingMode(.template).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
         } else {
-          Image(systemName: "keyboard").font(.system(size: 14, weight: .semibold))
+          Solar("keyboard-bold", size: 18)
         }
       }
       .foregroundStyle(.white.opacity(caps && !on ? 0.55 : 1))
@@ -471,7 +471,7 @@ struct LayoutCompactView: View {
       .frame(minWidth: T.compactSlot, minHeight: T.compactSlot)
       Spacer(minLength: 0)
       Text(caps ? (on ? "ABC" : "abc") : code)
-        .font(.system(size: 13, weight: .semibold))
+        .font(DS.Typo.bodyStrong)
         .foregroundStyle(.white.opacity(caps && !on ? 0.55 : 1))
         .contentTransition(.opacity)
         .frame(minWidth: T.compactSlot, minHeight: T.compactSlot)

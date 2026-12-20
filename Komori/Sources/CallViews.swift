@@ -173,7 +173,7 @@ struct CallPage: View {
     VStack(spacing: 8) {
       if Self.cameraFeature {
       ZStack(alignment: .bottomLeading) {
-        RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.06))
+        RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DS.Fill.card)
         Group {
           if cam.running {
             CameraPreview(session: cam.session)
@@ -182,7 +182,7 @@ struct CallPage: View {
             VStack(spacing: 6) {
               Solar("videocamera-linear", size: 22).opacity(0.5)
               Text(cam.denied ? L("Нет доступа к камере") : cam.enabled ? L("Включаем камеру") : L("Камера выключена"))
-                .font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.5))
+                .font(DS.Typo.label).foregroundStyle(DS.Ink.secondary)
               // Refused earlier: macOS won't ask again, so the way back is System Settings → Camera.
               if cam.denied {
                 Button { model.holdOpen(); Permissions.shared.request(.camera) } label: {
@@ -233,10 +233,10 @@ struct CallPage: View {
       VStack(spacing: 0) {
         let apps = (mon.fake.map { [$0] } ?? []) + mon.micApps
         ForEach(Array(apps.enumerated()), id: \.element.id) { i, a in
-          if i > 0 { Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1).padding(.leading, 50) }
+          if i > 0 { Rectangle().fill(DS.Fill.plateHover).frame(height: 1).padding(.leading, 50) }
           HStack(spacing: 10) {
             AppLogo(app: a, size: 28)
-            Text(a.name).font(.system(size: 13, weight: .medium)).lineLimit(1)
+            Text(a.name).font(DS.Typo.body).lineLimit(1)
             Spacer(minLength: 0)
             MicCamIcons(size: 15, cam: CallPage.cameraFeature && i == 0 && mon.camBusy)
           }
@@ -244,7 +244,7 @@ struct CallPage: View {
           .frame(height: Self.rowH)
         }
       }
-      .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.06)))
+      .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DS.Fill.card))
 
       HStack(spacing: 8) {
         BigCallButton(icon: mon.muted ? "microphone-3-off-bold" : "microphone-3-bold", title: L("Микрофон"), corner: Self.cameraFeature ? .leading : .both,
@@ -284,7 +284,7 @@ struct AppLogo: View {
   var body: some View {
     Group {
       if let i = app.icon { Image(nsImage: i).resizable().interpolation(.high) }
-      else { RoundedRectangle(cornerRadius: size / 4, style: .continuous).fill(Color.white.opacity(0.14)).overlay(Solar("microphone-3-linear", size: size * 0.5)) }
+      else { RoundedRectangle(cornerRadius: size / 4, style: .continuous).fill(DS.Fill.tonal).overlay(Solar("microphone-3-linear", size: size * 0.5)) }
     }
     .frame(width: size, height: size)
   }
@@ -311,7 +311,7 @@ struct CallToggle: View {
     Button(action: action) {
       VStack(spacing: 4) {
         Solar(icon, size: 20, color: alert ? LimitsStore.red : .white).opacity(on || alert ? 1 : 0.6)
-        Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(alert ? LimitsStore.red : .white).opacity(on || alert ? 1 : 0.6)
+        Text(title).font(DS.Typo.labelStrong).foregroundStyle(alert ? LimitsStore.red : .white).opacity(on || alert ? 1 : 0.6)
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .background(callShape(corner)
@@ -369,13 +369,13 @@ struct MeetingRow: View {
       }
       .frame(width: 28, height: 28)
       VStack(alignment: .leading, spacing: 1) {
-        Text(event.title ?? L("Встреча")).font(.system(size: 13, weight: .medium)).lineLimit(1)
+        Text(event.title ?? L("Встреча")).font(DS.Typo.body).lineLimit(1)
         Text("\(CalendarStore.shared.until(event)), \(hm.string(from: event.startDate))–\(hm.string(from: event.endDate))")
           .font(.system(size: 11)).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
       }
       Spacer(minLength: 0)
       Button { NSWorkspace.shared.open(url) } label: {
-        Text(L("Войти")).font(.system(size: 12, weight: .semibold))
+        Text(L("Войти")).font(DS.Typo.labelStrong)
           .padding(.horizontal, 12).frame(height: 28)
           .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(hover ? 0.2 : 0.14)))
       }
@@ -384,7 +384,7 @@ struct MeetingRow: View {
     }
     .padding(.horizontal, 12)
     .frame(maxHeight: .infinity)
-    .background(UnevenRoundedRectangle(cornerRadii: .init(topLeading: 12, bottomLeading: T.rInner, bottomTrailing: T.rInner, topTrailing: 12), style: .continuous).fill(Color.white.opacity(0.06)))
+    .background(UnevenRoundedRectangle(cornerRadii: .init(topLeading: 12, bottomLeading: T.rInner, bottomTrailing: T.rInner, topTrailing: 12), style: .continuous).fill(DS.Fill.card))
   }
 }
 
@@ -495,21 +495,21 @@ struct LineBannerView: View {
         Spacer(minLength: 0)
         HStack(spacing: 4) {
           Solar("microphone-3-bold", size: 14, color: MicCamIcons.orange)
-          Text(e.text).font(.system(size: 13, weight: .semibold))
+          Text(e.text).font(DS.Typo.bodyStrong)
         }
         .padding(.horizontal, 3)
       case .waitingPhoto:
         Solar("i-phone-linear", size: 18).frame(width: T.compactSlot, height: T.compactSlot)
         Spacer(minLength: 0)
-        Text(e.text).font(.system(size: 13, weight: .semibold)).padding(.horizontal, 3)
+        Text(e.text).font(DS.Typo.bodyStrong).padding(.horizontal, 3)
       case .waitingAccess:
         Solar("shield-check-linear", size: 18).frame(width: T.compactSlot, height: T.compactSlot)
         Spacer(minLength: 0)
-        Text(e.text).font(.system(size: 13, weight: .semibold)).padding(.horizontal, 3)
+        Text(e.text).font(DS.Typo.bodyStrong).padding(.horizontal, 3)
       case .iphoneText:
         Solar("i-phone-linear", size: 18).frame(width: T.compactSlot, height: T.compactSlot)
         Spacer(minLength: 0)
-        Text(e.text).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.9)).padding(.horizontal, 2)
+        Text(e.text).font(DS.Typo.labelStrong).foregroundStyle(.white.opacity(0.9)).padding(.horizontal, 2)
       case .iphoneImage(let url):
         Solar("i-phone-linear", size: 18).frame(width: T.compactSlot, height: T.compactSlot)
         Spacer(minLength: 0)
@@ -525,12 +525,12 @@ struct LineBannerView: View {
           .foregroundStyle(on ? Color(nsColor: tint) : Color.white.opacity(0.55))
           .frame(width: T.compactSlot, height: T.compactSlot)
         Spacer(minLength: 0)
-        Text(e.text).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(on ? 0.9 : 0.55))
+        Text(e.text).font(DS.Typo.labelStrong).foregroundStyle(.white.opacity(on ? 0.9 : 0.55))
           .lineLimit(1).truncationMode(.tail).padding(.horizontal, 2)
       case .translated:
         Solar("translate-linear", size: 18).frame(width: T.compactSlot, height: T.compactSlot)
         Spacer(minLength: 0)
-        Text(e.text).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.9)).padding(.horizontal, 2)
+        Text(e.text).font(DS.Typo.labelStrong).foregroundStyle(.white.opacity(0.9)).padding(.horizontal, 2)
       }
     }
     .foregroundStyle(.white)
@@ -794,7 +794,7 @@ struct IPhoneResultBanner: View {
         Spacer()
         Text(L("только что"))
       }
-      .font(.system(size: 12, weight: .semibold))
+      .font(DS.Typo.labelStrong)
       .foregroundStyle(.white.opacity(0.55))
       .frame(height: 32)
 
@@ -802,7 +802,7 @@ struct IPhoneResultBanner: View {
         if r.link != nil {
           Solar("link-linear", size: 20)
             .frame(width: 40, height: 40)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.1)))
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DS.Fill.hover))
         } else {
           Group {
             if let img = NSImage(contentsOf: r.url) {
@@ -821,7 +821,7 @@ struct IPhoneResultBanner: View {
         }
         Spacer(minLength: 0)
         Button { if let l = r.link { NSWorkspace.shared.open(l) } else { ShelfActions.quickLookURL(r.url) } } label: {
-          Text(L("Открыть")).font(.system(size: 12, weight: .semibold)).foregroundStyle(.black)
+          Text(L("Открыть")).font(DS.Typo.labelStrong).foregroundStyle(.black)
             .padding(.horizontal, 12).frame(height: 28)
             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white))
         }
@@ -829,7 +829,7 @@ struct IPhoneResultBanner: View {
       }
       .padding(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 10))
       .frame(height: 56)
-      .background(shape.fill(Color.white.opacity(0.06)))
+      .background(shape.fill(DS.Fill.card))
     }
     .foregroundStyle(.white)
     .padding(.horizontal, 12)

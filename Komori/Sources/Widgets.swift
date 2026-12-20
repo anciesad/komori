@@ -191,7 +191,7 @@ final class WidgetStore {
   /// Only for debug snapshots (`w hover`): show the hover states without a mouse.
   var debugHover = false
   /// The digit change spring: the same as for volume and brightness.
-  static let roll = Animation.spring(response: 0.3, dampingFraction: 0.9)
+  static let roll = DS.Motion.roll
 
   @ObservationIgnored var onLayout: (() -> Void)?
   @ObservationIgnored private var timer: Timer?
@@ -364,7 +364,7 @@ final class WidgetStore {
     if d.kind == .custom { ShortcutFeed.shared.run(d) }
     DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { [weak self] in
       guard let self, self.flash == id else { return }
-      withAnimation(.easeOut(duration: 0.35)) { self.flash = nil }
+      withAnimation(DS.Motion.flash) { self.flash = nil }
     }
   }
 
@@ -392,7 +392,7 @@ final class WidgetStore {
     changed { mode = .view; draft = nil; picker = nil; detail = nil; flash = id }
     DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { [weak self] in
       guard let self, self.flash == id else { return }
-      withAnimation(.easeOut(duration: 0.35)) { self.flash = nil }
+      withAnimation(DS.Motion.flash) { self.flash = nil }
     }
   }
 
@@ -652,11 +652,11 @@ struct WidgetLayout {
 // MARK: - Formatting
 
 enum WFmt {
-  static let green = Color(red: 0x30 / 255, green: 0xD1 / 255, blue: 0x58 / 255)
-  static let red = Color(red: 1, green: 0x45 / 255, blue: 0x3A / 255)
-  static let yellow = Color(red: 1, green: 0xD6 / 255, blue: 0x0A / 255)
-  static let orange = Color(red: 1, green: 0x9F / 255, blue: 0x0A / 255)
-  static let purple = Color(red: 0xBF / 255, green: 0x5A / 255, blue: 0xF2 / 255)
+  static let green = DS.Palette.green
+  static let red = DS.Palette.red
+  static let yellow = DS.Palette.yellow
+  static let orange = DS.Palette.orange
+  static let purple = DS.Palette.purple
 
   static let iso: DateFormatter = {
     let f = DateFormatter()

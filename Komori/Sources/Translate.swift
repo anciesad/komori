@@ -243,22 +243,22 @@ struct TranslatePage: View {
     case .needsPack(let l):
       VStack(spacing: 6) {
         Solar("download-minimalistic-linear", size: 24).opacity(0.6)
-        Text(L("Нужен языковой пакет %@", Translator.genitive(l))).font(.system(size: 13, weight: .medium))
-        Text(L("скачивается один раз, дальше перевод работает офлайн")).font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
+        Text(L("Нужен языковой пакет %@", Translator.genitive(l))).font(DS.Typo.body)
+        Text(L("скачивается один раз, дальше перевод работает офлайн")).font(.system(size: 11)).foregroundStyle(DS.Ink.secondary)
       }
       .multilineTextAlignment(.center)
       .frame(maxWidth: .infinity)
       .padding(.vertical, 16)
-      .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.06)))
+      .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DS.Fill.card))
       TrButton(icon: "download-minimalistic-linear", title: L("Скачать"), primary: true, corner: .both) { tr.requestDownload { model.collapse() } }
     case .failed(let msg):
-      Text(msg).font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.55))
+      Text(msg).font(DS.Typo.body).foregroundStyle(.white.opacity(0.55))
         .frame(maxWidth: .infinity, minHeight: 60)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.06)))
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DS.Fill.card))
     default:
       if tr.isWord && tr.state == .done {
         VStack(alignment: .leading, spacing: 4) {
-          Text(tr.source).font(.system(size: 12)).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
+          Text(tr.source).font(.system(size: 12)).foregroundStyle(DS.Ink.secondary).lineLimit(1)
           Text(tr.result).font(.system(size: 20, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
             .textSelection(.enabled)
           if !tr.senses.isEmpty {
@@ -268,12 +268,12 @@ struct TranslatePage: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.06)))
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DS.Fill.card))
       } else {
         VStack(alignment: .leading, spacing: 10) {
-          Text(tr.source).font(.system(size: 12)).foregroundStyle(.white.opacity(0.5))
+          Text(tr.source).font(.system(size: 12)).foregroundStyle(DS.Ink.secondary)
             .lineLimit(2).truncationMode(.tail)
-          Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1)
+          Rectangle().fill(DS.Fill.plateHover).frame(height: 1)
           Group {
             if tr.state == .working {
               Text(L("Перевожу…")).foregroundStyle(.white.opacity(0.4))
@@ -288,7 +288,7 @@ struct TranslatePage: View {
         .animation(T.spring(T.contentIn), value: tr.state)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.06)))
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DS.Fill.card))
       }
       HStack(spacing: 8) {
         TrButton(icon: "copy-linear", title: L("Скопировать"), primary: true, corner: .leading) {
@@ -318,7 +318,7 @@ private struct TrButton: View {
     Button(action: action) {
       HStack(spacing: 6) {
         Solar(icon, size: 16)
-        Text(title).font(.system(size: 13, weight: .semibold))
+        Text(title).font(DS.Typo.bodyStrong)
       }
       .frame(maxWidth: .infinity)
       .frame(height: 36)
@@ -353,7 +353,7 @@ private struct LangButton: View {
       }
     } label: {
       HStack(spacing: 4) {
-        Text("\(Translator.code(tr.from)) → \(Translator.code(tr.actual ?? tr.to))").font(.system(size: 12, weight: .semibold))
+        Text("\(Translator.code(tr.from)) → \(Translator.code(tr.actual ?? tr.to))").font(DS.Typo.labelStrong)
         Solar("alt-arrow-down-linear", size: 14)
       }
       .foregroundStyle(.white.opacity(hover ? 0.8 : 0.55))

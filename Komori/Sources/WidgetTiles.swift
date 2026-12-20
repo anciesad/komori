@@ -63,9 +63,9 @@ extension View {
   /// Digits: monospaced and flipping when they change, like the timer and volume.
   func wDigits() -> some View { monospacedDigit().contentTransition(.numericText()) }
   func wTitle() -> some View { font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.7)).lineLimit(1) }
-  func wNote() -> some View { font(.system(size: 10, weight: .medium)).foregroundStyle(.white.opacity(0.35)).lineLimit(1).contentTransition(.numericText()) }
+  func wNote() -> some View { font(.system(size: 10, weight: .medium)).foregroundStyle(DS.Ink.quiet).lineLimit(1).contentTransition(.numericText()) }
   func wSub(_ color: Color = .white.opacity(0.5)) -> some View { font(.system(size: 11, weight: .medium)).foregroundStyle(color).lineLimit(1).contentTransition(.numericText()) }
-  func wLabel() -> some View { font(.system(size: 11)).foregroundStyle(.white.opacity(0.5)).lineLimit(1) }
+  func wLabel() -> some View { font(.system(size: 11)).foregroundStyle(DS.Ink.secondary).lineLimit(1) }
 }
 
 /// Tile header: badge 18, title 12 Semibold 70%, a small label on the right (source, date, "5 min ago").
@@ -93,7 +93,7 @@ struct WValue: View {
   var body: some View {
     HStack(alignment: .firstTextBaseline, spacing: 3) {
       Text(text).font(.system(size: size, weight: .bold)).wDigits().lineLimit(1).minimumScaleFactor(0.7)
-      if let unit { Text(unit).font(.system(size: size >= 20 ? 12 : 11, weight: .semibold)).foregroundStyle(.white.opacity(0.5)).lineLimit(1) }
+      if let unit { Text(unit).font(.system(size: size >= 20 ? 12 : 11, weight: .semibold)).foregroundStyle(DS.Ink.secondary).lineLimit(1) }
     }
   }
 }
@@ -117,7 +117,7 @@ struct WBar: View {
   var body: some View {
     GeometryReader { g in
       ZStack(alignment: .leading) {
-        Capsule().fill(Color.white.opacity(0.1))
+        Capsule().fill(DS.Fill.hover)
         Capsule().fill(color).frame(width: max(4, g.size.width * min(1, max(0, value))))
       }
     }
@@ -268,7 +268,7 @@ private struct CryptoTile: View {
         .frame(height: 18)
         HStack(alignment: .firstTextBaseline, spacing: 6) {
           Text(q.map { WFmt.money($0.price, cur) } ?? "—").font(.system(size: 24, weight: .bold)).wDigits()
-          if let q { Text(WCrypto.change(q.price - q.open, cur, price: q.price)).font(.system(size: 12, weight: .semibold)).foregroundStyle(color).wDigits() }
+          if let q { Text(WCrypto.change(q.price - q.open, cur, price: q.price)).font(DS.Typo.labelStrong).foregroundStyle(color).wDigits() }
         }
         .padding(.top, 8)
         WChart(values: q?.series ?? [], base: q?.open, color: color)
@@ -337,8 +337,8 @@ private struct RateTile: View {
           .padding(.top, 6)
         Group {
           if let (t, col) = WRate.delta(r) {
-            (Text(t).foregroundStyle(col) + Text(col == .white.opacity(0.5) ? "" : " " + L("за день")).foregroundStyle(.white.opacity(0.5)))
-              .font(.system(size: 11, weight: .medium)).wDigits().lineLimit(1)
+            (Text(t).foregroundStyle(col) + Text(col == .white.opacity(0.5) ? "" : " " + L("за день")).foregroundStyle(DS.Ink.secondary))
+              .font(DS.Typo.meta).wDigits().lineLimit(1)
           } else {
             Text(r == nil ? L("загружаю") : WRate.source(to, [c])).wSub()
           }
@@ -363,9 +363,9 @@ struct WHours: View {
     HStack(spacing: 0) {
       ForEach(Array(w.hours.prefix(6).enumerated()), id: \.offset) { i, h in
         VStack(spacing: 5) {
-          Text(i == 0 ? L("сейчас") : WFmt.clock(h.date, zone: w.zone)).font(.system(size: 11)).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
+          Text(i == 0 ? L("сейчас") : WFmt.clock(h.date, zone: w.zone)).font(.system(size: 11)).foregroundStyle(DS.Ink.secondary).lineLimit(1)
           Solar(WeatherFeed.icon(h.code, day: h.day), size: 18).opacity(0.9)
-          Text(WFmt.temp(h.temp)).font(.system(size: 13, weight: .semibold)).wDigits()
+          Text(WFmt.temp(h.temp)).font(DS.Typo.bodyStrong).wDigits()
         }
         .frame(maxWidth: .infinity)
       }
@@ -400,7 +400,7 @@ private struct WeatherTile: View {
           Solar(w.map { WeatherFeed.icon($0.code, day: $0.isDay) } ?? "cloud-bold", size: 34)
           VStack(alignment: .leading, spacing: 0) {
             Text(w.map { WFmt.temp($0.temp) } ?? "—").font(.system(size: 24, weight: .bold)).wDigits()
-            Text(w.map { city + ", " + WeatherFeed.text($0.code) } ?? city).font(.system(size: 11)).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
+            Text(w.map { city + ", " + WeatherFeed.text($0.code) } ?? city).font(.system(size: 11)).foregroundStyle(DS.Ink.secondary).lineLimit(1)
           }
           Spacer(minLength: 4)
           if !edit {
@@ -416,7 +416,7 @@ private struct WeatherTile: View {
         }
         .frame(height: 46)
         if cfg["hours"] == "1" {
-          Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1).padding(.top, 12)
+          Rectangle().fill(DS.Fill.chip).frame(height: 1).padding(.top, 12)
           Group {
             if let w { WHours(w: w) } else { Color.clear }
           }
@@ -429,7 +429,7 @@ private struct WeatherTile: View {
         WHead(title: city, note: "Open-Meteo") { Solar(w.map { WeatherFeed.icon($0.code, day: $0.isDay) } ?? "cloud-bold", size: 18) }
         HStack(alignment: .firstTextBaseline, spacing: 6) {
           Text(w.map { WFmt.temp($0.temp) } ?? "—").font(.system(size: 20, weight: .bold)).wDigits()
-          if let w { Text("↑ " + WFmt.temp(w.hi) + " ↓ " + WFmt.temp(w.lo)).font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.5)).wDigits().lineLimit(1) }
+          if let w { Text("↑ " + WFmt.temp(w.hi) + " ↓ " + WFmt.temp(w.lo)).font(DS.Typo.meta).foregroundStyle(DS.Ink.secondary).wDigits().lineLimit(1) }
         }
         .padding(.top, 6)
         Group {
@@ -490,8 +490,8 @@ private struct LoadTile: View {
       }
       .frame(height: 13)
       HStack(alignment: .firstTextBaseline, spacing: 3) {
-        WSlot(text: value, sample: sample).font(.system(size: 17, weight: .bold)).wDigits()
-        Text(unit).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.5)).lineLimit(1).fixedSize()
+        WSlot(text: value, sample: sample).font(DS.Typo.headline).wDigits()
+        Text(unit).font(.system(size: 11, weight: .semibold)).foregroundStyle(DS.Ink.secondary).lineLimit(1).fixedSize()
       }
       .frame(height: 21).padding(.top, 2)
       WBar(value: bar).padding(.top, 5)
@@ -539,7 +539,7 @@ private struct CustomTile: View {
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .padding(.top, 8)
       } else if cfg["type"] == "text" {
-        Text(res?.text ?? L("жду ответа команды")).font(.system(size: 13, weight: .medium))
+        Text(res?.text ?? L("жду ответа команды")).font(DS.Typo.body)
           .foregroundStyle(.white.opacity(res?.text == nil ? 0.5 : 0.9))
           .lineLimit(full ? 2 : 3).fixedSize(horizontal: false, vertical: true)
           .padding(.top, 8)
@@ -785,7 +785,7 @@ private struct PRTile: View {
           }
           .padding(.top, 4)
         } else {
-          Text(text).font(.system(size: 15, weight: .bold)).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.8).padding(.top, 8)
+          Text(text).font(DS.Typo.title).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.8).padding(.top, 8)
           // A long line doesn't fit in a half tile (especially in English): then drop the word "checks".
           let ap = WPR.approvals(pr.approvals)
           ViewThatFits(in: .horizontal) {
@@ -859,9 +859,9 @@ private struct CalendarTile: View {
             ForEach(events.prefix(3)) { e in
               HStack(spacing: 7) {
                 RoundedRectangle(cornerRadius: 1.5, style: .continuous).fill(e.color).frame(width: 3, height: 14)
-                Text(e.title).font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.9)).lineLimit(1)
+                Text(e.title).font(DS.Typo.label).foregroundStyle(.white.opacity(0.9)).lineLimit(1)
                 Spacer(minLength: 8)
-                Text(WCal.when(e, now: now)).font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.5)).wDigits().lineLimit(1).fixedSize()
+                Text(WCal.when(e, now: now)).font(DS.Typo.meta).foregroundStyle(DS.Ink.secondary).wDigits().lineLimit(1).fixedSize()
               }
               .frame(height: 16)
             }
@@ -874,7 +874,7 @@ private struct CalendarTile: View {
         if let e = events.first {
           HStack(spacing: 6) {
             RoundedRectangle(cornerRadius: 1.5, style: .continuous).fill(e.color).frame(width: 3, height: 14)
-            Text(e.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+            Text(e.title).font(DS.Typo.bodyStrong).lineLimit(1)
           }
           .frame(height: 18)
           Text([WCal.when(e, now: now), WCal.soon(e, now: now)].compactMap { $0 }.joined(separator: " · ")).wSub().wDigits().padding(.top, 3)

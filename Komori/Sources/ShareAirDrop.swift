@@ -131,7 +131,7 @@ struct AirDropPocket: View {
     VStack(spacing: 6) {
       AirDropIcon(size: 26, color: .white.opacity(over ? 1 : 0.7))
         .scaleEffect(over && !T.reducedMotion ? 1.08 : 1)
-      Text("AirDrop").font(.system(size: 12, weight: .semibold))
+      Text("AirDrop").font(DS.Typo.labelStrong)
     }
     .frame(width: Self.width, height: 74)
     .background(shape.fill(Color.white.opacity(over ? 0.14 : 0.06)))

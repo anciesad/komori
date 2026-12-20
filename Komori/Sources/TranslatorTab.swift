@@ -311,13 +311,13 @@ struct TranslatorTab: View {
   private var fromCard: some View {
     TrCard(fill: 0.06, bottom: 12) {
       HStack {
-        Text(L("Откуда")).font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.45))
+        Text(L("Откуда")).font(DS.Typo.label).foregroundStyle(DS.Ink.tertiary)
         Spacer()
         LangChip(lang: tr.fromChoice, auto: tr.fromChoice == nil) { tr.menu(forSource: true) }
       }
       TextField("", text: $tr.input, prompt: Text(L("Введите или вставьте текст")).foregroundStyle(.white.opacity(0.3)), axis: .vertical)
         .textFieldStyle(.plain)
-        .font(.system(size: 17, weight: .medium))
+        .font(DS.Typo.large)
         .foregroundStyle(.white.opacity(0.9))
         .tint(.white)
         .lineLimit(1...6)
@@ -346,7 +346,7 @@ struct TranslatorTab: View {
   private var toCard: some View {
     TrCard(fill: 0.09, bottom: T.rInner) {
       HStack {
-        Text(L("Куда")).font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.45))
+        Text(L("Куда")).font(DS.Typo.label).foregroundStyle(DS.Ink.tertiary)
         Spacer()
         LangChip(lang: tr.actualTo ?? tr.to, auto: false) { tr.menu(forSource: false) }
       }
@@ -359,7 +359,7 @@ struct TranslatorTab: View {
           Button { tr.download { model.collapse() } } label: {
             HStack(spacing: 6) {
               Solar("download-minimalistic-linear", size: 14)
-              Text(L("Скачать")).font(.system(size: 12, weight: .semibold))
+              Text(L("Скачать")).font(DS.Typo.labelStrong)
             }
             .padding(.horizontal, 10)
             .frame(height: 28)
@@ -371,10 +371,10 @@ struct TranslatorTab: View {
         }
         .padding(.bottom, 2)
       case .failed(let msg) where !tr.isEmpty:
-        Text(msg).font(.system(size: 17, weight: .medium)).foregroundStyle(.white.opacity(0.3))
+        Text(msg).font(DS.Typo.large).foregroundStyle(.white.opacity(0.3))
       default:
         if tr.isEmpty {
-          Text(L("Перевод появится здесь")).font(.system(size: 17, weight: .medium)).foregroundStyle(.white.opacity(0.25))
+          Text(L("Перевод появится здесь")).font(DS.Typo.large).foregroundStyle(.white.opacity(0.25))
         } else {
           output
           if !tr.senses.isEmpty && tr.state == .done {
@@ -412,7 +412,7 @@ struct TranslatorTab: View {
     .frame(maxHeight: Self.maxText)
     // Translating: the old text fades to 40% until the new one arrives. No spinners.
     .opacity(tr.state == .working && !tr.output.isEmpty ? 0.4 : 1)
-    .animation(.easeOut(duration: 0.25), value: tr.state)
+    .animation(DS.Motion.state, value: tr.state)
     .contentTransition(.opacity)
   }
 
@@ -426,7 +426,7 @@ struct TranslatorTab: View {
         .animation(T.spring(T.page), value: tr.swapTurns)
         .frame(width: 32, height: 32)
         // Hover like the other buttons: background lighter by white 8%.
-        .background(Circle().fill(Color(white: swapHover ? 0.229 : 0.149).shadow(.inner(color: .white.opacity(0.1), radius: 0, x: 0, y: 1))))
+        .background(Circle().fill((swapHover ? DS.Solid.high : DS.Solid.mid).shadow(.inner(color: .white.opacity(0.1), radius: 0, x: 0, y: 1))))
         // A 4 pt stroke in the island colour "cuts" a slit between the cards.
         .background(Circle().fill(Color.black).frame(width: 40, height: 40))
         .contentShape(Circle())
@@ -472,11 +472,11 @@ private struct LangChip: View {
     } label: {
       HStack(spacing: 6) {
         if !auto, let lang {
-          Text(Translator.code(lang)).font(.system(size: 8, weight: .bold)).foregroundStyle(.white.opacity(0.9))
+          Text(Translator.code(lang)).font(DS.Typo.micro).foregroundStyle(.white.opacity(0.9))
             .frame(width: 20, height: 20)
-            .background(Circle().fill(Color.white.opacity(0.14)))
+            .background(Circle().fill(DS.Fill.tonal))
         }
-        Text(auto ? L("Авто") : lang.map(TabTranslator.name) ?? "").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.9))
+        Text(auto ? L("Авто") : lang.map(TabTranslator.name) ?? "").font(DS.Typo.labelStrong).foregroundStyle(.white.opacity(0.9))
           .lineLimit(1)
         Solar("alt-arrow-down-linear", size: 14).opacity(0.55)
       }

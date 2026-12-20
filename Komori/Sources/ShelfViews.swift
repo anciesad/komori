@@ -39,7 +39,7 @@ struct ShelfThumb: View {
   var body: some View {
     let shape = UnevenRoundedRectangle(cornerRadii: r, style: .continuous)
     ZStack {
-      Color(white: 0.115)
+      DS.Solid.low
       if item.transparentBG { Checker() }
       if let c = item.color {
         Color(nsColor: c)
@@ -57,7 +57,7 @@ struct ShelfThumb: View {
       } else if item.kind == .text {
         Text("Aa")
           .font(.system(size: (h * 0.42).rounded(), weight: .semibold))
-          .foregroundStyle(.white.opacity(0.85))
+          .foregroundStyle(DS.Ink.strong)
       } else if item.kind == .component {
         RoundedRectangle(cornerRadius: max(2, h * 0.1), style: .continuous)
           .fill(purple)
@@ -133,7 +133,7 @@ struct KindLine: View {
         .truncationMode(.tail)
     }
     .font(.system(size: 12))
-    .foregroundStyle(.white.opacity(0.45))
+    .foregroundStyle(DS.Ink.tertiary)
   }
 }
 
@@ -173,7 +173,7 @@ struct AiName: View {
       insertion: .modifier(active: NameFX(on: false, dy: 6), identity: NameFX(on: true, dy: 0)),
       removal: .modifier(active: NameFX(on: false, dy: -6), identity: NameFX(on: true, dy: 0))
     ))
-    .animation(.spring(response: 0.42, dampingFraction: 0.86), value: item.name)
+    .animation(T.spring(T.contentIn), value: item.name)
   }
 }
 
@@ -205,7 +205,7 @@ struct ShelfBannerView: View {
         }
         Spacer()
       }
-      .font(.system(size: 12, weight: .semibold))
+      .font(DS.Typo.labelStrong)
       .foregroundStyle(.white.opacity(0.55))
       .frame(height: 32)
 
@@ -224,9 +224,9 @@ struct ShelfBannerView: View {
         VStack(alignment: .leading, spacing: 1) {
           if count > 1 {
             Text(ShelfDropView.noun(count, images: batch.allSatisfy { $0.kind.isImage }))
-              .font(.system(size: 15, weight: .bold)).lineLimit(1)
+              .font(DS.Typo.title).lineLimit(1)
             Text(Array(NSOrderedSet(array: batch.map { $0.label ?? $0.kind.title })).compactMap { $0 as? String }.joined(separator: ", "))
-              .font(.system(size: 12)).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
+              .font(.system(size: 12)).foregroundStyle(DS.Ink.tertiary).lineLimit(1)
           } else {
             // A long name scrolls with faded edges, no "…".
             Marquee(pause: 0.8) { AiName(item: item, size: 15, weight: .bold) }
@@ -328,7 +328,7 @@ struct ShelfDropView: View {
         Spacer()
         Text(Self.noun(drop.count, images: false))
       }
-      .font(.system(size: 12, weight: .semibold))
+      .font(DS.Typo.labelStrong)
       .foregroundStyle(.white.opacity(0.55))
       .frame(height: 32)
 
@@ -343,7 +343,7 @@ struct ShelfDropView: View {
           Text(many
                ? (onShelf ? L("Отпусти, чтобы положить ") : L("Неси сюда, чтобы положить ")) + Self.noun(drop.count, images: drop.allImages)
                : (onShelf ? L("Отпусти — положу на полку") : L("Неси сюда, чтобы положить")))
-            .font(.system(size: 14, weight: .medium))
+            .font(DS.Typo.row)
             .lineLimit(1).minimumScaleFactor(0.85)
             .contentTransition(.opacity)
           HStack(spacing: 4) {
@@ -351,7 +351,7 @@ struct ShelfDropView: View {
             Text(many ? drop.detail : [drop.kind.title, drop.detail].filter { !$0.isEmpty }.joined(separator: " · ")).lineLimit(1)
           }
           .font(.system(size: 12))
-          .foregroundStyle(.white.opacity(0.45))
+          .foregroundStyle(DS.Ink.tertiary)
         }
         Spacer(minLength: 0)
       }
@@ -384,7 +384,7 @@ private struct DropThumb: View {
   @State private var thumb: NSImage?
   var body: some View {
     ZStack {
-      Color(white: 0.115)
+      DS.Solid.low
       if let thumb {
         FittedThumb(image: thumb, w: 80, h: 50,
                     focus: ShelfDropView.looksLikeScreenshot(url) ? .zero : nil,
@@ -468,7 +468,7 @@ struct ShelfPage: View {
         if model.selecting {
           // Batch: a counter instead of the buttons (Figma, section 09).
           Text(L("Выбрано %d", model.shelfSelection.count))
-            .font(.system(size: 12, weight: .medium))
+            .font(DS.Typo.label)
             .foregroundStyle(.white.opacity(0.6))
             .contentTransition(.numericText())
             .frame(height: 24)
@@ -503,10 +503,10 @@ struct ShelfPage: View {
       ZStack(alignment: .topTrailing) {
         if items.isEmpty {
           VStack(alignment: .center, spacing: 4) {
-            Text(L("Полка пустая")).font(.system(size: 14, weight: .medium))
+            Text(L("Полка пустая")).font(DS.Typo.row)
             Text(L("Скриншоты, экспорт из Figma и скопированное лягут сюда сами. Или перетащи файл к камере."))
               .font(.system(size: 12))
-              .foregroundStyle(.white.opacity(0.45))
+              .foregroundStyle(DS.Ink.tertiary)
               .fixedSize(horizontal: false, vertical: true)
           }
           // Margins like the rest of the content: on the left aligned with the tabs (T.pad from the island edge), T.pad at the bottom.
@@ -516,7 +516,7 @@ struct ShelfPage: View {
           .onAppear { bar = nil }
           // The empty shelf fades in softly together with the island settling, not as a flash.
           .transition(.asymmetric(
-            insertion: .opacity.combined(with: .offset(y: 4)).animation(.easeOut(duration: 0.3).delay(0.1)),
+            insertion: .opacity.combined(with: .offset(y: 4)).animation(T.spring(T.contentIn).delay(0.1)),
             removal: .opacity.animation(DS.Motion.fadeOut)))
         } else {
           ScrollViewReader { proxy in
@@ -566,7 +566,7 @@ struct ShelfPage: View {
             .fill(Color.white.opacity(scrolling ? 0.28 : 0.16))
             .frame(width: 2.5, height: bar.h)
             .offset(x: -4, y: 8 + T.tabBarH + bar.top)
-            .animation(.easeOut(duration: 0.25), value: scrolling)
+            .animation(DS.Motion.state, value: scrolling)
             .allowsHitTesting(false)
         }
       }
@@ -608,15 +608,15 @@ struct UndoPill: View {
       Button(action: action) {
         Text(L("Вернуть")).fontWeight(.semibold).foregroundStyle(.white)
           .padding(.horizontal, 10).frame(height: 24)
-          .background(Capsule().fill(Color.white.opacity(0.14)))
+          .background(Capsule().fill(DS.Fill.tonal))
           .contentShape(Capsule())
       }
       .buttonStyle(PressStyle(scale: 0.92))
     }
-    .font(.system(size: 12, weight: .medium))
+    .font(DS.Typo.label)
     .padding(.leading, 12).padding(.trailing, 4)
     .frame(height: 32)
-    .background(Capsule().fill(Color(white: 0.11)).overlay(Capsule().strokeBorder(Color.white.opacity(0.1), lineWidth: 1)).shadow(color: .black.opacity(0.5), radius: 10, y: 4))
+    .background(Capsule().fill(DS.Solid.low).overlay(Capsule().strokeBorder(Color.white.opacity(0.1), lineWidth: 1)).shadow(color: .black.opacity(0.5), radius: 10, y: 4))
     .fixedSize()
   }
 }
@@ -692,7 +692,7 @@ final class BatchDrag: NSObject, NSDraggingSource {
       }
       .padding(14)
       Text("\(items.count)")
-        .font(.system(size: 12, weight: .semibold))
+        .font(DS.Typo.labelStrong)
         .foregroundStyle(.white)
         .frame(minWidth: 20, minHeight: 20)
         .background(Circle().fill(DS.Palette.blue))
@@ -722,7 +722,7 @@ struct SelectMark: View {
       Circle().fill(on ? DS.Palette.blue : Color.black.opacity(0.5))
       Circle().strokeBorder(on ? Color.white : Color.white.opacity(0.6), lineWidth: 1.5)
       if on {
-        Image(systemName: "checkmark").font(.system(size: 8, weight: .bold)).foregroundStyle(.white)
+        CheckMark().stroke(.white, style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round)).frame(width: 9, height: 9)
           .transition(.scale(scale: 0.5).combined(with: .opacity))
       }
     }
@@ -860,7 +860,7 @@ struct ShelfRow: View {
           RoundedRectangle(cornerRadius: 8, style: .continuous)
             .strokeBorder(Color.white, lineWidth: 1.5)
             .frame(width: 56, height: 44)
-            .phaseAnimator([1.0, 0.5]) { v, p in v.opacity(p) } animation: { _ in .easeInOut(duration: 0.3) }
+            .phaseAnimator([1.0, 0.5]) { v, p in v.opacity(p) } animation: { _ in DS.Motion.pulse }
         }
       }
       VStack(alignment: .leading, spacing: 2) {
@@ -872,7 +872,7 @@ struct ShelfRow: View {
               .font(.system(size: 12).monospacedDigit()).foregroundStyle(.white.opacity(0.55))
             GeometryReader { g in
               ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.14))
+                Capsule().fill(DS.Fill.tonal)
                 Capsule().fill(Color.white).frame(width: g.size.width * p)
               }
             }
@@ -898,14 +898,14 @@ struct ShelfRow: View {
         .transition(.opacity)
       }
     }
-    .animation(.easeOut(duration: 0.18), value: hover)
+    .animation(DS.Motion.hover, value: hover)
     .padding(.leading, 6)
     .padding(.trailing, 10)
     .frame(height: ShelfPage.rowH)
     .background(shape.fill(selected
       ? DS.Palette.blue.opacity(hover ? 0.32 : 0.24)
       : Color.white.opacity(hover || model.shelfFocus == item.id ? 0.1 : 0)))
-    .animation(.easeOut(duration: 0.2), value: model.shelfFocus)
+    .animation(DS.Motion.state, value: model.shelfFocus)
     .animation(DS.Motion.hover, value: selected)
     .animation(T.spring(T.press), value: model.selecting)
     .opacity(model.batchDragging && selected ? 0.4 : 1)
@@ -1119,14 +1119,14 @@ struct IconTileButton: View {
     Button(action: action) {
       ZStack {
         RoundedRectangle(cornerRadius: 7, style: .continuous)
-          .fill(Color.white.opacity(0.07))
+          .fill(DS.Fill.plateHover)
           .opacity(hover ? 1 : 0)
         Solar(icon, size: T.headIcon)
           .opacity(hover ? T.headIconHover : T.headIconDim)
       }
       .frame(width: 26, height: 24)
       .contentShape(Rectangle())
-      .onHover { h in withAnimation(.easeOut(duration: h ? 0.12 : 0.2)) { hover = h } }
+      .onHover { h in withAnimation(DS.Motion.hover(entering: h)) { hover = h } }
     }
     .buttonStyle(PressStyle(scale: 0.86))
     .islandTip(help, keys: keys)

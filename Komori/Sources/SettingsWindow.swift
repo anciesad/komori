@@ -212,7 +212,7 @@ struct SettingsView: View {
       SwiftUI.Section {
         ForEach(Permissions.Kind.allCases) { k in
           HStack(spacing: 10) {
-            Image(systemName: k.symbol).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
+            Image(systemName: k.symbol).font(DS.Typo.labelStrong).foregroundStyle(.white)
               .frame(width: 22, height: 22)
               .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(k.tint))
             VStack(alignment: .leading, spacing: 1) {

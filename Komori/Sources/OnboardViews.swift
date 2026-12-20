@@ -38,12 +38,12 @@ struct OnboardView: View {
 
   private var header: some View {
     HStack {
-      Text("Komori").font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.5))
+      Text("Komori").font(DS.Typo.label).foregroundStyle(DS.Ink.secondary)
       Spacer()
       if step == Permissions.Kind.count + 1 {
         EmptyView()
       } else if step == 0 {
-        Text(L("Привет")).font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.5))
+        Text(L("Привет")).font(DS.Typo.label).foregroundStyle(DS.Ink.secondary)
       } else {
         HStack(spacing: 4) {
           ForEach(1...Permissions.Kind.count, id: \.self) { i in
@@ -65,7 +65,7 @@ struct OnboardView: View {
       VStack(spacing: 12) {
         Card(h: 132, fill: DS.Fill.tonal) { GrowIllustration() }
         Title(L("Это Komori. Вырез с камерой вверху экрана теперь показывает музыку, заряд и ловит то, что ты копируешь"))
-        Tiles([("music-note-bold", L("Музыка"), nil), ("inbox-bold", L("Полка"), nil), ("bolt-bold", L("Зарядка"), Color(red: 0.2, green: 0.84, blue: 0.4))])
+        Tiles([("music-note-bold", L("Музыка"), nil), ("inbox-bold", L("Полка"), nil), ("bolt-bold", L("Зарядка"), DS.Palette.green)])
         Note(L("Дальше попросим пять разрешений. Любое можно пропустить и включить потом в настройках."))
         WideButton(L("Начать"), primary: true) { model.onboardNext() }
       }
@@ -97,8 +97,8 @@ struct OnboardView: View {
       VStack(spacing: 12) {
         Card(h: 72) {
           ZStack {
-            Circle().fill(Color(red: 0.2, green: 0.84, blue: 0.4).opacity(0.18)).frame(width: 48, height: 48)
-            Solar("check-circle-bold", size: 26, color: Color(red: 0.2, green: 0.84, blue: 0.4))
+            Circle().fill(DS.Palette.green.opacity(0.18)).frame(width: 48, height: 48)
+            Solar("check-circle-bold", size: 26, color: DS.Palette.green)
           }
         }
         Title(L("Наведи курсор на вырез с камерой вверху экрана, и Komori откроется"))
@@ -183,25 +183,25 @@ private struct Tiles: View {
   var body: some View {
     HStack(spacing: 0) {
       ForEach(Array(items.enumerated()), id: \.offset) { i, it in
-        if i > 0 { Rectangle().fill(Color.white.opacity(0.08)).frame(width: 1, height: 36) }
+        if i > 0 { Rectangle().fill(DS.Fill.chip).frame(width: 1, height: 36) }
         VStack(spacing: 6) {
           Solar(it.0, size: 18, color: it.2 ?? .white)
             .frame(width: 34, height: 34)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.black))
             .overlay(alignment: .topTrailing) {
               if let c = checks, c[i] {
-                Image(systemName: "checkmark").font(.system(size: 7, weight: .heavy)).foregroundStyle(.black)
-                  .frame(width: 13, height: 13).background(Circle().fill(Color(red: 0.2, green: 0.84, blue: 0.4)))
+                CheckMark().stroke(.black, style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round)).frame(width: 8, height: 8)
+                  .frame(width: 13, height: 13).background(Circle().fill(DS.Palette.green))
                   .offset(x: 4, y: -4)
               }
             }
-          Text(it.1).font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.75))
+          Text(it.1).font(DS.Typo.meta).foregroundStyle(.white.opacity(0.75))
         }
         .frame(maxWidth: .infinity)
       }
     }
     .padding(.vertical, 12)
-    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.07)))
+    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(DS.Fill.plateHover))
   }
 }
 
@@ -213,7 +213,7 @@ private struct WideButton: View {
   @State private var hover = false
   var body: some View {
     Button(action: action) {
-      Text(title).font(.system(size: 13, weight: .semibold))
+      Text(title).font(DS.Typo.bodyStrong)
         .foregroundStyle(primary ? .black : .white)
         .frame(maxWidth: .infinity).frame(height: 40)
         .background(
@@ -253,7 +253,7 @@ private struct DialogIllustration: View {
         RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.black).frame(width: 40, height: 40)
           .overlay(alignment: .top) { Capsule().fill(.white).frame(width: 16, height: 5).padding(.top, 9) }
         Solar(kind.icon, size: 9).frame(width: 16, height: 16).background(Circle().fill(kind.tint))
-          .overlay(Circle().strokeBorder(Color(white: 0.17), lineWidth: 2))
+          .overlay(Circle().strokeBorder(DS.Solid.mid, lineWidth: 2))
           .offset(x: 5, y: 5)
       }
       VStack(spacing: 6) {
@@ -261,12 +261,12 @@ private struct DialogIllustration: View {
         Capsule().fill(Color.white.opacity(0.15)).frame(width: 92, height: 4)
       }
       HStack(spacing: 6) {
-        RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.white.opacity(0.14)).frame(width: 76, height: 22)
+        RoundedRectangle(cornerRadius: 6, style: .continuous).fill(DS.Fill.tonal).frame(width: 76, height: 22)
         RoundedRectangle(cornerRadius: 6, style: .continuous).fill(kind == .screen ? kind.tint : DS.Palette.blue).frame(width: 76, height: 22)
       }
     }
     .padding(16)
-    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(white: 0.17)))
+    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(DS.Solid.mid))
     .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
   }
 }
@@ -277,13 +277,13 @@ private struct DeniedSwitch: View {
     HStack(spacing: 10) {
       RoundedRectangle(cornerRadius: 6, style: .continuous).fill(.black).frame(width: 24, height: 24)
         .overlay(alignment: .top) { Capsule().fill(.white).frame(width: 10, height: 3).padding(.top, 6) }
-      Text("Komori").font(.system(size: 13, weight: .medium))
+      Text("Komori").font(DS.Typo.body)
       Spacer()
-      Capsule().fill(Color.white.opacity(0.2)).frame(width: 34, height: 20)
+      Capsule().fill(DS.Fill.tonalPressed).frame(width: 34, height: 20)
         .overlay(alignment: .leading) { Circle().fill(.white).frame(width: 16, height: 16).padding(.leading, 2) }
     }
     .padding(.horizontal, 12)
     .frame(width: 260, height: 44)
-    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(white: 0.17)))
+    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DS.Solid.mid))
   }
 }

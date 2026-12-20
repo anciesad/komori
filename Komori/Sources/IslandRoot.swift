@@ -303,7 +303,7 @@ struct TabBar: View {
             .frame(width: 44, height: 26)
             .contentShape(Rectangle())
             .onHover { h in
-              withAnimation(.easeOut(duration: h ? 0.12 : 0.2)) { hovered = h ? p : (hovered == p ? nil : hovered) }
+              withAnimation(DS.Motion.hover(entering: h)) { hovered = h ? p : (hovered == p ? nil : hovered) }
             }
           }
           .buttonStyle(PressStyle(scale: 0.9))
@@ -312,7 +312,7 @@ struct TabBar: View {
       }
       .animation(T.spring(T.page), value: model.page)
       .padding(3)
-      .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.08)))
+      .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DS.Fill.chip))
       .frame(width: T.expandedWidth, height: T.tabBarH)
       .offset(y: 32)
       }
@@ -370,7 +370,7 @@ struct SatelliteTabs: View {
                 .stroke(timerOrange.opacity(t.state == .paused ? 0.5 : 1), style: StrokeStyle(lineWidth: 2, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .frame(width: 26, height: 26)
-                .animation(.linear(duration: 0.3), value: t.progress)
+                .animation(DS.Motion.progress, value: t.progress)
             }
             Solar("\(p.icon)-\(on ? "bold" : "linear")", size: 16)
               .opacity(on || hovered == p ? 1 : 0.5)
@@ -378,7 +378,7 @@ struct SatelliteTabs: View {
           .frame(width: 36, height: 36)
           .contentShape(Circle())
           .onHover { h in
-            withAnimation(.easeOut(duration: h ? 0.12 : 0.2)) { hovered = h ? p : (hovered == p ? nil : hovered) }
+            withAnimation(DS.Motion.hover(entering: h)) { hovered = h ? p : (hovered == p ? nil : hovered) }
           }
         }
         .buttonStyle(PressStyle(scale: 0.88))
@@ -438,23 +438,23 @@ struct PageTitle: View {
         // "Back" under the pointer: the same white 7% r7 plate as the header buttons; the text doesn't move.
         .padding(.leading, 4).padding(.trailing, 7)
         .frame(height: 24)
-        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(0.07)).opacity(back && backHover ? 1 : 0))
+        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(DS.Fill.plateHover).opacity(back && backHover ? 1 : 0))
         .contentShape(Rectangle())
       }
       .buttonStyle(PressStyle(scale: 0.94))
       .padding(.leading, -4).padding(.trailing, -7)
-      .onHover { h in withAnimation(.easeOut(duration: h ? 0.12 : 0.2)) { self.backHover = h && back } }
+      .onHover { h in withAnimation(DS.Motion.hover(entering: h)) { self.backHover = h && back } }
       .allowsHitTesting(back)
       .id(model.page == .widgets ? "w-" + title : "p-\(model.page.rawValue)")
       .transition(.asymmetric(
         insertion: .modifier(active: TitleFX(on: false, dy: 5 * dir), identity: TitleFX(on: true, dy: 0))
-          .animation(.spring(response: 0.38, dampingFraction: 0.9).delay(0.05)),
+          .animation(T.spring(T.trackSwap).delay(0.05)),
         removal: .modifier(active: TitleFX(on: false, dy: -5 * dir), identity: TitleFX(on: true, dy: 0))
-          .animation(.easeOut(duration: 0.16))))
+          .animation(DS.Motion.hover)))
     }
     .font(.system(size: 12, weight: .semibold).monospacedDigit())
     .animation(T.spring(T.page), value: extra)
-    .animation(.easeOut(duration: 0.2), value: model.page)
+    .animation(DS.Motion.state, value: model.page)
     .onChange(of: model.page) { o, _ in prevIndex = CGFloat(Page.tabs.firstIndex(of: o) ?? 0) }
     .frame(height: 32)
   }
@@ -486,7 +486,7 @@ struct PageHead: View {
   let title: String
   var body: some View {
     Text(title)
-      .font(.system(size: 12, weight: .semibold))
+      .font(DS.Typo.labelStrong)
       .foregroundStyle(.white.opacity(0.55))
       .frame(height: 32)
   }

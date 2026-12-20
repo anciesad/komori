@@ -59,8 +59,8 @@ struct MusicLayer: View {
         // Hover lifts it slightly (×1.04) from its centre; press sinks it (×0.94).
         .scaleEffect(T.reducedMotion || !ex ? 1 : coverPressed ? 0.94 : coverHover ? 1.04 : 1, anchor: .center)
         .brightness(coverPressed ? -0.06 : 0)
-        .animation(coverPressed ? .spring(response: 0.18, dampingFraction: 0.9) : .spring(response: 0.34, dampingFraction: 0.6), value: coverPressed)
-        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: coverHover)
+        .animation(T.spring(T.press), value: coverPressed)
+        .animation(DS.Motion.hover, value: coverHover)
         .contentShape(Rectangle())
         // The pointer is an arrow everywhere, like in macOS system apps: the "hand" was only here and on widget tiles (Alex, Dec 20).
         .shadow(color: .black.opacity(ex ? 0.45 : 0), radius: 15, y: 10)
@@ -77,7 +77,7 @@ struct MusicLayer: View {
         // "Track · Artist": track in white, artist at 55%.
         (Text(np.title).foregroundStyle(.white)
           + Text(np.artist.isEmpty ? "" : "  " + np.artist).foregroundStyle(.white.opacity(0.55)))
-          .font(.system(size: 13, weight: .semibold))
+          .font(DS.Typo.bodyStrong)
       }
       .id(np.title + np.artist + (model.s.toastHold ? "·hover" : ""))
       .frame(width: Wc - 2 * 12, height: T.trackToastH - 6)
@@ -218,7 +218,7 @@ struct SourceApp: View {
           .frame(width: 18, height: 18)
       }
       Text(np.appName)
-        .font(.system(size: 12, weight: .semibold))
+        .font(DS.Typo.labelStrong)
         .foregroundStyle(.white.opacity(0.7))
         .lineLimit(1)
     }
@@ -365,7 +365,7 @@ struct SleepSheet: View {
     VStack(alignment: .leading, spacing: 8) {
       // "off" was removed (Alex, Dec 17): the cross in the pill turns it off. The selected option is highlighted.
       Text(L("Остановить через"))
-        .font(.system(size: 12, weight: .semibold))
+        .font(DS.Typo.labelStrong)
         .foregroundStyle(.white.opacity(0.55))
         .frame(height: 14)
       HStack(spacing: 6) {
@@ -377,7 +377,7 @@ struct SleepSheet: View {
     .padding(12)
     .frame(width: T.expandedWidth - 2 * T.pad, height: 114, alignment: .top)
     .background(UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: T.rInner, bottomTrailingRadius: T.rInner, topTrailingRadius: 12, style: .continuous)
-      .fill(Color.white.opacity(0.08)))
+      .fill(DS.Fill.chip))
     .padding(.horizontal, T.pad)
   }
 
@@ -389,7 +389,7 @@ struct SleepSheet: View {
       model.toggleSleep()
     } label: {
       Text(t)
-        .font(.system(size: 12, weight: .semibold))
+        .font(DS.Typo.labelStrong)
         .foregroundStyle(on ? Color.black : Color.white.opacity(0.8))
         .frame(maxWidth: .infinity, minHeight: 32)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -456,7 +456,7 @@ struct Cover: View {
   private func face(_ img: NSImage?) -> some View {
     ZStack {
       RoundedRectangle(cornerRadius: radius, style: .continuous)
-        .fill(Color(white: 0.16))
+        .fill(DS.Solid.mid)
       if let img {
         Image(nsImage: img)
           .resizable()
@@ -537,7 +537,7 @@ struct Meta: View {
         VStack(alignment: .leading, spacing: 4) {
           Marquee {
             Text(l.title)
-              .font(.system(size: 18, weight: .bold))
+              .font(DS.Typo.headline)
               .kerning(-0.3)
               .foregroundStyle(.white)
           }
@@ -545,7 +545,7 @@ struct Meta: View {
             // Live: badge to the right of the streamer, centred on the row (Alex, Dec 16).
             HStack(spacing: 8) {
               Text(l.artist)
-                .font(.system(size: 14, weight: .medium))
+                .font(DS.Typo.row)
                 .foregroundStyle(.white.opacity(0.58))
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -559,7 +559,7 @@ struct Meta: View {
           } else {
             Marquee {
               Text(l.artist)
-                .font(.system(size: 14, weight: .medium))
+                .font(DS.Typo.row)
                 .foregroundStyle(.white.opacity(0.58))
             }
           }
@@ -736,7 +736,7 @@ struct Scrubber: View {
           .frame(width: w + abs(stretch), height: h)
           .offset(x: stretch < 0 ? stretch : 0)
           .frame(maxHeight: .infinity)
-          .animation(.spring(response: 0.28, dampingFraction: 0.62), value: thick)
+          .animation(T.spring(T.press), value: thick)
           .contentShape(Rectangle())
           .onHover { hover = $0 }
           .gesture(
@@ -750,7 +750,7 @@ struct Scrubber: View {
               .onEnded { _ in
                 if let d = drag { np.seek(to: d * dur) }
                 drag = nil
-                withAnimation(.spring(response: 0.36, dampingFraction: 0.6)) { stretch = 0 }
+                withAnimation(T.spring(T.released)) { stretch = 0 }
               }
           )
         }
@@ -759,7 +759,7 @@ struct Scrubber: View {
           .frame(width: labelW(dur), alignment: .trailing)
       }
       .font(.system(size: 12, weight: .medium).monospacedDigit())
-      .foregroundStyle(.white.opacity(0.5))
+      .foregroundStyle(DS.Ink.secondary)
       .frame(height: 26)
     }
   }
@@ -1038,7 +1038,7 @@ struct RoutePanel: View {
     .padding(.bottom, T.pad)
     .background(
       UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: 0, bottomTrailingRadius: 0, topTrailingRadius: 12, style: .continuous)
-        .fill(Color.white.opacity(0.08))
+        .fill(DS.Fill.chip)
         .padding(.bottom, -40)
     )
   }
@@ -1069,7 +1069,7 @@ struct RouteRow: View {
         }
         .frame(width: 30, height: 30)
         Text(device.name)
-          .font(.system(size: 14, weight: .medium))
+          .font(DS.Typo.row)
           .foregroundStyle(.white.opacity(on ? 1 : 0.7))
           .lineLimit(1)
         Spacer(minLength: 0)
@@ -1106,11 +1106,11 @@ struct VolumeSlider: View {
           RoundedRectangle(cornerRadius: h / 2, style: .continuous).fill(Color.white.opacity(0.24))
           RoundedRectangle(cornerRadius: h / 2, style: .continuous).fill(Color.white)
             .frame(width: max(h, w * CGFloat(audio.muted ? 0 : audio.volume)))
-            .animation(.spring(response: 0.2, dampingFraction: 0.9), value: audio.volume)
+            .animation(DS.Motion.roll, value: audio.volume)
         }
         .frame(height: h)
         .frame(maxHeight: .infinity)
-        .animation(.spring(response: 0.28, dampingFraction: 0.62), value: thick)
+        .animation(T.spring(T.press), value: thick)
         .contentShape(Rectangle())
         .onHover { hover = $0 }
         .gesture(
@@ -1139,17 +1139,17 @@ struct EmptyMusicPage: View {
       HStack(spacing: 12) {
         ZStack {
           UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: T.rInner, bottomTrailingRadius: 12, topTrailingRadius: 12, style: .continuous)
-            .fill(Color.white.opacity(0.08))
+            .fill(DS.Fill.chip)
           Solar("music-note-linear", size: 22, color: .white.opacity(0.5))
         }
         .frame(width: 48, height: 48)
         VStack(alignment: .leading, spacing: 2) {
           Text(L("Ничего не играет"))
-            .font(.system(size: 15, weight: .bold))
+            .font(DS.Typo.title)
             .kerning(-0.2)
           Text(model.np.bridgeFailed ? L("Нет доступа к «Сейчас играет»") : L("Включи музыку в любом плеере"))
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(.white.opacity(0.5))
+            .font(DS.Typo.label)
+            .foregroundStyle(DS.Ink.secondary)
         }
         .lineLimit(1)
         Spacer(minLength: 0)

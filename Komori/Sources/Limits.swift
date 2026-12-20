@@ -297,7 +297,7 @@ final class LimitsStore {
     Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "Limits").flatMap(NSImage.init(contentsOf:))
   }
 
-  static let red = Color(red: 1, green: 0x69 / 255, blue: 0x61 / 255)
+  static let red = DS.Palette.red
 
   /// Fake data: 1, 2 or 4 agents, as in Figma.
   static func demoAgents(_ n: Int) -> [LimitAgent] {
@@ -353,7 +353,7 @@ struct LimitRing: View {
         .stroke(c, style: StrokeStyle(lineWidth: 3, lineCap: .round))
         .rotationEffect(.degrees(-90))
       Text("\(Int((w.remaining * 100).rounded()))")
-        .font(.system(size: 10, weight: .bold).monospacedDigit())
+        .font(DS.Typo.captionNumber)
         .foregroundStyle(c)
     }
     .frame(width: 28, height: 28)
@@ -415,7 +415,7 @@ struct LimitsPage: View {
         Spacer()
         IconTileButton(icon: "refresh-linear", size: 14, help: L("Обновить")) { store.refresh() }
           .rotationEffect(.degrees(store.loading ? 360 : 0))
-          .animation(store.loading ? .linear(duration: 0.8).repeatForever(autoreverses: false) : .default, value: store.loading)
+          .animation(store.loading ? DS.Motion.spin : .default, value: store.loading)
       }
       .padding(.trailing, T.pad)
       .padding(.top, 4)
@@ -425,9 +425,9 @@ struct LimitsPage: View {
       VStack(spacing: 0) {
         if agents.isEmpty {
           VStack(spacing: 4) {
-            Text(L("Нет данных о лимитах")).font(.system(size: 14, weight: .medium))
+            Text(L("Нет данных о лимитах")).font(DS.Typo.row)
             Text(L("Лимиты появятся, когда поработаешь в Claude или Codex."))
-              .font(.system(size: 12)).foregroundStyle(.white.opacity(0.5)).multilineTextAlignment(.center)
+              .font(.system(size: 12)).foregroundStyle(DS.Ink.secondary).multilineTextAlignment(.center)
           }
           .padding(.horizontal, 16)
           .frame(maxWidth: .infinity, minHeight: 112, maxHeight: 112)
@@ -438,7 +438,7 @@ struct LimitsPage: View {
         }
 
       }
-      .background(shape.fill(Color.white.opacity(0.06)))
+      .background(shape.fill(DS.Fill.card))
       .padding(.horizontal, T.pad)
       Spacer(minLength: 0)
     }
@@ -472,12 +472,12 @@ struct LimitsPage: View {
         Text(L("Сессия")).frame(width: wS, alignment: .leading)
         Text(L("Период")).frame(width: wP, alignment: .leading).padding(.leading, 8)
       }
-      .font(.system(size: 11, weight: .medium))
-      .foregroundStyle(.white.opacity(0.5))
+      .font(DS.Typo.meta)
+      .foregroundStyle(DS.Ink.secondary)
       .padding(EdgeInsets(top: 10, leading: 12, bottom: 4, trailing: 12))
       .frame(height: 27)
       ForEach(Array(agents.enumerated()), id: \.element.id) { i, a in
-        if i > 0 { Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1).padding(.leading, 52) }
+        if i > 0 { Rectangle().fill(DS.Fill.plateHover).frame(height: 1).padding(.leading, 52) }
         HStack(spacing: 8) {
           LimitLogo(agent: a, size: 32)
           Text(a.name).font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.85).frame(maxWidth: .infinity, alignment: .leading)
@@ -501,23 +501,23 @@ struct LimitsPage: View {
         let c = w.low ? LimitsStore.red : Color.white
         VStack(alignment: .leading, spacing: 6) {
           HStack {
-            Text(w.label).font(.system(size: 13, weight: .semibold))
+            Text(w.label).font(DS.Typo.bodyStrong)
             Spacer()
             HStack(spacing: 4) {
-              Text(L("осталось")).font(.system(size: 13)).foregroundStyle(.white.opacity(0.5))
+              Text(L("осталось")).font(.system(size: 13)).foregroundStyle(DS.Ink.secondary)
               Text("\(Int((w.remaining * 100).rounded()))%").font(.system(size: 13, weight: .semibold).monospacedDigit()).foregroundStyle(c)
             }
           }
           GeometryReader { g in
             ZStack(alignment: .leading) {
-              Capsule().fill(Color.white.opacity(0.1))
+              Capsule().fill(DS.Fill.hover)
               Capsule().fill(c).frame(width: max(6, g.size.width * w.remaining))
             }
           }
           .frame(height: 6)
           HStack(spacing: 4) {
             Solar("restart-linear", size: 11).opacity(0.5)
-            Text(LimitsStore.longReset(w)).font(.system(size: 11)).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
+            Text(LimitsStore.longReset(w)).font(.system(size: 11)).foregroundStyle(DS.Ink.secondary).lineLimit(1)
           }
         }
         .frame(height: 47)
@@ -593,22 +593,22 @@ struct LimitResetBanner: View {
         Spacer()
         Text(L("только что"))
       }
-      .font(.system(size: 12, weight: .semibold))
+      .font(DS.Typo.labelStrong)
       .foregroundStyle(.white.opacity(0.55))
       .frame(height: 32)
 
       HStack(spacing: 8) {
         LimitLogo(agent: agent, size: 40)
         VStack(alignment: .leading, spacing: 1) {
-          Text(L("Лимит снова 100%")).font(.system(size: 16, weight: .bold))
-          Text(window.resetPhrase).font(.system(size: 12, weight: .medium)).opacity(0.6)
+          Text(L("Лимит снова 100%")).font(DS.Typo.title)
+          Text(window.resetPhrase).font(DS.Typo.label).opacity(0.6)
         }
         .foregroundStyle(darkText ? Color.black : Color.white)
         Spacer(minLength: 0)
         Button {
           if let u = agent.url { NSWorkspace.shared.open(u) }
         } label: {
-          Text(L("Открыть")).font(.system(size: 12, weight: .semibold)).foregroundStyle(darkText ? .white : .black)
+          Text(L("Открыть")).font(DS.Typo.labelStrong).foregroundStyle(darkText ? .white : .black)
             .padding(.horizontal, 12).frame(height: 28)
             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(darkText ? Color.black : Color.white))
         }
@@ -618,7 +618,7 @@ struct LimitResetBanner: View {
       .frame(height: 56)
       .background {
         ZStack(alignment: .leading) {
-          shape.fill(Color.white.opacity(0.06))
+          shape.fill(DS.Fill.card)
           GeometryReader { g in
             Rectangle().fill(brand).frame(width: g.size.width * fill).opacity(branded ? 1 : 0)
           }
@@ -629,8 +629,8 @@ struct LimitResetBanner: View {
     .padding(.horizontal, 12)
     .frame(width: Self.size.width, height: Self.size.height, alignment: .top)
     .onAppear {
-      withAnimation(.easeOut(duration: 0.4)) { fill = 1 }
-      DispatchQueue.main.asyncAfter(deadline: .now() + 1.9) { withAnimation(.easeOut(duration: 0.35)) { branded = false } }
+      withAnimation(T.spring(T.contentIn)) { fill = 1 }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 1.9) { withAnimation(DS.Motion.flash) { branded = false } }
     }
   }
 

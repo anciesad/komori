@@ -44,9 +44,9 @@ struct TooltipPlate: View {
   var body: some View {
     HStack(spacing: 6) {
       Text(text).foregroundStyle(.white)
-      if let keys { Text(keys).foregroundStyle(.white.opacity(0.45)) }
+      if let keys { Text(keys).foregroundStyle(DS.Ink.tertiary) }
     }
-    .font(.system(size: 12, weight: .medium))
+    .font(DS.Typo.label)
     .padding(.horizontal, 8)
     .frame(height: 24)
     .background(

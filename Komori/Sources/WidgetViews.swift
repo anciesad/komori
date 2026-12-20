@@ -82,10 +82,10 @@ struct WidgetsPage: View {
         }
       case .edit:
         Button { model.holdOpen(); store.done() } label: {
-          Text(L("Готово")).font(.system(size: 12, weight: .semibold))
+          Text(L("Готово")).font(DS.Typo.labelStrong)
             .padding(.horizontal, 12)
             .frame(height: 24)
-            .background(Capsule(style: .continuous).fill(Color.white.opacity(0.14)))
+            .background(Capsule(style: .continuous).fill(DS.Fill.tonal))
             .contentShape(Capsule())
         }
         .buttonStyle(PressStyle(scale: 0.94))
@@ -170,8 +170,8 @@ struct WidgetEmpty: View {
     VStack(spacing: 8) {
       VStack(spacing: 4) {
         Solar("widget-add-linear", size: 28).opacity(0.35).padding(.bottom, 6)
-        Text(L("Здесь будут твои виджеты")).font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.85))
-        Text(L("курсы, погода, нагрузка Mac или своя Быстрая команда")).font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.45))
+        Text(L("Здесь будут твои виджеты")).font(DS.Typo.body).foregroundStyle(DS.Ink.strong)
+        Text(L("курсы, погода, нагрузка Mac или своя Быстрая команда")).font(DS.Typo.label).foregroundStyle(DS.Ink.tertiary)
           .multilineTextAlignment(.center).lineLimit(2)
       }
       .padding(.horizontal, 18)
@@ -179,7 +179,7 @@ struct WidgetEmpty: View {
       Button { store.openGallery() } label: {
         HStack(spacing: 6) {
           Solar("add-circle-linear", size: 14).opacity(0.6)
-          Text(L("Добавить виджет")).font(.system(size: 12, weight: .semibold))
+          Text(L("Добавить виджет")).font(DS.Typo.labelStrong)
         }
         .frame(width: WidgetLayout.width, height: 34)
         .background(UnevenRoundedRectangle(cornerRadii: .init(topLeading: 12, bottomLeading: T.rInner, bottomTrailing: T.rInner, topTrailing: 12), style: .continuous)
@@ -187,7 +187,7 @@ struct WidgetEmpty: View {
         .contentShape(Rectangle())
       }
       .buttonStyle(PressStyle(scale: 0.97))
-      .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+      .onHover { h in withAnimation(DS.Motion.hover) { hover = h } }
     }
   }
 }
@@ -247,9 +247,9 @@ struct WidgetCell: View {
       .environment(\.widgetEdit, edit)
       .background {
         if dragging {
-          shape.fill(Color(red: 0x1B / 255, green: 0x1B / 255, blue: 0x1C / 255))
+          shape.fill(DS.Solid.low)
         } else {
-          shape.fill(Color.white.opacity(hover && tappable ? 0.09 : 0.06))
+          shape.fill(Color.white.opacity(hover && tappable ? 0.1 : 0.06))
         }
       }
       .overlay {
@@ -272,7 +272,7 @@ struct WidgetCell: View {
       .contentShape(shape)
       .rotationEffect(.degrees(dragging ? -2 : 0))
       .shadow(color: .black.opacity(dragging ? 0.5 : 0), radius: 14, y: 8)
-      .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+      .onHover { h in withAnimation(DS.Motion.hover) { hover = h } }
       .onTapGesture { tap() }
       .gesture(edit ? reorder : nil)
       .contextMenu { WidgetMenu(cfg: cfg, store: store, model: model) }
@@ -322,7 +322,7 @@ struct WidgetGear: View {
         .contentShape(Rectangle().inset(by: -4))
     }
     .buttonStyle(PressStyle(scale: 0.86))
-    .onHover { h in withAnimation(.easeOut(duration: h ? 0.12 : 0.2)) { self.hover = h } }
+    .onHover { h in withAnimation(DS.Motion.hover(entering: h)) { self.hover = h } }
     .islandTip(L("Настроить"))
   }
 }
@@ -334,7 +334,7 @@ struct WidgetMinus: View {
   var body: some View {
     let hover = hover || WidgetStore.shared.debugHover
     Button(action: action) {
-      Circle().fill(hover ? WFmt.red : Color(white: 0.26))
+      Circle().fill(hover ? WFmt.red : DS.Solid.high)
         .frame(width: 18, height: 18)
         .overlay { Capsule().fill(Color.white.opacity(hover ? 1 : 0.85)).frame(width: 8, height: 1.75) }
         .padding(2)
@@ -342,7 +342,7 @@ struct WidgetMinus: View {
         .contentShape(Circle().inset(by: -3))
     }
     .buttonStyle(PressStyle(scale: 0.85))
-    .onHover { h in withAnimation(.easeOut(duration: h ? 0.12 : 0.2)) { self.hover = h } }
+    .onHover { h in withAnimation(DS.Motion.hover(entering: h)) { self.hover = h } }
     .islandTip(L("Убрать"))
   }
 }
@@ -384,7 +384,7 @@ struct WidgetAddTile: View {
     Button(action: action) {
       HStack(spacing: 6) {
         Solar("add-circle-linear", size: 16)
-        Text(L("Добавить виджет")).font(.system(size: 13, weight: .semibold))
+        Text(L("Добавить виджет")).font(DS.Typo.bodyStrong)
       }
       .opacity(hover ? 1 : 0.7)
       .frame(width: WidgetLayout.width, height: 44)
@@ -393,7 +393,7 @@ struct WidgetAddTile: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(PressStyle(scale: 0.97))
-    .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+    .onHover { h in withAnimation(DS.Motion.hover) { hover = h } }
   }
 }
 
@@ -404,10 +404,10 @@ struct WidgetUndoBar: View {
   var body: some View {
     HStack(spacing: 8) {
       WKindIcon(cfg: removed.cfg, size: 22)
-      Text(L("Убрано: %@", removed.cfg.kind.title)).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+      Text(L("Убрано: %@", removed.cfg.kind.title)).font(DS.Typo.bodyStrong).lineLimit(1)
       Spacer(minLength: 4)
       Button { store.undoRemove() } label: {
-        Text(L("Вернуть")).font(.system(size: 12, weight: .semibold)).foregroundStyle(.black)
+        Text(L("Вернуть")).font(DS.Typo.labelStrong).foregroundStyle(.black)
           .padding(.horizontal, 12)
           .frame(height: 28)
           .background(UnevenRoundedRectangle(cornerRadii: .init(topLeading: 6, bottomLeading: 6, bottomTrailing: 14, topTrailing: 6), style: .continuous).fill(Color.white))
@@ -417,7 +417,7 @@ struct WidgetUndoBar: View {
     .padding(.leading, 9)
     .padding(.trailing, 6)
     .frame(width: WidgetLayout.width, height: 40)
-    .background(UnevenRoundedRectangle(cornerRadii: .init(topLeading: 12, bottomLeading: T.rInner, bottomTrailing: T.rInner, topTrailing: 12), style: .continuous).fill(Color.white.opacity(0.1)))
+    .background(UnevenRoundedRectangle(cornerRadii: .init(topLeading: 12, bottomLeading: T.rInner, bottomTrailing: T.rInner, topTrailing: 12), style: .continuous).fill(DS.Fill.hover))
   }
 }
 
@@ -444,8 +444,8 @@ struct WidgetGallery: View {
               Button { store.pick(k) } label: {
                 VStack(alignment: .leading, spacing: 0) {
                   icon(k)
-                  Text(k.title).font(.system(size: 12, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8).padding(.top, 8)
-                  Text(k.source).font(.system(size: 10)).foregroundStyle(.white.opacity(0.45)).lineLimit(1).padding(.top, 2)
+                  Text(k.title).font(DS.Typo.labelStrong).lineLimit(1).minimumScaleFactor(0.8).padding(.top, 8)
+                  Text(k.source).font(DS.Typo.caption).foregroundStyle(DS.Ink.tertiary).lineLimit(1).padding(.top, 2)
                 }
                 .padding(10)
                 .frame(width: w, height: 84, alignment: .topLeading)
@@ -453,7 +453,7 @@ struct WidgetGallery: View {
                 .contentShape(Rectangle())
               }
               .buttonStyle(PressStyle(scale: 0.95))
-              .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h ? k : (hover == k ? nil : hover) } }
+              .onHover { h in withAnimation(DS.Motion.hover) { hover = h ? k : (hover == k ? nil : hover) } }
             }
           }
         }
@@ -517,7 +517,7 @@ struct WRow: View {
   var body: some View {
     Button(action: action) {
       HStack(spacing: 6) {
-        Text(title).font(.system(size: 13, weight: .semibold))
+        Text(title).font(DS.Typo.bodyStrong)
         Spacer(minLength: 8)
         Text(value).font(.system(size: 13)).foregroundStyle(.white.opacity(hover ? 0.8 : 0.5)).lineLimit(1)
         Solar("alt-arrow-right-linear", size: 12).opacity(0.4)
@@ -526,7 +526,7 @@ struct WRow: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hover = h } }
+    .onHover { h in withAnimation(DS.Motion.fadeOut) { hover = h } }
   }
 }
 
@@ -538,7 +538,7 @@ struct WFieldRow: View {
   var bad = false
   var body: some View {
     HStack(spacing: 8) {
-      Text(title).font(.system(size: 13, weight: .semibold)).fixedSize()
+      Text(title).font(DS.Typo.bodyStrong).fixedSize()
       TextField("", text: $text, prompt: Text(prompt).foregroundStyle(.white.opacity(0.3)))
         .textFieldStyle(.plain)
         .font(.system(size: 13))
@@ -583,7 +583,7 @@ struct WToggleRow: View {
   var body: some View {
     Button(action: action) {
       HStack(spacing: 8) {
-        Text(title).font(.system(size: 13, weight: .semibold))
+        Text(title).font(DS.Typo.bodyStrong)
         Spacer(minLength: 8)
         if let sub { Text(sub).font(.system(size: 11)).foregroundStyle(.white.opacity(0.4)) }
         WSwitch(on: on)
@@ -609,7 +609,7 @@ struct WSegment: View {
       ForEach(options, id: \.id) { o in
         let on = o.id == selected
         Button { pick(o.id) } label: {
-          Text(o.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(on ? 1 : 0.55)).lineLimit(1)
+          Text(o.title).font(DS.Typo.labelStrong).foregroundStyle(.white.opacity(on ? 1 : 0.55)).lineLimit(1)
             .frame(maxWidth: .infinity, minHeight: 28, maxHeight: 28)
             .background {
               if on {
@@ -624,7 +624,7 @@ struct WSegment: View {
       }
     }
     .padding(2)
-    .background(UnevenRoundedRectangle(cornerRadii: .init(topLeading: 12, bottomLeading: bottom, bottomTrailing: bottom, topTrailing: 12), style: .continuous).fill(Color.white.opacity(0.06)))
+    .background(UnevenRoundedRectangle(cornerRadii: .init(topLeading: 12, bottomLeading: bottom, bottomTrailing: bottom, topTrailing: 12), style: .continuous).fill(DS.Fill.card))
     .animation(T.spring(T.page), value: selected)
   }
 }
@@ -636,13 +636,13 @@ struct WCard: View {
   var body: some View {
     VStack(spacing: 0) {
       ForEach(Array(rows.enumerated()), id: \.offset) { i, r in
-        if i > 0 { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1) }
+        if i > 0 { Rectangle().fill(DS.Fill.chip).frame(height: 1) }
         r
       }
     }
     .padding(.horizontal, 12)
     .padding(.vertical, 2)
-    .background(UnevenRoundedRectangle(cornerRadii: .init(topLeading: 12, bottomLeading: bottom, bottomTrailing: bottom, topTrailing: 12), style: .continuous).fill(Color.white.opacity(0.06)))
+    .background(UnevenRoundedRectangle(cornerRadii: .init(topLeading: 12, bottomLeading: bottom, bottomTrailing: bottom, topTrailing: 12), style: .continuous).fill(DS.Fill.card))
   }
 }
 
@@ -697,7 +697,7 @@ struct WidgetSettings: View {
       // Live preview: the same tile that will go on the tab.
       WidgetTile(cfg: c)
         .frame(width: full ? WidgetLayout.width : WidgetLayout.halfW, height: WidgetLayout.tileHeight(c))
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.06)))
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DS.Fill.card))
         .frame(maxWidth: .infinity)
       if !rows.isEmpty { WCard(rows: rows) }
       if c.kind == .custom {
@@ -786,7 +786,7 @@ struct WidgetSettings: View {
     if Self.sizeChoice(c) {
       rows.append(AnyView(
         HStack(spacing: 8) {
-          Text(L("Размер")).font(.system(size: 13, weight: .semibold))
+          Text(L("Размер")).font(DS.Typo.bodyStrong)
           Spacer(minLength: 8)
           WSegment(options: [("half", L("Половина")), ("full", L("Вся ширина"))], selected: c.size.rawValue) { v in
             model.holdOpen()
@@ -833,14 +833,14 @@ struct WBigButton: View {
   @State private var hover = false
   var body: some View {
     Button(action: action) {
-      Text(title).font(.system(size: 13, weight: .semibold))
+      Text(title).font(DS.Typo.bodyStrong)
         .foregroundStyle(primary ? Color.black : WFmt.red)
         .frame(maxWidth: .infinity, minHeight: 36, maxHeight: 36)
         .background(UnevenRoundedRectangle(cornerRadii: radii, style: .continuous).fill(primary ? Color.white.opacity(hover ? 0.9 : 1) : Color.white.opacity(hover ? 0.1 : 0.06)))
         .contentShape(Rectangle())
     }
     .buttonStyle(PressStyle(scale: 0.97))
-    .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+    .onHover { h in withAnimation(DS.Motion.hover) { hover = h } }
   }
 }
 
@@ -867,11 +867,11 @@ struct WidgetPickerView: View {
       }
       .padding(.horizontal, 12)
       .frame(height: 34)
-      .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.08)))
+      .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DS.Fill.chip))
 
       Group {
         if rows.isEmpty {
-          Text(emptyText(p)).font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.45))
+          Text(emptyText(p)).font(DS.Typo.label).foregroundStyle(DS.Ink.tertiary)
             .multilineTextAlignment(.center).padding(.horizontal, 12)
             .frame(maxWidth: .infinity, minHeight: 47, maxHeight: 47)
         } else {
@@ -936,8 +936,8 @@ private struct WPickRow: View {
       HStack(spacing: 10) {
         if row.logo.isEmpty { WBadge(icon: icon, size: 26) } else { WLogo(name: row.logo, size: 26) }
         VStack(alignment: .leading, spacing: 1) {
-          Text(row.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-          if !row.sub.isEmpty { Text(row.sub).font(.system(size: 11)).foregroundStyle(.white.opacity(0.5)).lineLimit(1) }
+          Text(row.title).font(DS.Typo.bodyStrong).lineLimit(1)
+          if !row.sub.isEmpty { Text(row.sub).font(.system(size: 11)).foregroundStyle(DS.Ink.secondary).lineLimit(1) }
         }
         Spacer(minLength: 4)
         if row.on { Solar("check-circle-bold", size: 20) }
@@ -1001,8 +1001,8 @@ struct WidgetDetail: View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(alignment: .top) {
         VStack(alignment: .leading, spacing: 2) {
-          Text(price.map { WFmt.money($0, cur) } ?? "—").font(.system(size: 28, weight: .bold)).wDigits().frame(height: 34)
-          Text(diff.map { WCrypto.change($0, cur, price: price ?? 0) + " " + since } ?? L("загружаю")).font(.system(size: 12, weight: .medium)).foregroundStyle(color).wDigits().frame(height: 15)
+          Text(price.map { WFmt.money($0, cur) } ?? "—").font(DS.Typo.display).wDigits().frame(height: 34)
+          Text(diff.map { WCrypto.change($0, cur, price: price ?? 0) + " " + since } ?? L("загружаю")).font(DS.Typo.label).foregroundStyle(color).wDigits().frame(height: 15)
         }
         Spacer(minLength: 4)
         if let pct { WPill(text: WFmt.pct(pct), color: color).padding(.top, 5) }
@@ -1016,13 +1016,13 @@ struct WidgetDetail: View {
         Spacer()
         if let lo, let hi { Text(L("мин %@ · макс %@", WFmt.money(lo, cur), WFmt.money(hi, cur))).wDigits() }
       }
-      .font(.system(size: 11)).foregroundStyle(.white.opacity(0.45))
+      .font(.system(size: 11)).foregroundStyle(DS.Ink.tertiary)
       .frame(height: 13)
       .padding(.top, 8)
     }
     .padding(12)
     .frame(width: WidgetLayout.width, height: 207, alignment: .top)
-    .background(card.fill(Color.white.opacity(0.06)))
+    .background(card.fill(DS.Fill.card))
     .onAppear { CryptoFeed.shared.loadHistory(key, period: period) }
 
     WSegment(options: [("day", L("День")), ("week", L("Неделя")), ("month", L("Месяц")), ("year", L("Год"))], selected: period, bottom: T.rInner) { p in
@@ -1040,44 +1040,44 @@ struct WidgetDetail: View {
         Solar(w.map { WeatherFeed.icon($0.code, day: $0.isDay) } ?? "cloud-bold", size: 34)
         VStack(alignment: .leading, spacing: 0) {
           Text(w.map { WFmt.temp($0.temp) } ?? "—").font(.system(size: 24, weight: .bold)).wDigits()
-          Text(w.map { city + ", " + WeatherFeed.text($0.code) } ?? city).font(.system(size: 11)).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
+          Text(w.map { city + ", " + WeatherFeed.text($0.code) } ?? city).font(.system(size: 11)).foregroundStyle(DS.Ink.secondary).lineLimit(1)
         }
         Spacer(minLength: 4)
         if let w {
-          Text("↑ " + WFmt.temp(w.hi) + "  ↓ " + WFmt.temp(w.lo)).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.7)).wDigits()
+          Text("↑ " + WFmt.temp(w.hi) + "  ↓ " + WFmt.temp(w.lo)).font(DS.Typo.labelStrong).foregroundStyle(.white.opacity(0.7)).wDigits()
         }
       }
       .frame(height: 46)
-      Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1).padding(.top, 11)
+      Rectangle().fill(DS.Fill.chip).frame(height: 1).padding(.top, 11)
       Group { if let w { WHours(w: w) } else { Color.clear } }
         .frame(height: 62)
         .padding(.top, 11)
     }
     .padding(.horizontal, 12)
     .frame(width: WidgetLayout.width, height: 143)
-    .background(card.fill(Color.white.opacity(0.06)))
+    .background(card.fill(DS.Fill.card))
 
     let aqi = w?.aqi
     let air = aqi.map { WeatherFeed.air($0) }
     VStack(alignment: .leading, spacing: 0) {
       HStack {
-        Text(L("Качество воздуха")).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.7))
+        Text(L("Качество воздуха")).font(DS.Typo.labelStrong).foregroundStyle(.white.opacity(0.7))
         Spacer()
-        Text(aqi.map { "\($0), " + (air?.0 ?? "") } ?? "—").font(.system(size: 12, weight: .semibold)).foregroundStyle(air?.1 ?? .white.opacity(0.5))
+        Text(aqi.map { "\($0), " + (air?.0 ?? "") } ?? "—").font(DS.Typo.labelStrong).foregroundStyle(air?.1 ?? .white.opacity(0.5))
       }
       .frame(height: 15)
       WBar(value: Double(aqi ?? 0) / 200, color: air?.1 ?? .white).padding(.top, 8)
       HStack {
-        Text(w?.pm25.map { L("PM2.5 %@ мкг/м³", WFmt.num($0, digits: 0)) } ?? "").font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
+        Text(w?.pm25.map { L("PM2.5 %@ мкг/м³", WFmt.num($0, digits: 0)) } ?? "").font(.system(size: 11)).foregroundStyle(DS.Ink.secondary)
         Spacer()
-        Text(L("данные Open-Meteo")).font(.system(size: 10)).foregroundStyle(.white.opacity(0.35))
+        Text(L("данные Open-Meteo")).font(DS.Typo.caption).foregroundStyle(DS.Ink.quiet)
       }
       .frame(height: 13)
       .padding(.top, 8)
     }
     .padding(.horizontal, 12)
     .frame(width: WidgetLayout.width, height: 73)
-    .background(low.fill(Color.white.opacity(0.06)))
+    .background(low.fill(DS.Fill.card))
   }
 
   @ViewBuilder private var load: some View {
@@ -1091,7 +1091,7 @@ struct WidgetDetail: View {
     }
     .padding(.horizontal, 12)
     .frame(width: WidgetLayout.width, height: 73)
-    .background(card.fill(Color.white.opacity(0.06)))
+    .background(card.fill(DS.Fill.card))
 
     // What exactly is loading the Mac: apps by memory or by CPU (Alex, Dec 20).
     WLoadList(sort: store.loadSort)
@@ -1111,8 +1111,8 @@ struct WidgetDetail: View {
       }
       .frame(height: 13)
       HStack(alignment: .firstTextBaseline, spacing: 3) {
-        WSlot(text: value, sample: sample).font(.system(size: 17, weight: .bold)).wDigits()
-        Text(unit).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.5)).lineLimit(1).fixedSize()
+        WSlot(text: value, sample: sample).font(DS.Typo.headline).wDigits()
+        Text(unit).font(.system(size: 11, weight: .semibold)).foregroundStyle(DS.Ink.secondary).lineLimit(1).fixedSize()
       }
       .frame(height: 21).padding(.top, 2)
       WBar(value: bar).padding(.top, 5)
@@ -1122,9 +1122,9 @@ struct WidgetDetail: View {
 
   private func info(_ title: String, _ value: String) -> some View {
     HStack {
-      Text(title).font(.system(size: 13, weight: .semibold))
+      Text(title).font(DS.Typo.bodyStrong)
       Spacer(minLength: 8)
-      Text(value).font(.system(size: 13)).foregroundStyle(.white.opacity(0.5)).wDigits().lineLimit(1)
+      Text(value).font(.system(size: 13)).foregroundStyle(DS.Ink.secondary).wDigits().lineLimit(1)
     }
     .frame(height: 36)
   }
@@ -1159,11 +1159,11 @@ struct WLoadList: View {
     let top = max(list.first.map { mem ? $0.mem : $0.cpu } ?? 1, 0.0001)
     VStack(alignment: .leading, spacing: 0) {
       HStack {
-        Text(mem ? L("Что занимает память") : L("Что грузит процессор")).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.7))
+        Text(mem ? L("Что занимает память") : L("Что грузит процессор")).font(DS.Typo.labelStrong).foregroundStyle(.white.opacity(0.7))
         Spacer(minLength: 8)
         Text(mem ? L("%@ из %@ ГБ", WFmt.num(s.memUsed / 1_073_741_824, digits: 1), WFmt.num(s.memTotal / 1_073_741_824, digits: 0))
              : "\(Int((s.cpu * 100).rounded())) %")
-          .font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.5)).wDigits()
+          .font(DS.Typo.meta).foregroundStyle(DS.Ink.secondary).wDigits()
       }
       .frame(height: 15)
       if list.isEmpty {
@@ -1178,11 +1178,11 @@ struct WLoadList: View {
               } else {
                 WBadge(icon: "cpu-bold", size: 16)
               }
-              Text(p.name).font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.9)).lineLimit(1)
+              Text(p.name).font(DS.Typo.label).foregroundStyle(.white.opacity(0.9)).lineLimit(1)
               Spacer(minLength: 8)
               WBar(value: v / top).frame(width: 56)
               WSlot(text: mem ? Self.size(p.mem) : WFmt.num(p.cpu, digits: p.cpu >= 10 ? 0 : 1) + " %", sample: mem ? Self.size(88.8 * 1_073_741_824) : "00,0 %")
-                .font(.system(size: 12, weight: .semibold)).wDigits()
+                .font(DS.Typo.labelStrong).wDigits()
             }
             .frame(height: 26)
           }
@@ -1192,7 +1192,7 @@ struct WLoadList: View {
     }
     .padding(.horizontal, 12).padding(.top, 12)
     .frame(width: WidgetLayout.width, height: Self.h, alignment: .top)
-    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.06)))
+    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DS.Fill.card))
   }
 }
 
@@ -1231,7 +1231,7 @@ struct WidgetStrip: View {
         let s = Self.sheetConfig(open)
         WidgetTile(cfg: s)
           .frame(width: WidgetLayout.width, height: WidgetLayout.tileHeight(s))
-          .background(low.fill(Color.white.opacity(0.06)))
+          .background(low.fill(DS.Fill.card))
           .id(open.id)
           .transition(.islandContent)
       }
@@ -1262,7 +1262,7 @@ struct WidgetChip: View {
         .contentShape(Rectangle())
     }
     .buttonStyle(PressStyle(scale: 0.96))
-    .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+    .onHover { h in withAnimation(DS.Motion.hover) { hover = h } }
     .islandTip(cfg.kind.title)
   }
 
@@ -1271,7 +1271,7 @@ struct WidgetChip: View {
   }
 
   private func val(_ s: String, _ color: Color = .white) -> some View {
-    Text(s).font(.system(size: 13, weight: .semibold)).foregroundStyle(color).wDigits().lineLimit(1)
+    Text(s).font(DS.Typo.bodyStrong).foregroundStyle(color).wDigits().lineLimit(1)
   }
   private func dim(_ s: String, _ color: Color = .white.opacity(0.5)) -> some View {
     Text(s).font(.system(size: 11, weight: .semibold)).foregroundStyle(color).wDigits().lineLimit(1)
@@ -1466,7 +1466,7 @@ struct WidgetChip: View {
       let s = SystemLoad.shared
       HStack(spacing: 6) {
         Solar("cpu-bold", size: 16)
-        WSlot(text: "\(Int((s.cpu * 100).rounded())) %", sample: "00 %").font(.system(size: 13, weight: .semibold)).wDigits()
+        WSlot(text: "\(Int((s.cpu * 100).rounded())) %", sample: "00 %").font(DS.Typo.bodyStrong).wDigits()
         if wide { dim(L("память %d %%", Int((s.mem * 100).rounded()))).fixedSize() }
       }
     case .clocks:
@@ -1497,7 +1497,7 @@ struct WidgetChip: View {
   private func chip(_ icon: AnyView, _ value: String, _ extra: String?, _ extraColor: Color = .white.opacity(0.5), color: Color = .white) -> some View {
     HStack(spacing: 6) {
       icon
-      Text(value).font(.system(size: 13, weight: .semibold)).foregroundStyle(color).wDigits().lineLimit(1)
+      Text(value).font(DS.Typo.bodyStrong).foregroundStyle(color).wDigits().lineLimit(1)
       if let extra, !extra.isEmpty {
         Text(extra).font(.system(size: 11, weight: .semibold)).foregroundStyle(extraColor).wDigits().lineLimit(1).layoutPriority(-1)
       }
@@ -1526,8 +1526,8 @@ struct WidgetChip: View {
 
   private func meter(_ label: String, _ value: String, _ sample: String, _ bar: Double) -> some View {
     HStack(spacing: 5) {
-      Text(label).font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.5)).lineLimit(1).fixedSize()
-      WSlot(text: value, sample: sample).font(.system(size: 13, weight: .semibold)).wDigits()
+      Text(label).font(DS.Typo.meta).foregroundStyle(DS.Ink.secondary).lineLimit(1).fixedSize()
+      WSlot(text: value, sample: sample).font(DS.Typo.bodyStrong).wDigits()
       WBar(value: bar).frame(width: 24)
     }
   }

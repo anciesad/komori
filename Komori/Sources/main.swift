@@ -168,7 +168,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
           // w solo N: only tile N stays in the player strip (to check a single chip).
           for c in w.items where c.strip { w.toggleStrip(c.id) }
           if w.items.indices.contains(n) { w.toggleStrip(w.items[n].id) }
-        case "hover": withAnimation(.easeOut(duration: 0.12)) { w.debugHover.toggle() }
+        case "hover": withAnimation(DS.Motion.fadeOut) { w.debugHover.toggle() }
         case "state": komoriLog("widgets: mode \(w.mode.rawValue), tiles \(w.items.count), in strip \(w.strip.count), height \(Int(WidgetsPage.height(w))), island \(Int(island.model.size.height))")
         default: komoriLog("widgets: unknown command \(c)")
         }

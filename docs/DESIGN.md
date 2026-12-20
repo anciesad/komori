@@ -63,6 +63,14 @@ Plates get lighter as they get more "live":
 
 A tonal button also has a 1 pt white highlight on top (an inner shadow, white 10 %, y 1). Use `.tonalBackground(shape)`.
 
+When a plate overlaps other content and must not let it show through (a dragged tile, a floating toast, an image placeholder, an illustration card, the translator's swap button), use the opaque version of the same level:
+
+| Token | Value | Matches |
+|---|---|---|
+| `DS.Solid.low` | white 0.11 | `Fill.hover` over black |
+| `DS.Solid.mid` | white 0.16 | `Fill.tonal` over black |
+| `DS.Solid.high` | white 0.23 | `Fill.tonalPressed` over black |
+
 Accents are the dark-mode system colours, and each has a meaning:
 
 | Token | Hex | Meaning |
@@ -74,6 +82,7 @@ Accents are the dark-mode system colours, and each has a meaning:
 | `DS.Palette.blue` | #0A84FF | Selection |
 | `DS.Palette.purple` | #BF5AF2 | Merged pull requests, screen recording |
 | `DS.Palette.figma` | #C4A0FF | Items that came from Figma |
+| `DS.Palette.desktop` | #334D8F | Only in illustrations, as a stand-in for the Mac desktop |
 
 Brand colours (Claude, OpenAI and so on, in Limits.swift) appear only on that service's own marks.
 
@@ -104,15 +113,19 @@ SF Pro only, through `DS.Typo`. List text is Medium, never Regular. Numbers alwa
 
 | Token | Size, weight | Use |
 |---|---|---|
+| `micro` | 8 Bold | A code inside a tiny badge (language chip) |
+| `caption` / `captionNumber` | 10 Medium / Bold monospaced | Source credits; a number inside a small ring |
 | `meta` | 11 Medium | Meta lines, chart labels |
 | `label` / `labelStrong` | 12 Medium / Semibold | Labels, chips, the page title in the ear |
 | `body` / `bodyStrong` | 13 Medium / Semibold | Body text, settings rows, button titles |
 | `row` | 14 Medium | Shelf and list rows |
 | `title` | 15 Bold | Track title, empty-state title |
 | `large` | 17 Medium | Translator input |
+| `headline` | 17 Bold | A big title: the track in "playing on", a single translated word |
 | `number` | 20 Bold, monospaced | Big numbers on tiles |
 | `hero` | 24 Bold, monospaced | Numbers on wide tiles |
-| `timer` | 40 Bold, monospaced | The running timer |
+| `display` | 28 Bold, monospaced | The main value on a details page |
+| `timer` | 40 Bold, monospaced | The timer, running and on the dial |
 
 Long single-line text scrolls in a marquee with faded edges (`MarqueeText`). Don't truncate it with "…".
 
@@ -123,7 +136,8 @@ Long single-line text scrolls in a marquee with faded edges (`MarqueeText`). Don
 - An "on" toggle is the same Linear icon in white with a 2 pt dot under it. It gets no fill and no plate.
 - Header icons on the right are 15 pt at 50 %, and 85 % on hover (`T.headIcon`, `T.headIconDim`, `T.headIconHover`). They are the same size on every tab.
 - Opacity goes on the whole icon, not on the stroke colour.
-- SF Symbols are only for the Settings window and for symbols Solar doesn't have.
+- A small checkmark in a badge is the `CheckMark` shape, stroked with round caps.
+- SF Symbols are only for the Settings window and for symbols Solar doesn't have (see the exceptions below).
 
 ## Motion
 
@@ -140,7 +154,7 @@ Long single-line text scrolls in a marquee with faded edges (`MarqueeText`). Don
 | `released` | 0.60 s | Something let go after a drag |
 | `press` | 0.22 s | Press feedback (a real spring) |
 
-- Quick animations use `DS.Motion`: `hover` (0.15 s ease-out), `fadeOut` (0.12 s), `state` (0.2 s), `flash` (0.35 s).
+- Quick animations use `DS.Motion`: `hover` (0.15 s ease-out), `hover(entering:)` (in 0.12 s, out 0.2 s), `fadeOut` (0.12 s), `state` (0.2 s), `flash` (0.35 s), `pulse` (one soft blink while processing), `breathe` (a slow loop while waiting), `progress` (linear, for ticking progress) and `spin` (a loading spinner).
 - Content enters with opacity, a scale from 0.94 and a 6 pt blur (`T.contentScaleFrom`, `T.contentBlurFrom`).
 - **Rolling digits:** every number that changes in place (volume, prices, the timer, percentages) uses `.contentTransition(.numericText())` with monospaced digits and the `DS.Motion.roll` spring. Give the number a fixed-width slot, so its neighbours don't move.
 - Respect Reduce Motion: `T.spring` already falls back to a short ease, and press scaling turns off.
@@ -185,28 +199,13 @@ The interface is English by default and Russian optionally. Wrap every visible s
 - [ ] Strings go through `L()`.
 - [ ] The pull request has a before/after screenshot or a short recording.
 
-## Known deviations
+## Allowed exceptions
 
-These places break the rules above. They are left as they are on purpose, to be fixed one by one. Each is listed so nobody copies it.
+The views take their colours, fonts and motion from the tokens. Some sizes and opacities are still written as numbers in views where they are one-off layout values (an icon's exact size, a bar's height); when one of them turns out to be shared, move it into `DS`. These few places step outside the tokens on purpose:
 
-**Colours outside the palette**
-- `SystemViews.swift:4`: the charging green is #34C759 (the light-mode green) instead of `DS.Palette.green`.
-- `OnboardViews.swift:102, 103, 196`: the onboarding "done" green is #33D666.
-- `Limits.swift:300`: the limits red is #FF6961 instead of `DS.Palette.red`.
-- `Prefs.swift:173`: the folders permission tint is #4099FF, a second blue.
-- `OnboardViews.swift:70`: an illustration card uses navy #334D8F.
-- Greys written as `Color(white:)`: `OnboardViews.swift:264, 277, 295` (0.17), `ShelfViews.swift:42, 387` (0.115), `ShelfViews.swift:619` (0.11), `MusicViews.swift:459` (0.16), `TranslatorTab.swift:429` (0.149 / 0.229). They should become `DS.Fill` levels or new tokens.
-- `WidgetViews.swift`: tile hover is 9 % instead of `DS.Fill.hover` (10 %). `Widgets.swift` (`WFmt.green` and the others) repeats the palette values instead of pointing to `DS.Palette`.
-
-**Animations outside the tokens**
-- Raw springs that overshoot (damping 0.6 to 0.7): `MusicViews.swift:62, 63, 739, 753, 1113`. These are press and drag feedback, so they are close to the press rule, but they should use `T.press`.
-- Raw springs without overshoot that should become tokens: `MusicViews.swift:1109`, `ShelfViews.swift:176`, `IslandRoot.swift:451`, `SystemViews.swift:65`, `TimerCalendar.swift:403`, and `Widgets.swift` (`WidgetStore.roll`, which equals `DS.Motion.roll`).
-- One-off ease-outs: `TranslatorTab.swift:415` and `ShelfViews.swift:569` (0.25 s), and `Limits.swift:418` (a linear spinner).
-
-**Shape and type**
-- `TimerCalendar.swift:1366`: a calendar colour bar has a non-continuous corner.
-- Font sizes off the scale: 7 (`OnboardViews.swift:195`), 8 (`TranslatorTab.swift:475`, `ShelfViews.swift:725`), 10 (`Limits.swift:356`, `Dictionary.swift:289`, `WidgetViews.swift:448, 1073`), 16 (`Limits.swift:603`), 18 (`MusicViews.swift:540`), 28 (`WidgetViews.swift:1004`) and 48 (`TimerCalendar.swift:562`).
-- Hundreds of views still write `.font(.system(size:weight:))` and `.white.opacity(…)` directly instead of using `DS.Typo`, `DS.Ink` and `DS.Fill`. Most of them already match a token, so they can move over without visual change.
-
-**Icons**
-- SF Symbols inside the island where Solar would fit: the checkmarks in `SystemViews.swift:153, 301`, `ShelfViews.swift:725` and `OnboardViews.swift:195`, the Caps Lock and keyboard icons in `SystemViews.swift:462, 466`, the AirDrop fallback in `ShareAirDrop.swift:119`, and the iPhone camera menu in `CallViews.swift:503`.
+- **Brand colours.** Claude, OpenAI and other services keep their own colours on their logos and marks (`Limits.swift`, `ClaudeStatusLine.swift`). Logo colours that are too dark or too light are lifted to light grey so they show on black.
+- **Content colours.** Calendar colours, colours picked with the eyedropper, Figma layer colours and coin logos are the user's or the source's colours, shown as they are.
+- **The transparency checkerboard** behind a transparent PNG uses its own light grey.
+- **Fade masks.** Gradients appear only as alpha masks that fade the edges of scrolling text and lists. They are never visible as colour.
+- **Shadows** only under something lifted off the island (dragged artwork, a dragged tile, a stack of previews) or under a floating panel.
+- **SF Symbols** where Solar has no icon: Caps Lock, Focus modes (macOS gives each Focus its own symbol), the AirDrop fallback when the system glyph can't be loaded, and the standard macOS windows (Settings, the language pack download).

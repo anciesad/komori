@@ -18,8 +18,9 @@ enum DS {
     static let island = Color.black
     /// Tooltip plate (#2C2C2E).
     static let tooltip = Color(red: 0x2C / 255, green: 0x2C / 255, blue: 0x2E / 255)
-    /// A solid tile while it is lifted and dragged (#1B1B1C), so the grid doesn't show through it.
-    static let liftedTile = Color(red: 0x1B / 255, green: 0x1B / 255, blue: 0x1C / 255)
+    /// A stand-in for the Mac desktop in illustrations (onboarding), so the black island shows against it.
+    /// Only for illustrations.
+    static let desktop = Color(red: 0.2, green: 0.3, blue: 0.56)
 
     // Accents: the dark-mode system colours. Each one has a meaning; don't use them for decoration.
     /// Good, connected, charging, rising (#30D158).
@@ -70,6 +71,18 @@ enum DS {
     static let divider = Color.white.opacity(0.06)
     /// The 1 pt highlight on top of a tonal button (an inner shadow, white 10 %, y 1).
     static let tonalHighlight = Color.white.opacity(0.1)
+  }
+
+  /// Opaque plates, for things that overlap other content and must not let it show through: a lifted tile,
+  /// floating toasts, image placeholders, illustration cards, a button that cuts into two cards.
+  /// Each matches a `Fill` level over black.
+  enum Solid {
+    /// Image placeholders, a dragged tile, floating capsules (≈ `Fill.hover` over black).
+    static let low = Color(white: 0.11)
+    /// Illustration cards, artwork placeholders, the translator's swap button (≈ `Fill.tonal` over black).
+    static let mid = Color(white: 0.16)
+    /// The same on hover (≈ `Fill.tonalPressed` over black).
+    static let high = Color(white: 0.23)
   }
 
   // MARK: - Shape
@@ -123,6 +136,12 @@ enum DS {
   /// SF Pro only. Sizes and weights in use; pick the closest role instead of a new size.
   /// List text is Medium, never Regular; numbers use monospaced digits.
   enum Typo {
+    /// A language or count code inside a tiny badge (a 20 pt circle).
+    static let micro = Font.system(size: 8, weight: .bold)
+    /// Source credits and other fine print under a tile.
+    static let caption = Font.system(size: 10, weight: .medium)
+    /// A number inside a small ring or badge.
+    static let captionNumber = Font.system(size: 10, weight: .bold).monospacedDigit()
     /// Meta lines, chart labels, small captions.
     static let meta = Font.system(size: 11, weight: .medium)
     /// Labels, captions, chips, the page title in the ear.
@@ -137,11 +156,15 @@ enum DS {
     static let title = Font.system(size: 15, weight: .bold)
     /// Input text in the translator.
     static let large = Font.system(size: 17, weight: .medium)
+    /// A big title: the track in the "playing on" sheet, a single translated word.
+    static let headline = Font.system(size: 17, weight: .bold)
     /// Big numbers on tiles.
     static let number = Font.system(size: 20, weight: .bold).monospacedDigit()
     /// Hero numbers on wide tiles.
     static let hero = Font.system(size: 24, weight: .bold).monospacedDigit()
-    /// The running timer.
+    /// The main value on a details page (a coin's price).
+    static let display = Font.system(size: 28, weight: .bold).monospacedDigit()
+    /// The timer: running, and on the dial.
     static let timer = Font.system(size: 40, weight: .bold).monospacedDigit()
   }
 
@@ -160,6 +183,16 @@ enum DS {
     /// Rolling digits: values that tick (volume, prices, timer) change with
     /// `.contentTransition(.numericText())` driven by this spring.
     static let roll = Animation.spring(response: 0.3, dampingFraction: 0.9)
+    /// A progress value that ticks (the timer outline): linear, so it doesn't pulse.
+    static let progress = Animation.linear(duration: 0.3)
+    /// Hover that comes in quickly and leaves a little slower: tabs, back button, the minus on a tile.
+    static func hover(entering: Bool) -> Animation { .easeOut(duration: entering ? 0.12 : 0.2) }
+    /// One soft blink while something is processing.
+    static let pulse = Animation.easeInOut(duration: 0.3)
+    /// A slow breathing loop for "waiting" states (connecting AirPods).
+    static let breathe = Animation.easeInOut(duration: 0.8).repeatForever(autoreverses: true)
+    /// A loading spinner turning.
+    static let spin = Animation.linear(duration: 0.8).repeatForever(autoreverses: false)
   }
 }
 
@@ -175,5 +208,16 @@ extension RoundedRectangle {
   /// A superellipse rectangle: the only kind of rounded rectangle Komori draws.
   static func superellipse(_ radius: CGFloat) -> RoundedRectangle {
     RoundedRectangle(cornerRadius: radius, style: .continuous)
+  }
+}
+
+/// A small checkmark for badges (selected, granted). Stroke it with round caps.
+struct CheckMark: Shape {
+  func path(in r: CGRect) -> Path {
+    var p = Path()
+    p.move(to: CGPoint(x: r.minX + r.width * 0.18, y: r.minY + r.height * 0.52))
+    p.addLine(to: CGPoint(x: r.minX + r.width * 0.42, y: r.minY + r.height * 0.76))
+    p.addLine(to: CGPoint(x: r.minX + r.width * 0.84, y: r.minY + r.height * 0.28))
+    return p
   }
 }

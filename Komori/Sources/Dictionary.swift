@@ -158,7 +158,7 @@ private struct SenseChip: View {
   @State private var hover = false
   var body: some View {
     Button(action: action) {
-      Text(text).font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.85))
+      Text(text).font(DS.Typo.label).foregroundStyle(DS.Ink.strong)
         .lineLimit(1)
         .padding(.vertical, 5).padding(.horizontal, 9)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(hover ? 0.12 : 0.08)))
@@ -258,7 +258,7 @@ struct DictHintView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       HStack {
-        Text(L("Включите другие значения слова")).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.9))
+        Text(L("Включите другие значения слова")).font(DS.Typo.labelStrong).foregroundStyle(.white.opacity(0.9))
         Spacer()
         Button(action: close) {
           Solar("close-linear", size: 12).opacity(0.5).frame(width: 16, height: 16).contentShape(Rectangle())
@@ -269,7 +269,7 @@ struct DictHintView: View {
       step(1, L("Откройте «Словарь», затем Настройки"))
       step(2, hint.enabled ? L("Перетащите «%@» в начало списка", hint.name) : L("Включите «%@» и перетащите его в начало списка", hint.name))
       Button { DictSetup.openDictionary() } label: {
-        Text(L("Открыть Словарь")).font(.system(size: 12, weight: .semibold))
+        Text(L("Открыть Словарь")).font(DS.Typo.labelStrong)
           .padding(.horizontal, 10)
           .frame(height: 26)
           .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
@@ -286,7 +286,7 @@ struct DictHintView: View {
 
   private func step(_ n: Int, _ text: String) -> some View {
     HStack(alignment: .firstTextBaseline, spacing: 8) {
-      Text("\(n)").font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(0.9))
+      Text("\(n)").font(DS.Typo.captionNumber).foregroundStyle(.white.opacity(0.9))
         .frame(width: 16, height: 16)
         .background(Circle().fill(Color.white.opacity(0.12)))
         .alignmentGuide(.firstTextBaseline) { $0[.firstTextBaseline] }

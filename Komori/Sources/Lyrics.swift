@@ -121,7 +121,7 @@ struct LyricOrArtist: View {
         let isLyric = text != artist
         ZStack(alignment: .leading) {
           Text(text)
-            .font(.system(size: 14, weight: .medium))
+            .font(DS.Typo.row)
             .foregroundStyle(.white.opacity(isLyric ? 0.85 : 0.58))
             .lineLimit(1)
             .truncationMode(.tail)

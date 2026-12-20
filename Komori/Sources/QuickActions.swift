@@ -83,7 +83,7 @@ extension ShelfStore {
       try? await Task.sleep(for: .seconds(wait))
       await MainActor.run {
         tick.invalidate()
-        withAnimation(.easeOut(duration: 0.2)) { item.progress = 1 }
+        withAnimation(DS.Motion.state) { item.progress = 1 }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
           item.progress = nil
           item.progressLabel = nil

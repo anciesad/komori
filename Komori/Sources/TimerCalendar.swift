@@ -301,7 +301,7 @@ struct SleepToggle: View {
     Button { withAnimation(T.spring(T.press)) { st.sleep.toggle() } } label: {
       HStack(spacing: 4) {
         Solar(st.sleep ? "moon-sleep-bold" : "moon-sleep-linear", size: 14)
-        Text(L("Сон")).font(.system(size: 12, weight: .semibold))
+        Text(L("Сон")).font(DS.Typo.labelStrong)
       }
       .foregroundStyle(.white)
       .opacity(st.sleep || hover ? 1 : 0.6)
@@ -400,7 +400,7 @@ private struct ContourSetup: View {
       .onChange(of: g.size) { _, n in samples = Self.sample(shape, CGRect(origin: .zero, size: n)); size = n }
     }
     .frame(height: 132)
-    .animation(.spring(response: 0.25, dampingFraction: 0.9), value: st.dialMin)
+    .animation(DS.Motion.roll, value: st.dialMin)
   }
 
   private var content: some View {
@@ -418,14 +418,14 @@ private struct ContourSetup: View {
       VStack(spacing: 2) {
         HStack(spacing: 4) {
           Solar("bell-bold", size: 13).opacity(0.45)
-          Text(end).font(.system(size: 13, weight: .semibold).monospacedDigit()).foregroundStyle(.white.opacity(0.45))
+          Text(end).font(.system(size: 13, weight: .semibold).monospacedDigit()).foregroundStyle(DS.Ink.tertiary)
         }
         Text(String(format: "%d:00", st.dialMin))
           .font(.system(size: 40, weight: .bold).monospacedDigit())
           .kerning(-0.5)
           .contentTransition(.numericText())
         Text(st.sleep ? L("Mac уснёт в %@", end) : L("закончится в %@", end))
-          .font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.45))
+          .font(DS.Typo.body).foregroundStyle(DS.Ink.tertiary)
           .contentTransition(.opacity)
       }
       .allowsHitTesting(false)
@@ -556,10 +556,10 @@ struct DialPicker: View {
         VStack(spacing: 2) {
           HStack(spacing: 4) {
             Solar("bell-bold", size: 13).opacity(0.45)
-            Text(endTime).font(.system(size: 14, weight: .semibold).monospacedDigit()).foregroundStyle(.white.opacity(0.45))
+            Text(endTime).font(.system(size: 14, weight: .semibold).monospacedDigit()).foregroundStyle(DS.Ink.tertiary)
           }
           Text(String(format: "%d:00", minutes))
-            .font(.system(size: 48, weight: .bold).monospacedDigit())
+            .font(DS.Typo.timer)
             .kerning(-0.5)
             .contentTransition(.numericText(value: Double(minutes)))
         }
@@ -620,14 +620,14 @@ private struct Presets: View {
         Tile(edge: m == 1 ? .leading : nil, action: { TimerStore.shared.start(minutes: m, label: label); model.syncTimer() }) {
           VStack(spacing: 2) {
             Text("\(m)").font(.system(size: 20, weight: .semibold).monospacedDigit())
-            Text(cap).font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.45))
+            Text(cap).font(DS.Typo.meta).foregroundStyle(DS.Ink.tertiary)
           }
         }
       }
       Tile(dim: true, edge: .trailing, action: { TimerStore.shared.editing = true }) {
         VStack(spacing: 2) {
           Solar("add-linear", size: 20)
-          Text(L("свой")).font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.45))
+          Text(L("свой")).font(DS.Typo.meta).foregroundStyle(DS.Ink.tertiary)
         }
       }
     }
@@ -649,7 +649,7 @@ private struct CustomRow: View {
         Text("\(st.customMin)").font(.system(size: 20, weight: .semibold).monospacedDigit())
           .contentTransition(.numericText(value: Double(st.customMin)))
           .animation(T.spring(T.press), value: st.customMin)
-        Text(L("мин")).font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.45))
+        Text(L("мин")).font(DS.Typo.meta).foregroundStyle(DS.Ink.tertiary)
       }
       .frame(maxWidth: .infinity)
       Tile(action: { st.customMin = min(180, st.customMin + (st.customMin >= 10 ? 5 : 1)) }) { Solar("add-linear", size: 18) }
@@ -657,7 +657,7 @@ private struct CustomRow: View {
       Button {
         st.start(minutes: st.customMin, label: "\(st.customMin) мин"); model.syncTimer()
       } label: {
-        Text(L("Старт")).font(.system(size: 13, weight: .semibold)).foregroundStyle(.black)
+        Text(L("Старт")).font(DS.Typo.bodyStrong).foregroundStyle(.black)
           .frame(width: 72, height: 64)
           .background(UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: 12, bottomTrailingRadius: T.rInner, topTrailingRadius: 12, style: .continuous).fill(Color.white.shadow(.inner(color: .white.opacity(0.1), radius: 0, x: 0, y: 1))))
       }
@@ -679,7 +679,7 @@ private struct RunningPanel: View {
       ContourShape()
         .trim(from: 0, to: max(0.002, phase.progress))
         .stroke(timerOrange.opacity(paused ? 0.5 : 1), style: StrokeStyle(lineWidth: 4, lineCap: .round))
-        .animation(.linear(duration: 0.3), value: phase.progress)
+        .animation(DS.Motion.progress, value: phase.progress)
 
       HStack(spacing: 0) {
         RoundButton(icon: paused ? "play-bold" : "pause-bold", fill: .white.opacity(0.14), tint: .white, tip: paused ? L("Продолжить") : L("Пауза")) {
@@ -689,15 +689,15 @@ private struct RunningPanel: View {
         VStack(spacing: 2) {
           HStack(spacing: 4) {
             Solar("bell-bold", size: 13).opacity(0.45)
-            Text(st.endTime).font(.system(size: 13, weight: .semibold).monospacedDigit()).foregroundStyle(.white.opacity(0.45))
+            Text(st.endTime).font(.system(size: 13, weight: .semibold).monospacedDigit()).foregroundStyle(DS.Ink.tertiary)
           }
           .opacity(paused ? 0.5 : 1)
           Text(phase.compact ?? "")
             .font(.system(size: 40, weight: .bold).monospacedDigit())
             .kerning(-0.5)
             .contentTransition(.numericText(countsDown: true))
-            .animation(.easeOut(duration: 0.2), value: phase.compact)
-          Text(paused ? L("Пауза") : st.caption).font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.45))
+            .animation(DS.Motion.state, value: phase.compact)
+          Text(paused ? L("Пауза") : st.caption).font(DS.Typo.body).foregroundStyle(DS.Ink.tertiary)
         }
         Spacer(minLength: 0)
         RoundButton(icon: "cross", fill: DS.Palette.red.opacity(0.22), tint: DS.Palette.red, tip: L("Отменить")) {
@@ -751,7 +751,7 @@ struct TimerCompactView: View {
         .font(.system(size: 13, weight: .semibold).monospacedDigit())
         .foregroundStyle(timerOrange)
         .contentTransition(.numericText(countsDown: true))
-        .animation(.easeOut(duration: 0.2), value: text)
+        .animation(DS.Motion.state, value: text)
         .padding(.horizontal, 3)
     }
     .padding(.horizontal, T.compactInset)
@@ -1169,7 +1169,7 @@ private struct Weekdays: View {
   var body: some View {
     HStack(spacing: CalendarPage.gap) {
       ForEach([L("пн"), L("вт"), L("ср"), L("чт"), L("пт"), L("сб"), L("вс")], id: \.self) {
-        Text($0).font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.45)).frame(maxWidth: .infinity)
+        Text($0).font(DS.Typo.meta).foregroundStyle(DS.Ink.tertiary).frame(maxWidth: .infinity)
       }
     }
     .frame(height: 20)
@@ -1256,8 +1256,8 @@ struct ConnectBanner: View {
         }
       }
       VStack(alignment: .leading, spacing: 2) {
-        Text(allow ? L("Покажи свои встречи") : L("Добавь аккаунт")).font(.system(size: 13, weight: .semibold))
-        Text(allow ? "iCloud, Google, Outlook" : L("Google или Outlook")).font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.45))
+        Text(allow ? L("Покажи свои встречи") : L("Добавь аккаунт")).font(DS.Typo.bodyStrong)
+        Text(allow ? "iCloud, Google, Outlook" : L("Google или Outlook")).font(DS.Typo.meta).foregroundStyle(DS.Ink.tertiary)
       }
       .lineLimit(1)
       Spacer(minLength: 0)
@@ -1269,7 +1269,7 @@ struct ConnectBanner: View {
         }
       } label: {
         Text(allow ? L("Разрешить") : L("Добавить"))
-          .font(.system(size: 12, weight: .semibold))
+          .font(DS.Typo.labelStrong)
           .foregroundStyle(.black)
           .padding(.horizontal, 12)
           .frame(height: 28)
@@ -1282,7 +1282,7 @@ struct ConnectBanner: View {
     }
     .padding(.horizontal, 12)
     .frame(height: Self.h)
-    .background(UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: T.rInner, bottomTrailingRadius: T.rInner, topTrailingRadius: 12, style: .continuous).fill(Color.white.opacity(0.06)))
+    .background(UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: T.rInner, bottomTrailingRadius: T.rInner, topTrailingRadius: 12, style: .continuous).fill(DS.Fill.card))
     .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
       CalendarStore.shared.refresh(); model.syncCalendar()
     }
@@ -1311,7 +1311,7 @@ struct DayList: View {
     Group {
       if total == 0 {
         HStack(spacing: 8) {
-          Text(today ? L("Сегодня больше ничего") : L("Нет событий")).foregroundStyle(.white.opacity(0.45))
+          Text(today ? L("Сегодня больше ничего") : L("Нет событий")).foregroundStyle(DS.Ink.tertiary)
           if !today { Text(st.dayTitle(day)).foregroundStyle(.white.opacity(0.3)) }
           Spacer(minLength: 0)
           // Reminders are a separate macOS permission: offer them here, where they would be listed.
@@ -1324,10 +1324,10 @@ struct DayList: View {
             .help(L("Показывать напоминания дня"))
           }
         }
-        .font(.system(size: 13, weight: .medium))
+        .font(DS.Typo.body)
         .padding(.horizontal, 12)
         .frame(height: Self.rowH)
-        .background(rowShape(last: true).fill(Color.white.opacity(0.06)))
+        .background(rowShape(last: true).fill(DS.Fill.card))
       } else {
         ScrollViewReader { proxy in
           ScrollView(.vertical) {
@@ -1368,14 +1368,14 @@ struct DayList: View {
     let time = st.timeLabel(e, on: day)
     let join = near ? st.joinURL(e) : nil
     return HStack(spacing: 10) {
-      RoundedRectangle(cornerRadius: 1.5).fill(Color(nsColor: e.calendar.color ?? .white)).frame(width: 3, height: 28)
+      RoundedRectangle(cornerRadius: 1.5, style: .continuous).fill(Color(nsColor: e.calendar.color ?? .white)).frame(width: 3, height: 28)
       VStack(alignment: .leading, spacing: 2) {
         Text(e.title ?? L("Событие"))
-          .font(.system(size: 13, weight: .medium))
+          .font(DS.Typo.body)
           .lineLimit(1)
         Text(near ? "\(st.until(e)) · \(time)" : time)
           .font(.system(size: 12, weight: .medium).monospacedDigit())
-          .foregroundStyle(.white.opacity(0.5))
+          .foregroundStyle(DS.Ink.secondary)
           .lineLimit(1)
       }
       Spacer(minLength: 0)
@@ -1423,7 +1423,7 @@ private struct ReminderRow: View {
       .islandTip(isDone ? L("Вернуть") : L("Выполнено"))
       VStack(alignment: .leading, spacing: 2) {
         Text(r.title ?? L("Напоминание"))
-          .font(.system(size: 13, weight: .medium))
+          .font(DS.Typo.body)
           .strikethrough(isDone, color: .white.opacity(0.5))
           .lineLimit(1)
         Text(st.reminderTime(r))
@@ -1436,7 +1436,7 @@ private struct ReminderRow: View {
     .padding(.leading, 6)
     .padding(.trailing, 10)
     .frame(height: DayList.rowH)
-    .background(shape.fill(Color.white.opacity(0.06)))
+    .background(shape.fill(DS.Fill.card))
     .opacity(isDone ? 0.45 : 1)
   }
 }
@@ -1446,7 +1446,7 @@ private struct JoinButton: View {
   @State private var hover = false
   var body: some View {
     Button { NSWorkspace.shared.open(url) } label: {
-      Text(L("Войти")).font(.system(size: 12, weight: .semibold)).foregroundStyle(.black)
+      Text(L("Войти")).font(DS.Typo.labelStrong).foregroundStyle(.black)
         .padding(.horizontal, 10).frame(height: 24)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white))
         .brightness(hover ? -0.06 : 0)
@@ -1466,29 +1466,29 @@ private struct EventCard: View {
         if let e = evs.first {
           Capsule().fill(Color(nsColor: e.calendar.color ?? .white)).frame(width: 3, height: 28)
           VStack(alignment: .leading, spacing: 2) {
-            Text(e.title ?? L("Событие")).font(.system(size: 14, weight: .medium)).lineLimit(1)
+            Text(e.title ?? L("Событие")).font(DS.Typo.row).lineLimit(1)
             Text([e.isAllDay ? L("весь день") : time(e), st.dayTitle(d)].joined(separator: " · "))
-              .font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
+              .font(DS.Typo.label).foregroundStyle(DS.Ink.tertiary).lineLimit(1)
           }
           Spacer(minLength: 0)
           if evs.count > 1 {
-            Text(L("ещё %d", evs.count - 1)).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.55))
+            Text(L("ещё %d", evs.count - 1)).font(DS.Typo.labelStrong).foregroundStyle(.white.opacity(0.55))
           }
         } else {
-          Text(L("Нет событий")).font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.45))
-          Text(st.dayTitle(d)).font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.3))
+          Text(L("Нет событий")).font(DS.Typo.body).foregroundStyle(DS.Ink.tertiary)
+          Text(st.dayTitle(d)).font(DS.Typo.body).foregroundStyle(.white.opacity(0.3))
           Spacer(minLength: 0)
         }
       } else if let e = st.next {
         Capsule().fill(Color(nsColor: e.calendar.color ?? .white)).frame(width: 3, height: 28)
         VStack(alignment: .leading, spacing: 2) {
-          Text(e.title ?? L("Событие")).font(.system(size: 14, weight: .medium)).lineLimit(1)
-          Text("\(time(e)) · \(st.until(e))").font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
+          Text(e.title ?? L("Событие")).font(DS.Typo.row).lineLimit(1)
+          Text("\(time(e)) · \(st.until(e))").font(DS.Typo.label).foregroundStyle(DS.Ink.tertiary).lineLimit(1)
         }
         Spacer(minLength: 0)
         if let u = st.joinURL(e) {
           Button { NSWorkspace.shared.open(u) } label: {
-            Text(L("Войти")).font(.system(size: 13, weight: .semibold))
+            Text(L("Войти")).font(DS.Typo.bodyStrong)
               .padding(.horizontal, 12).frame(height: 28)
               .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(Color.white.opacity(hover ? 0.2 : 0.14).shadow(.inner(color: .white.opacity(0.1), radius: 0, x: 0, y: 1))))
@@ -1498,23 +1498,23 @@ private struct EventCard: View {
         }
       } else if !st.access {
         Solar("calendar-linear", size: 18).opacity(0.5)
-        Text(st.denied ? L("Нет доступа к календарю") : L("Разреши доступ к календарю")).font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.6))
+        Text(st.denied ? L("Нет доступа к календарю") : L("Разреши доступ к календарю")).font(DS.Typo.body).foregroundStyle(.white.opacity(0.6))
         Spacer(minLength: 0)
         if st.denied {
           Button { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars")!) } label: {
-            Text(L("Открыть")).font(.system(size: 13, weight: .semibold)).padding(.horizontal, 12).frame(height: 28)
-              .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.14)))
+            Text(L("Открыть")).font(DS.Typo.bodyStrong).padding(.horizontal, 12).frame(height: 28)
+              .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(DS.Fill.tonal))
           }
           .buttonStyle(PressStyle(scale: 0.94))
         }
       } else {
-        Text(L("Сегодня больше ничего")).font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.45))
+        Text(L("Сегодня больше ничего")).font(DS.Typo.body).foregroundStyle(DS.Ink.tertiary)
         Spacer(minLength: 0)
       }
     }
     .padding(.horizontal, 12)
     .frame(height: 52)
-    .background(UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: T.rInner, bottomTrailingRadius: T.rInner, topTrailingRadius: 12, style: .continuous).fill(Color.white.opacity(0.07)))
+    .background(UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: T.rInner, bottomTrailingRadius: T.rInner, topTrailingRadius: 12, style: .continuous).fill(DS.Fill.plateHover))
   }
 
   private func time(_ e: EKEvent) -> String {
