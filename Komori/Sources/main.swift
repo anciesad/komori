@@ -44,6 +44,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       if island.model.expanded { island.collapse() } else { island.expandByKey() }
     }
     MediaKeys.shared.start()
+    // A macOS permission prompt appears right under the notch: onboarding steps aside, an open island closes.
+    Permissions.shared.willPrompt = { [weak self] in
+      self?.islands.forEach { $0.model.s.onboard != nil ? $0.model.onboardWait() : $0.collapse() }
+    }
     AirPodsMonitor.shared.refreshBattery()
     ShelfStore.shared.start()
     WidgetStore.shared.onLayout = { [weak self] in self?.islands.forEach { $0.model.syncWidgets() } }
@@ -58,7 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     setupStatusItem()
     // First launch: the island grows out of the notch by itself.
     if !Prefs.shared.onboarded {
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.notchIsland?.model.startOnboarding() }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.notchIsland?.model.startOnboarding(resume: true) }
     }
     // Debugging without a mouse: `swift scripts/komorictl.swift expand|collapse|peek|route|page2`
     DistributedNotificationCenter.default().addObserver(forName: Notification.Name("komori.debug"), object: nil, queue: .main) { [weak self] n in
@@ -212,6 +216,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       case "onend": island.model.apply(T.morphClose) { $0.onboard = nil }
       case "settings-shelf": SettingsWindow.shared.show(.shelf)
       case "settings": SettingsWindow.shared.show()
+      case "perms": Permissions.shared.dump()
+      case "perm screen": Permissions.shared.debugRegisterScreen()
+      case "onboard wait": island.model.onboardWait()
+      case "onboard resume": island.model.onboardResume()
+      case "onboard allow":
+        if let n = island.model.s.onboard, let k = Permissions.Kind(rawValue: n - 1) { Permissions.shared.request(k); island.model.onboardWait() }
+      case let c where c.hasPrefix("onboard ") && Int(c.dropFirst(8)) != nil: island.model.onboardJump(Int(c.dropFirst(8))!)
       case "settings permissions": SettingsWindow.shared.show(.permissions)
       case "settings shelf": SettingsWindow.shared.show(.shelf)
       case "settings close": NSApp.windows.first { $0.isVisible && $0.styleMask.contains(.titled) }?.close()

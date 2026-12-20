@@ -72,6 +72,7 @@ private let en: [String: String] = [
   "Загрузки": "Downloads",
   "Задержка наведения": "Hover delay",
   "Запись экрана и звука": "Screen & audio recording",
+  "Ждём доступ": "Waiting for access",
   "Запись экрана": "Screen recording", "Звук системы": "System audio", "лупа пипетки": "eyedropper loupe",
   "живой эквалайзер в такт музыке": "live equalizer in time with the music", "превью перед звонком": "preview before a call",
   "Звук": "Audio", "Отказано": "Refused", "Нет доступа к папкам": "No access to folders",

@@ -5,7 +5,6 @@ import SwiftUI
 struct OnboardView: View {
   @Bindable var model: IslandModel
   private let perms = Permissions.shared
-  @State private var askedAt: Date?
 
   private var step: Int { model.s.onboard ?? 0 }
   private var kind: Permissions.Kind? { (1...Permissions.Kind.count).contains(step) ? Permissions.Kind(rawValue: step - 1) : nil }
@@ -28,13 +27,10 @@ struct OnboardView: View {
     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { model.onboardHeight($0) }
     .frame(maxHeight: .infinity, alignment: .top)
     .foregroundStyle(.white)
-    // Access granted: move on by ourselves. Came back to the island without access: show "not granted".
-    .onChange(of: kind.flatMap { perms.granted[$0] }) { _, ok in
-      if ok == true, askedAt != nil { askedAt = nil; model.onboardNext() }
-    }
-    .onHover { h in
-      guard h, let k = kind, let a = askedAt, Date().timeIntervalSince(a) > 2, perms.granted[k] != true, !model.s.onboardDenied else { return }
-      model.onboardDenied(true)
+    // A step moves on by itself only when macOS really reports the access as granted (Alex, 20.12),
+    // on any page of the step, including "not granted". Otherwise it waits for "Later" or "Skip".
+    .onChange(of: kind.map { perms.state($0) == .granted }) { _, ok in
+      if ok == true { model.onboardGranted() }
     }
   }
 
@@ -67,7 +63,7 @@ struct OnboardView: View {
   @ViewBuilder private var page: some View {
     if step == 0 {
       VStack(spacing: 12) {
-        Card(h: 80, fill: Color(red: 0.2, green: 0.3, blue: 0.56)) { GrowIllustration() }
+        Card(h: 132, fill: DS.Fill.tonal) { GrowIllustration() }
         Title(L("Это Komori. Вырез с камерой вверху экрана теперь показывает музыку, заряд и ловит то, что ты копируешь"))
         Tiles([("music-note-bold", L("Музыка"), nil), ("inbox-bold", L("Полка"), nil), ("bolt-bold", L("Зарядка"), Color(red: 0.2, green: 0.84, blue: 0.4))])
         Note(L("Дальше попросим пять разрешений. Любое можно пропустить и включить потом в настройках."))
@@ -79,8 +75,9 @@ struct OnboardView: View {
         Title(Self.denied[k.rawValue].0)
         Note(Self.denied[k.rawValue].1)
         HStack(spacing: 8) {
-          WideButton(L("Пропустить"), primary: false) { askedAt = nil; model.onboardNext() }
-          WideButton(L("Открыть Настройки"), primary: true) { askedAt = Date(); perms.openSettings(k); model.onboardDenied(false) }
+          WideButton(L("Пропустить"), primary: false) { model.onboardNext() }
+          // System Settings opens in the middle of the screen: step aside and wait for the switch there.
+          WideButton(L("Открыть Настройки"), primary: true) { perms.openSettings(k); model.onboardWait() }
         }
       }
     } else if let k = kind {
@@ -91,8 +88,9 @@ struct OnboardView: View {
         Tiles(c.tiles)
         Note(c.note)
         HStack(spacing: 8) {
-          WideButton(L("Позже"), primary: false) { askedAt = nil; model.onboardNext() }
-          WideButton(L("Разрешить"), primary: true) { askedAt = Date(); perms.request(k) }
+          WideButton(L("Позже"), primary: false) { model.onboardNext() }
+          // The island steps aside by itself when a macOS prompt is about to appear; with System Settings we do it here.
+          WideButton(L("Разрешить"), primary: true) { perms.request(k); model.onboardWait() }
         }
       }
     } else {
@@ -146,7 +144,7 @@ struct OnboardView: View {
 
 private struct Card<C: View>: View {
   let h: CGFloat
-  /// The hello image has a "desktop" background, otherwise a black island on black isn't visible.
+  /// The hello image sits on a lighter fill, otherwise a black island on black isn't visible.
   var fill: Color = Color.white.opacity(0.07)
   @ViewBuilder let content: () -> C
   var body: some View {
@@ -231,23 +229,17 @@ private struct WideButton: View {
 /// Notch → compact → expanded player. The images are reference frames from Figma (sections 01 and 03, placeholder song
 /// «Тёплый свет»), matching the app one to one. A shared scale of 0.32 of the real size.
 private struct GrowIllustration: View {
-  static let k: CGFloat = 0.32
-  private func shot(_ name: String, _ w: CGFloat, _ h: CGFloat) -> some View {
+  /// Only the open player, hanging from the top edge the way the island hangs from the screen (Alex, 20.12).
+  static let k: CGFloat = 0.56
+  var body: some View {
+    // The picture has its text baked in, so there is one per language.
+    let name = Lang.ru ? "onboard-player.png" : "onboard-player-en.png"
     Group {
-      if let u = Res.url("onboard-\(name).png"), let img = NSImage(contentsOf: u) {
+      if let u = Res.url(name) ?? Res.url("onboard-player.png"), let img = NSImage(contentsOf: u) {
         Image(nsImage: img).resizable().interpolation(.high)
       } else { Color.black }
     }
-    .frame(width: w * Self.k, height: h * Self.k)
-  }
-  var body: some View {
-    HStack(alignment: .top, spacing: 8) {
-      shot("idle", 185, 32)
-      Solar("arrow-right-linear", size: 11, color: .white.opacity(0.4)).padding(.top, 0)
-      shot("compact", 265, 32)
-      Solar("arrow-right-linear", size: 11, color: .white.opacity(0.4)).padding(.top, 0)
-      shot("player", 380, 202)
-    }
+    .frame(width: 380 * Self.k, height: 202 * Self.k)
     .frame(maxHeight: .infinity, alignment: .top)
   }
 }

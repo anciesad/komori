@@ -26,6 +26,7 @@ final class CallCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     guard enabled, !running else { return }
     switch AVCaptureDevice.authorizationStatus(for: .video) {
     case .notDetermined:
+      Permissions.shared.willPrompt?()
       AVCaptureDevice.requestAccess(for: .video) { ok in DispatchQueue.main.async { ok ? self.start() : (self.denied = true) } }
       return
     case .denied, .restricted:
@@ -422,6 +423,8 @@ struct CallCompactView: View {
 struct LineBannerEvent: Equatable {
   enum Kind: Equatable {
     case listening(CallMonitor.App), waitingPhoto
+    /// First launch: a macOS permission prompt is up, onboarding waits in the notch.
+    case waitingAccess
     /// Copied on iPhone: "Text" or an image thumbnail (Flow 14).
     case iphoneText, iphoneImage(URL)
     /// Focus on / off: the mode's SF Symbol, its colour and name.
@@ -437,6 +440,7 @@ struct LineBannerEvent: Equatable {
     switch kind {
     case .listening: return L("слушает")
     case .waitingPhoto: return L("Ждём снимок")
+    case .waitingAccess: return L("Ждём доступ")
     case .iphoneText: return L("Текст")
     case .iphoneImage: return ""
     case .focus(let n, _, _, let on): return on ? n : L("Фокус выкл.")
@@ -449,6 +453,8 @@ struct LineBannerEvent: Equatable {
     switch kind {
     case .listening, .focus: return 2
     case .waitingPhoto: return 180
+    // Onboarding takes it away itself, when the prompt is answered.
+    case .waitingAccess: return 3600
     default: return 1.5
     }
   }
@@ -458,7 +464,7 @@ struct LineBannerEvent: Equatable {
     let w = ceil((text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold)]).width)
     switch kind {
     case .listening: return max(T.compactSlot, 14 + 4 + w + 6)
-    case .waitingPhoto: return max(24, w + 4)
+    case .waitingPhoto, .waitingAccess: return max(24, w + 4)
     case .iphoneImage: return T.compactSlot
     // Right ear: text 12 Semibold; the compact view is at most 400 wide (long mode names are truncated).
     case .iphoneText, .focus, .translated:
@@ -472,6 +478,7 @@ struct LineBannerEvent: Equatable {
     switch kind {
     case .listening: return CGSize(width: T.notch.width + 2 * IslandModel.ear(ear), height: T.notch.height)
     case .waitingPhoto: return CGSize(width: T.notch.width + 2 * IslandModel.ear(Self.waitW), height: T.notch.height)
+    case .waitingAccess: return CGSize(width: T.notch.width + 2 * IslandModel.ear(ear + 2), height: T.notch.height)
     default: return CGSize(width: T.notch.width + 2 * IslandModel.ear(ear), height: T.notch.height)
     }
   }
@@ -493,6 +500,10 @@ struct LineBannerView: View {
         .padding(.horizontal, 3)
       case .waitingPhoto:
         Solar("i-phone-linear", size: 18).frame(width: T.compactSlot, height: T.compactSlot)
+        Spacer(minLength: 0)
+        Text(e.text).font(.system(size: 13, weight: .semibold)).padding(.horizontal, 3)
+      case .waitingAccess:
+        Solar("shield-check-linear", size: 18).frame(width: T.compactSlot, height: T.compactSlot)
         Spacer(minLength: 0)
         Text(e.text).font(.system(size: 13, weight: .semibold)).padding(.horizontal, 3)
       case .iphoneText:

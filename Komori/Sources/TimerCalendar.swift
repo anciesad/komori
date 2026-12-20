@@ -945,6 +945,7 @@ final class CalendarStore {
       NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars")!)
       return
     }
+    Permissions.shared.willPrompt?()
     ek.requestFullAccessToEvents { ok, _ in
       DispatchQueue.main.async {
         self.access = ok
@@ -964,6 +965,7 @@ final class CalendarStore {
       return
     }
     komoriLog("reminders: requesting access")
+    Permissions.shared.willPrompt?()
     ek.requestFullAccessToReminders { ok, _ in
       komoriLog("reminders: access \(ok)")
       DispatchQueue.main.async { self.remindersAccess = ok; if ok { self.refreshReminders() } }
