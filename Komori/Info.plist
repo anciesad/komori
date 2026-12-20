@@ -15,7 +15,7 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.1</string>
+	<string>0.1.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
 	<key>LSMinimumSystemVersion</key>
@@ -26,6 +26,10 @@
 	<string>Komori listens to system audio so the wave in the notch moves with the music. Nothing is recorded.</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
 	<string>The island calendar shows the day's reminders and lets you mark them done.</string>
+	<key>SUFeedURL</key>
+	<string>https://github.com/anciesad/komori/releases/latest/download/appcast.xml</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>The timer can put the Mac to sleep when it ends. If the usual way is refused, Komori asks System Events to do it.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>The Call tab shows a camera preview before a meeting. Nothing is recorded.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>

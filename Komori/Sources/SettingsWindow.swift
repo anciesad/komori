@@ -120,6 +120,9 @@ struct SettingsView: View {
           Text(L("Не показывать")).tag("Не показывать")
         }
       }
+      SwiftUI.Section(L("Обновления")) {
+        UpdatesRows()
+      }
       SwiftUI.Section(L("Перевод")) {
         DictStatusRow()
       }
@@ -270,6 +273,28 @@ private struct DictStatusRow: View {
     .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
       hint = DictSetup.settingsStatus
       if hint == nil { DictSetup.hidden = false }
+    }
+  }
+}
+
+/// Settings → General → Updates: the version, automatic checks and a manual check (Sparkle).
+private struct UpdatesRows: View {
+  @State private var automatic = Updater.shared.automatic
+  var body: some View {
+    if Updater.shared.available {
+      Toggle(L("Проверять обновления автоматически"), isOn: $automatic)
+        .onChange(of: automatic) { _, v in Updater.shared.automatic = v }
+    }
+    LabeledContent(L("Версия")) {
+      HStack(spacing: 8) {
+        Text(Updater.version).foregroundStyle(.secondary).monospacedDigit()
+        if Updater.shared.available {
+          Button(L("Проверить обновления")) { Updater.shared.check() }
+        }
+      }
+    }
+    if !Updater.shared.available {
+      Text(L("Обновления работают в сборках с GitHub")).font(.caption).foregroundStyle(.secondary)
     }
   }
 }

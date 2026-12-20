@@ -1,0 +1,14 @@
+# Changelog
+
+All notable changes to Komori. Versions follow [Semantic Versioning](https://semver.org); the release notes shown in the app's update window live in `docs/release-notes/`.
+
+## [0.1.0] - unreleased
+
+First public release.
+
+- Player, shelf, HUD, timer and calendar, call check, AI limits, translator, widgets and eyedropper.
+- The island follows the real size of the notch.
+- English and Russian interface.
+- Permissions are asked in place, when a feature needs them.
+- In-app updates through Sparkle.
+- Signed with a Developer ID and notarized by Apple.

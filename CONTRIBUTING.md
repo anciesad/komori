@@ -54,7 +54,8 @@ Komori/
 MediaBridge/      Now Playing bridge loaded into /usr/bin/perl
 WebPBridge/       WebP encoder for shelf quick actions
 ZstdBridge/       zstd for reading Figma clipboard data
-scripts/          debug command sender
+scripts/          debug command sender, bundle.sh (used by run.sh and release.sh)
+release.sh        signed, notarized release build (see docs/RELEASING.md)
 docs/             DESIGN.md, the design system
 run.sh            build, bundle, sign, launch
 ```
@@ -63,7 +64,7 @@ Good places to start reading: `IslandController.swift` (the window), `IslandMode
 
 ## Code guidelines
 
-- **Swift and SwiftUI**, no third-party packages. If you think a dependency is worth it, ask in an issue first.
+- **Swift and SwiftUI**, no third-party packages besides [Sparkle](https://sparkle-project.org) for updates. If you think another dependency is worth it, ask in an issue first.
 - **Never block the main thread.** File access, screen capture and permission checks run in the background. Several macOS 15+ capture and privacy APIs hang when called on the main thread from an app like this.
 - **Strings:** every visible string goes through `L(…)` in `Strings.swift` and needs both an English and a Russian version.
 - **Colours, fonts, spacing, radii and motion** come from the design system in `Komori/Sources/Design` (`DS` and `T`). Don't hard-code them in views. If a token is missing, add it there and to [docs/DESIGN.md](docs/DESIGN.md).

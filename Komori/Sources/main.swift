@@ -56,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     WidgetStore.shared.start()
     Geo.warm()
     buildIslands()
+    _ = Updater.shared
     hookSystemEvents()
     NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
       self?.buildIslands()
