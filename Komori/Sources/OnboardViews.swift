@@ -27,11 +27,7 @@ struct OnboardView: View {
     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { model.onboardHeight($0) }
     .frame(maxHeight: .infinity, alignment: .top)
     .foregroundStyle(.white)
-    // A step moves on by itself only when macOS really reports the access as granted (Alex, 20.12),
-    // on any page of the step, including "not granted". Otherwise it waits for "Later" or "Skip".
-    .onChange(of: kind.map { perms.state($0) == .granted }) { _, ok in
-      if ok == true { model.onboardGranted() }
-    }
+    // Moving on when macOS reports the access is the model's job (a timer, on any page): see OnboardFlow.
   }
 
   // MARK: Header: "Komori" on the left, on the right "Hello", step dots or "Done".

@@ -10,8 +10,19 @@ let package = Package(
   targets: [
     .executableTarget(
       name: "Komori",
+      dependencies: ["KomoriCore"],
       path: "Komori/Sources",
       swiftSettings: [.swiftLanguageMode(.v5)]
-    )
+    ),
+    // Logic with no UI and no macOS calls, covered by tests: `swift test`.
+    .target(
+      name: "KomoriCore",
+      path: "Komori/Core"
+    ),
+    .testTarget(
+      name: "KomoriCoreTests",
+      dependencies: ["KomoriCore"],
+      path: "Komori/Tests/KomoriCoreTests"
+    ),
   ]
 )

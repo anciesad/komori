@@ -604,7 +604,7 @@ final class IslandController {
     // The split circle to the right of the island is clickable too.
     if model.splitMusic && onScreen && p.x >= size.width / 2 && p.x <= size.width / 2 + 6 + 34 && p.y <= 34 { overIsland = true }
     // Onboarding is waiting in the notch for a macOS prompt: pointing at the notch brings it back.
-    if model.s.onboardWaiting, overIsland, Date().timeIntervalSince(model.onboardWaitStart) > 1 { model.onboardResume() }
+    if model.s.onboardWaiting { model.onboardPointer(onNotch: overIsland) }
     // While a shelf row is dragged out, the transparent 680×540 panel around the island must not catch the drag:
     // otherwise it covered the desktop and windows, and a file could only be dropped far from the island (Alex, Dec 17).
     let draggingOut = model.store.draggingOut || model.batchDragging

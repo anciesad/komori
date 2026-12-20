@@ -1,6 +1,7 @@
 import AppKit
 import Observation
 import SwiftUI
+import KomoriCore
 
 enum Page: Int, CaseIterable {
   case music, shelf, devices, timer, calendar
@@ -736,94 +737,99 @@ final class IslandModel {
 
   // MARK: First launch (Figma, section 08)
 
-  @ObservationIgnored private var onboardWaitTimer: Timer?
-  /// When onboarding stepped aside: the pointer coming back to the notch brings it back, but not in the first second.
-  @ObservationIgnored private(set) var onboardWaitStart = Date.distantPast
+  /// Every decision about steps lives in `OnboardFlow` (KomoriCore, covered by `swift test`); here it only meets macOS and the island.
+  @ObservationIgnored private var flow = OnboardFlow(answers: Permissions.Kind.onboarding.map {
+    [.bluetooth, .folders, .calendar].contains($0) ? .prompt : .settings
+  })
+  /// Asks macOS twice a second while first launch is open, on every page, also while the island waits in the notch.
+  @ObservationIgnored private var onboardTimer: Timer?
+  static let onboardStepKey = "onboard.step"
+
+  /// Debug `onboard fake …`: made-up answers instead of macOS, to walk every page and transition.
+  @ObservationIgnored var onboardFake: [Int: PermState]?
+
+  private func onboardState(_ i: Int) -> PermState {
+    if let f = onboardFake { return f[i] ?? .notAsked }
+    guard let k = Permissions.Kind(rawValue: i) else { return .notAsked }
+    switch Permissions.shared.onboardState(k) {
+    case .granted: return .granted
+    case .notAsked: return .notAsked
+    case .denied: return .denied
+    }
+  }
 
   /// `resume`: the app was relaunched in the middle of first launch (macOS offers "Quit & Reopen" for screen recording).
   func startOnboarding(resume: Bool = false) {
     clearSelection()
     Permissions.shared.watch(true)
-    let saved = UserDefaults.standard.integer(forKey: Self.onboardStepKey)
-    if resume, (1...Permissions.Kind.count + 1).contains(saved) {
-      komoriLog("onboarding: continuing from step \(saved)")
-      apply(T.morphOpen) { $0.expanded = false; $0.peeking = false; $0.onboard = saved; $0.onboardDenied = false; $0.onboardWaiting = false }
-      return
-    }
-    UserDefaults.standard.removeObject(forKey: Self.onboardStepKey)
-    onboardWaitTimer?.invalidate(); onboardWaitTimer = nil
-    apply(T.morphOpen) {
-      $0.expanded = false
-      $0.peeking = false
-      $0.onboard = 0
-      $0.onboardDenied = false
-      $0.onboardWaiting = false
-      if case .waitingAccess = $0.lineBanner?.kind { $0.lineBanner = nil }
-    }
+    let saved = UserDefaults.standard.object(forKey: Self.onboardStepKey) as? Int
+    flow.start(saved: resume ? saved : nil, state: onboardState)
+    if resume, saved != nil { komoriLog("onboarding: continuing, saved step \(saved!), showing \(flow.screen)") }
+    onboardTimer?.invalidate()
+    onboardTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.onboardTick() }
+    syncOnboard(T.morphOpen, opening: true)
   }
 
-  /// Step forward; permissions already granted are skipped automatically.
+  /// "Start", "Later", "Skip".
   func onboardNext() {
-    guard var step = s.onboard else { return }
-    step += 1
-    let last = Permissions.Kind.count
-    while (1...last).contains(step), Permissions.shared.granted[Permissions.Kind(rawValue: step - 1)!] == true { step += 1 }
-    let n = min(step, last + 1)
-    // Switching screen recording on can end in "Quit & Reopen": after it, first launch continues from the same step.
-    UserDefaults.standard.set(n, forKey: Self.onboardStepKey)
-    apply(T.contentIn) { $0.onboard = n; $0.onboardDenied = false }
+    flow.next(state: onboardState)
+    syncOnboard(T.contentIn)
   }
-  static let onboardStepKey = "onboard.step"
+
+  /// "Allow" and "Open Settings" (and any macOS prompt during first launch): step aside into the notch and wait.
+  func onboardWait() {
+    flow.wait(now: Date(), state: onboardState)
+    syncOnboard(T.morphClose)
+  }
+
+  /// Back from the notch without waiting for an answer (debug, hotkey).
+  func onboardResume() {
+    flow.stopWaiting()
+    syncOnboard(T.morphOpen)
+  }
+
+  /// The pointer over the island while it waits in the notch: resting there brings it back.
+  func onboardPointer(onNotch: Bool) {
+    guard flow.isWaiting else { return }
+    flow.pointer(onNotch: onNotch, now: Date())
+    syncOnboard(T.morphOpen)
+  }
 
   /// For the debug command `onboard N`.
   func onboardJump(_ n: Int) {
-    onboardWaitTimer?.invalidate(); onboardWaitTimer = nil
-    apply(T.contentIn) {
-      $0.onboard = max(0, min(n, Permissions.Kind.count + 1)); $0.onboardDenied = false; $0.onboardWaiting = false
-      if case .waitingAccess = $0.lineBanner?.kind { $0.lineBanner = nil }
-    }
+    flow.jump(to: n)
+    syncOnboard(T.contentIn)
   }
 
-  /// macOS now says "granted" for the current step: move on, from whichever page or state we're in.
-  func onboardGranted() {
-    if s.onboardWaiting { onboardResume() } else { onboardNext() }
+  private func onboardTick() {
+    guard s.onboard != nil else { onboardTimer?.invalidate(); onboardTimer = nil; return }
+    Permissions.shared.refresh()
+    flow.tick(now: Date(), state: onboardState)
+    syncOnboard(T.morphOpen)
   }
 
-  func onboardDenied(_ on: Bool) { apply(T.contentIn) { $0.onboardDenied = on } }
-
-  /// macOS shows its permission prompts right under the notch, where onboarding sits (Alex, 20.12).
-  /// Step aside while one is up; come back when it's answered, when the pointer returns to the notch, or after a while.
-  func onboardWait() {
-    guard let step = s.onboard, !s.onboardWaiting else { return }
-    apply(T.morphClose) { $0.onboardWaiting = true; $0.lineBanner = LineBannerEvent(kind: .waitingAccess) }
-    let started = Date()
-    let initial = Permissions.Kind(rawValue: step - 1).map { Permissions.shared.state($0) }
-    onboardWaitStart = started
-    onboardWaitTimer?.invalidate()
-    onboardWaitTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
-      guard let self, self.s.onboardWaiting, self.s.onboard == step else { self?.onboardWaitTimer?.invalidate(); return }
-      guard let k = Permissions.Kind(rawValue: step - 1) else { self.onboardResume(); return }
-      let st = Permissions.shared.state(k)
-      // Bluetooth, folders and calendars tell us the real answer to their prompt: come back as soon as it's given.
-      // Accessibility and screen recording are switched on in System Settings and macOS doesn't report a refusal,
-      // and neither does a second visit to System Settings: there we come back by ourselves after a while,
-      // with "Skip" and "Open Settings".
-      let answered = [.bluetooth, .folders, .calendar].contains(k) && initial == .notAsked && st == .denied
-      let wait: TimeInterval = initial == .notAsked && [.bluetooth, .folders, .calendar].contains(k) ? 180 : 60
-      if st == .granted || answered || Date().timeIntervalSince(started) > wait { self.onboardResume() }
+  /// Puts the flow's screen on the island; does nothing if nothing changed.
+  private func syncOnboard(_ spring: T.SpringTok, opening: Bool = false) {
+    let f = flow
+    let pos = f.position
+    let changed = s.onboard != pos || s.onboardDenied != f.isDenied || s.onboardWaiting != f.isWaiting
+    guard changed || opening else { return }
+    // Leaving the notch is a morph open, going into it a morph close, the rest a page change.
+    let anim = s.onboardWaiting != f.isWaiting ? (f.isWaiting ? T.morphClose : T.morphOpen) : spring
+    if changed { komoriLog("onboarding: \(f.screen)") }
+    apply(anim) {
+      if opening { $0.expanded = false; $0.peeking = false }
+      $0.onboard = pos
+      $0.onboardDenied = f.isDenied
+      $0.onboardWaiting = f.isWaiting
+      if f.isWaiting {
+        if $0.lineBanner?.kind != .waitingAccess { $0.lineBanner = LineBannerEvent(kind: .waitingAccess) }
+      } else if case .waitingAccess = $0.lineBanner?.kind {
+        $0.lineBanner = nil
+      }
     }
-  }
-
-  /// Back from the notch: on to the next step if access was granted, otherwise the "not granted" page.
-  func onboardResume() {
-    guard s.onboardWaiting, let step = s.onboard else { return }
-    onboardWaitTimer?.invalidate(); onboardWaitTimer = nil
-    let ok = Permissions.Kind(rawValue: step - 1).map { Permissions.shared.state($0) == .granted } ?? true
-    apply(T.morphOpen) {
-      $0.onboardWaiting = false; $0.onboardDenied = !ok
-      if case .waitingAccess = $0.lineBanner?.kind { $0.lineBanner = nil }
-    }
-    if ok { onboardNext() }
+    // Switching screen recording on can end in "Quit & Reopen": after it, first launch continues from here.
+    UserDefaults.standard.set(pos, forKey: Self.onboardStepKey)
   }
 
   func translatorHeight(_ h: CGFloat) {
@@ -851,7 +857,7 @@ final class IslandModel {
     Prefs.shared.onboarded = true
     UserDefaults.standard.removeObject(forKey: Self.onboardStepKey)
     Permissions.shared.watch(false)
-    onboardWaitTimer?.invalidate(); onboardWaitTimer = nil
+    onboardTimer?.invalidate(); onboardTimer = nil
     apply(T.morphClose) {
       $0.onboard = nil; $0.onboardDenied = false; $0.onboardWaiting = false
       if case .waitingAccess = $0.lineBanner?.kind { $0.lineBanner = nil }

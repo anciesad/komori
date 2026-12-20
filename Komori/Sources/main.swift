@@ -1,4 +1,5 @@
 import AppKit
+import KomoriCore
 import Carbon.HIToolbox
 import SwiftUI
 
@@ -211,13 +212,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
           ShelfStore.shared.add(ShelfItem(kind: .color, source: .dropped, name: hex, detail: c.rgbString, hex: hex))
         }
       case "onnext": island.model.onboardNext()
-      case let c where c.hasPrefix("onstep "): let n = Int(c.dropFirst(7)) ?? 0; island.model.apply(T.contentIn) { $0.onboard = n; $0.onboardDenied = false }
-      case "ondeny": island.model.onboardDenied(!island.model.s.onboardDenied)
-      case "onend": island.model.apply(T.morphClose) { $0.onboard = nil }
+      case "onend": island.model.finishOnboarding()
       case "settings-shelf": SettingsWindow.shared.show(.shelf)
       case "settings": SettingsWindow.shared.show()
       case "perms": Permissions.shared.dump()
       case "perm screen": Permissions.shared.debugRegisterScreen()
+      case "onboard fake": island.model.onboardFake = [:]
+      case "onboard real": island.model.onboardFake = nil
+      case let c where c.hasPrefix("onboard fake "):
+        // onboard fake <step 0…4> granted|denied|notAsked
+        let p = c.split(separator: " ")
+        if p.count == 4, let i = Int(p[2]) {
+          var f = island.model.onboardFake ?? [:]
+          f[i] = p[3] == "granted" ? .granted : p[3] == "denied" ? .denied : .notAsked
+          island.model.onboardFake = f
+        }
       case "onboard wait": island.model.onboardWait()
       case "onboard resume": island.model.onboardResume()
       case "onboard allow":

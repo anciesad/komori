@@ -320,6 +320,13 @@ final class Permissions: NSObject, CBCentralManagerDelegate {
 
   func state(_ k: Kind) -> State { states[k] ?? .notAsked }
 
+  /// What counts as "done" for an onboarding step. The calendar step is done once calendars are allowed:
+  /// reminders are a second prompt that may be refused, and the island calendar works without them.
+  func onboardState(_ k: Kind) -> State {
+    if k == .calendar, EKEventStore.authorizationStatus(for: .event) == .fullAccess { return .granted }
+    return state(k)
+  }
+
   /// For the debug command `perms`: what we think and what macOS says, side by side.
   func dump() {
     queue.async { [self] in
