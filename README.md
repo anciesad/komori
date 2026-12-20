@@ -12,7 +12,7 @@
 **A Dynamic Island for the MacBook notch.**
 Music, a shelf for files, a timer, your calendar, AI limits, translation and widgets, tucked into the black strip at the top of your screen.
 
-[Build from source](#build-from-source) · [Contributing](CONTRIBUTING.md)
+[Download](#install) · [Build from source](#build-from-source) · [Contributing](CONTRIBUTING.md)
 
 <a href="https://buymeacoffee.com/anciesad"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-support%20Komori-000000?style=flat&logo=buymeacoffee&logoColor=white" alt="Buy me a coffee"></a>
 
@@ -72,7 +72,9 @@ Remove it with `defaults delete io.github.anciesad.komori debugNotch`.
 
 ## Install
 
-Ready-made builds are coming to [Releases](https://github.com/anciesad/komori/releases). Until then, [build it from source](#build-from-source): it takes a couple of minutes.
+**[Download Komori for macOS](https://github.com/anciesad/komori/releases/latest)** (Apple silicon, macOS 15 or later). Open the DMG and drag Komori to Applications. It's signed and notarized by Apple, and it updates itself from then on (Settings → General → Updates).
+
+All versions are on the [Releases](https://github.com/anciesad/komori/releases) page. You can also [build it from source](#build-from-source).
 
 ## Build from source
 
@@ -128,7 +130,7 @@ Product names, logos and brands shown in the app (Claude, ChatGPT, Cursor, Figma
 
 ## Support
 
-Komori is free and open source. If it makes your notch more useful, you can [buy me a coffee](https://buymeacoffee.com/anciesad). It's also in the app: **Support Komori…** in the menu bar menu.
+Komori is free and open source. If it makes your notch more useful, you can [buy me a coffee](https://buymeacoffee.com/anciesad). It's also in the app: **Support Komori…** in Settings → General.
 
 ## License
 

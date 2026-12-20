@@ -386,9 +386,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let diag = NSMenuItem(title: L("Скопировать диагностику"), action: #selector(copyDiagnostics), keyEquivalent: "")
     diag.target = self
     menu.addItem(diag)
-    let support = NSMenuItem(title: L("Поддержать Komori…"), action: #selector(openSupport), keyEquivalent: "")
-    support.target = self
-    menu.addItem(support)
     menu.addItem(.separator())
     let quit = NSMenuItem(title: L("Выйти из Komori"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     menu.addItem(quit)
@@ -411,7 +408,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   @objc private func openSettings() { SettingsWindow.shared.show() }
   @objc private func reportBug() { BugReport.open() }
   @objc private func copyDiagnostics() { BugReport.copyDiagnostics() }
-  @objc private func openSupport() { BugReport.openSupport() }
   @objc private func showOnboarding() { notchIsland?.model.startOnboarding() }
 }
 
