@@ -182,6 +182,15 @@ struct CallPage: View {
               Solar("videocamera-linear", size: 22).opacity(0.5)
               Text(cam.denied ? L("Нет доступа к камере") : cam.enabled ? L("Включаем камеру") : L("Камера выключена"))
                 .font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.5))
+              // Refused earlier: macOS won't ask again, so the way back is System Settings → Camera.
+              if cam.denied {
+                Button { model.holdOpen(); Permissions.shared.request(.camera) } label: {
+                  Text(L("Открыть Настройки")).font(DS.Typo.labelStrong).padding(.horizontal, 10).frame(height: 24)
+                    .background(RoundedRectangle(cornerRadius: DS.Radius.small, style: .continuous).fill(DS.Fill.tonal))
+                }
+                .buttonStyle(PressStyle(scale: 0.94))
+                .padding(.top, 2)
+              }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
           }

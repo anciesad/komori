@@ -8,7 +8,6 @@ final class MediaKeys {
   static let shared = MediaKeys()
   private var tap: CFMachPort?
   private var retry: Timer?
-  private var asked = false
 
   // NX_KEYTYPE_*
   private let soundUp: Int32 = 0, soundDown: Int32 = 1, brightUp: Int32 = 2, brightDown: Int32 = 3, mute: Int32 = 7
@@ -19,12 +18,9 @@ final class MediaKeys {
 
   func start() {
     if install() { return }
-    if !asked {
-      asked = true
-      komoriLog("keys: no Accessibility access, asking")
-      AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
-    }
-    // If access is granted later, pick it up without a restart.
+    // No prompt here: Accessibility is asked from its onboarding step or from settings (Permissions.request),
+    // never at launch. If access is granted later, pick it up without a restart.
+    komoriLog("keys: no Accessibility access yet")
     retry = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] t in
       if self?.install() == true { t.invalidate() }
     }

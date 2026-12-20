@@ -212,6 +212,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       case "onend": island.model.apply(T.morphClose) { $0.onboard = nil }
       case "settings-shelf": SettingsWindow.shared.show(.shelf)
       case "settings": SettingsWindow.shared.show()
+      case "settings permissions": SettingsWindow.shared.show(.permissions)
+      case "settings shelf": SettingsWindow.shared.show(.shelf)
+      case "settings close": NSApp.windows.first { $0.isVisible && $0.styleMask.contains(.titled) }?.close()
       case "settings-keys": SettingsWindow.shared.show(.keys)
       case "kbd": island.model.showHUD(HudState(kind: .keyboard, value: KeyboardLight.level ?? 0.5))
       case "kbdlevel": komoriLog("backlight: \(KeyboardLight.level.map { String($0) } ?? "no API")")

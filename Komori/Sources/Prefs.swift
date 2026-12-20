@@ -114,21 +114,30 @@ final class Prefs {
   }
 }
 
-/// The four permissions from first launch and settings: what's granted and where to go for the rest.
+/// Every macOS permission Komori uses: what's granted, what was never asked, what was refused, and how to ask.
+/// The rule (Alex, 20.12): nothing is asked at launch. A system prompt appears only after its onboarding step
+/// or after a press in the feature that needs it; once macOS stops showing the prompt, the same button opens
+/// the right page of System Settings.
 @Observable
 final class Permissions: NSObject, CBCentralManagerDelegate {
   static let shared = Permissions()
+  enum State { case granted, notAsked, denied }
   enum Kind: Int, CaseIterable, Identifiable {
-    case accessibility, bluetooth, folders, screen, calendar
-    static var count: Int { allCases.count }
+    // The first five are the onboarding steps, in this order; the rest are asked where they're needed.
+    case accessibility, bluetooth, folders, screen, calendar, audio, camera
+    static let onboarding: [Kind] = [.accessibility, .bluetooth, .folders, .screen, .calendar]
+    /// The number of onboarding steps (their raw values are 0..<count).
+    static var count: Int { onboarding.count }
     var id: Int { rawValue }
     var title: String {
       switch self {
       case .accessibility: L("Универсальный доступ")
       case .bluetooth: "Bluetooth"
       case .folders: L("Загрузки и Рабочий стол")
-      case .screen: L("Запись экрана и звука")
+      case .screen: L("Запись экрана")
       case .calendar: L("Календари и напоминания")
+      case .audio: L("Звук системы")
+      case .camera: L("Камера")
       }
     }
     var note: String {
@@ -136,8 +145,10 @@ final class Permissions: NSObject, CBCentralManagerDelegate {
       case .accessibility: L("громкость, яркость и подсветка клавиатуры")
       case .bluetooth: L("заряд AirPods, переключение звука")
       case .folders: L("экспорт и скриншоты на полку")
-      case .screen: L("лупа пипетки и живой эквалайзер")
+      case .screen: L("лупа пипетки")
       case .calendar: L("события и напоминания дня в календаре")
+      case .audio: L("живой эквалайзер в такт музыке")
+      case .camera: L("превью перед звонком")
       }
     }
     var short: String {
@@ -147,6 +158,8 @@ final class Permissions: NSObject, CBCentralManagerDelegate {
       case .folders: L("Папки")
       case .screen: L("Экран")
       case .calendar: L("Календарь")
+      case .audio: L("Звук")
+      case .camera: L("Камера")
       }
     }
     var icon: String {
@@ -156,6 +169,8 @@ final class Permissions: NSObject, CBCentralManagerDelegate {
       case .folders: "folder-open-bold"
       case .screen: "record-circle-bold"
       case .calendar: "calendar-bold"
+      case .audio: "soundwave-linear"
+      case .camera: "videocamera-linear"
       }
     }
     var symbol: String {
@@ -165,14 +180,17 @@ final class Permissions: NSObject, CBCentralManagerDelegate {
       case .folders: "folder.fill"
       case .screen: "record.circle"
       case .calendar: "calendar"
+      case .audio: "waveform"
+      case .camera: "video.fill"
       }
     }
     var tint: Color {
       switch self {
-      case .accessibility, .bluetooth: DS.Palette.blue
+      case .accessibility, .bluetooth: Color(red: 0.04, green: 0.52, blue: 1)
       case .folders: Color(red: 0.25, green: 0.6, blue: 1)
-      case .screen: DS.Palette.purple
-      case .calendar: DS.Palette.red
+      case .screen, .audio: Color(red: 0.75, green: 0.35, blue: 0.95)
+      case .calendar: Color(red: 1, green: 0.27, blue: 0.23)
+      case .camera: Color(red: 0.2, green: 0.78, blue: 0.35)
       }
     }
     var settingsURL: URL {
@@ -181,27 +199,122 @@ final class Permissions: NSObject, CBCentralManagerDelegate {
       case .accessibility: pane = "Privacy_Accessibility"
       case .bluetooth: pane = "Privacy_Bluetooth"
       case .folders: pane = "Privacy_FilesAndFolders"
-      case .screen: pane = "Privacy_ScreenCapture"
+      // System audio lives on the same page as screen recording ("System Audio Recording Only").
+      case .screen, .audio: pane = "Privacy_ScreenCapture"
       case .calendar: pane = EKEventStore.authorizationStatus(for: .event) == .fullAccess ? "Privacy_Reminders" : "Privacy_Calendars"
+      case .camera: pane = "Privacy_Camera"
       }
       return URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)")!
     }
   }
 
-  var granted: [Kind: Bool] = [:]
+  private(set) var states: [Kind: State] = [:]
+  /// Kept for the views that only need yes or no.
+  var granted: [Kind: Bool] { states.mapValues { $0 == .granted } }
   @ObservationIgnored private var bt: CBCentralManager?
   @ObservationIgnored private var timer: Timer?
+  @ObservationIgnored private let queue = DispatchQueue(label: "komori.permissions", qos: .userInitiated)
+
+  override init() {
+    super.init()
+    for k in Kind.allCases { states[k] = quick(k) }
+  }
+
+  /// People who went through the old first launch were already asked for everything at startup:
+  /// without this, the shelf would stop watching folders and the equalizer would stop listening after the update.
+  /// Runs once, before the first "was it asked" answer, whoever needs it first.
+  private static let migrated: Void = {
+    let d = UserDefaults.standard
+    guard d.object(forKey: "perm.migrated") == nil else { return }
+    d.set(true, forKey: "perm.migrated")
+    if d.bool(forKey: "p.onboarded") { Kind.allCases.forEach { d.set(true, forKey: "perm.asked.\($0.rawValue)") } }
+  }()
+
+  // MARK: What macOS says
+
+  private static func askedKey(_ k: Kind) -> String { "perm.asked.\(k.rawValue)" }
+  /// We have shown the system prompt for this one (or sent the user to System Settings) at least once.
+  static func asked(_ k: Kind) -> Bool { _ = migrated; return UserDefaults.standard.bool(forKey: askedKey(k)) }
+  private static func markAsked(_ k: Kind) { UserDefaults.standard.set(true, forKey: askedKey(k)) }
+
+  /// The private TCC check answers without showing a prompt: 0 granted, 1 denied, 2 never asked.
+  /// System audio has no public way to ask "is it allowed"; screen recording's public call can stall inside SkyLight.
+  private static let tcc: UnsafeMutableRawPointer? = dlopen("/System/Library/PrivateFrameworks/TCC.framework/Versions/A/TCC", RTLD_NOW)
+  private static func preflight(_ service: String) -> State? {
+    typealias Fn = @convention(c) (CFString, CFDictionary?) -> Int
+    guard let tcc, let sym = dlsym(tcc, "TCCAccessPreflight") else { return nil }
+    switch unsafeBitCast(sym, to: Fn.self)(service as CFString, nil) {
+    case 0: return .granted
+    case 1: return .denied
+    default: return .notAsked
+    }
+  }
+
+  /// May the equalizer open its audio tap without making a system prompt appear out of nowhere?
+  static var audioSettled: Bool { asked(.audio) || (preflight("kTCCServiceAudioCapture") ?? .notAsked) != .notAsked }
+  /// May the shelf read Downloads and the screenshot folder without making a prompt appear?
+  static var foldersSettled: Bool { asked(.folders) }
+
+  /// States that are cheap and safe to read on the main thread. Folders and screen recording are read in the background.
+  private func quick(_ k: Kind) -> State {
+    switch k {
+    case .accessibility: return AXIsProcessTrusted() ? .granted : Self.asked(k) ? .denied : .notAsked
+    case .bluetooth:
+      switch CBManager.authorization {
+      case .allowedAlways: return .granted
+      case .notDetermined: return .notAsked
+      default: return .denied
+      }
+    case .calendar:
+      let a = EKEventStore.authorizationStatus(for: .event), b = EKEventStore.authorizationStatus(for: .reminder)
+      if a == .fullAccess && b == .fullAccess { return .granted }
+      return a == .notDetermined || (a == .fullAccess && b == .notDetermined) ? .notAsked : .denied
+    case .camera:
+      switch AVCaptureDevice.authorizationStatus(for: .video) {
+      case .authorized: return .granted
+      case .notDetermined: return .notAsked
+      default: return .denied
+      }
+    case .audio:
+      // macOS answers this one exactly, so no need for our own "was it asked" note.
+      if let s = Self.preflight("kTCCServiceAudioCapture") { return s }
+      return Self.asked(k) ? .granted : .notAsked
+    case .folders, .screen: return states[k] ?? .notAsked
+    }
+  }
+
+  /// Folders: reading one is what makes macOS ask, so before the first request we don't touch them at all.
+  private func slow(_ k: Kind) -> State {
+    switch k {
+    case .folders:
+      guard Self.asked(k) else { return .notAsked }
+      let fm = FileManager.default
+      let ok = [FileManager.SearchPathDirectory.downloadsDirectory, .desktopDirectory].allSatisfy {
+        (try? fm.contentsOfDirectory(atPath: fm.urls(for: $0, in: .userDomainMask)[0].path)) != nil
+      }
+      return ok ? .granted : .denied
+    case .screen:
+      let s = Self.preflight("kTCCServiceScreenCapture") ?? (CGPreflightScreenCaptureAccess() ? .granted : .notAsked)
+      return s == .notAsked && Self.asked(k) ? .denied : s
+    default: return quick(k)
+    }
+  }
 
   func refresh() {
-    granted[.accessibility] = AXIsProcessTrusted()
-    granted[.bluetooth] = CBManager.authorization == .allowedAlways
-    let fm = FileManager.default
-    let dl = fm.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
-    let desk = fm.urls(for: .desktopDirectory, in: .userDomainMask)[0]
-    granted[.folders] = (try? fm.contentsOfDirectory(atPath: dl.path)) != nil && (try? fm.contentsOfDirectory(atPath: desk.path)) != nil
-    granted[.screen] = CGPreflightScreenCaptureAccess()
-    granted[.calendar] = EKEventStore.authorizationStatus(for: .event) == .fullAccess && EKEventStore.authorizationStatus(for: .reminder) == .fullAccess
+    for k in Kind.allCases where k != .folders && k != .screen {
+      let s = quick(k)
+      if states[k] != s { states[k] = s }
+    }
+    queue.async { [self] in
+      let f = slow(.folders), sc = slow(.screen)
+      DispatchQueue.main.async {
+        if self.states[.folders] != f { self.states[.folders] = f }
+        if self.states[.screen] != sc { self.states[.screen] = sc }
+      }
+    }
   }
+
+  func state(_ k: Kind) -> State { states[k] ?? .notAsked }
 
   /// While first launch or settings are open, check once a second whether access was granted.
   func watch(_ on: Bool) {
@@ -211,40 +324,67 @@ final class Permissions: NSObject, CBCentralManagerDelegate {
     timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.refresh() }
   }
 
-  /// Request: the system dialog where there is one, otherwise System Settings on the right page.
+  // MARK: Asking
+
+  /// The one way to ask, from onboarding, settings and the features themselves:
+  /// the system prompt while macOS still shows it, otherwise System Settings on the right page.
   func request(_ k: Kind) {
-    switch k {
-    case .accessibility:
-      let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-      if !AXIsProcessTrustedWithOptions(opts) { NSWorkspace.shared.open(k.settingsURL) }
-    case .bluetooth:
-      if CBManager.authorization == .notDetermined { bt = CBCentralManager(delegate: self, queue: .main) }
-      else { NSWorkspace.shared.open(k.settingsURL) }
-    case .folders:
-      // The first folder read triggers the macOS prompt by itself: twice, for Downloads and for Desktop.
-      let fm = FileManager.default
-      _ = try? fm.contentsOfDirectory(atPath: fm.urls(for: .downloadsDirectory, in: .userDomainMask)[0].path)
-      _ = try? fm.contentsOfDirectory(atPath: fm.urls(for: .desktopDirectory, in: .userDomainMask)[0].path)
-    case .screen:
-      if !CGRequestScreenCaptureAccess() { NSWorkspace.shared.open(k.settingsURL) }
-    case .calendar:
-      // Two system prompts in a row: calendars, then reminders. If already denied, open System Settings.
-      let denied: Set<EKAuthorizationStatus> = [.denied, .restricted]
-      if denied.contains(EKEventStore.authorizationStatus(for: .event)) || denied.contains(EKEventStore.authorizationStatus(for: .reminder)) {
-        NSWorkspace.shared.open(k.settingsURL)
-      } else {
+    let st = quick(k) == .granted ? State.granted : state(k)
+    komoriLog("permissions: \(k) is \(st), \(st == .notAsked ? "asking" : st == .denied ? "opening System Settings" : "nothing to do")")
+    switch st {
+    case .granted: break
+    case .denied:
+      // "Refused" for these two is our own note, macOS doesn't tell. If the app isn't in the list yet
+      // (permissions were reset), asking again puts it there, so the switch exists when Settings opens.
+      if k == .accessibility { AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary) }
+      if k == .screen { queue.async { _ = CGRequestScreenCaptureAccess() } }
+      NSWorkspace.shared.open(k.settingsURL)
+    case .notAsked:
+      Self.markAsked(k)
+      switch k {
+      case .accessibility:
+        AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+      case .bluetooth:
+        bt = CBCentralManager(delegate: self, queue: .main)
+      case .folders:
+        // The first read of each folder shows the macOS prompt and waits for the answer, so not on the main thread.
+        queue.async {
+          let fm = FileManager.default
+          _ = try? fm.contentsOfDirectory(atPath: fm.urls(for: .downloadsDirectory, in: .userDomainMask)[0].path)
+          _ = try? fm.contentsOfDirectory(atPath: fm.urls(for: .desktopDirectory, in: .userDomainMask)[0].path)
+          DispatchQueue.main.async { ShelfStore.shared.startWatching(); self.refresh() }
+        }
+      case .screen:
+        queue.async { _ = CGRequestScreenCaptureAccess(); DispatchQueue.main.async { self.refresh() } }
+        // The onboarding step promises both the eyedropper and the equalizer: ask for system audio right after.
+        if state(.audio) == .notAsked { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.request(.audio) } }
+      case .audio:
+        typealias Fn = @convention(c) (CFString, CFDictionary?, @escaping @convention(block) (Bool) -> Void) -> Void
+        let done: @convention(block) (Bool) -> Void = { _ in
+          DispatchQueue.main.async { self.refresh(); AudioLevels.shared.setActive(NowPlaying.shared.playing) }
+        }
+        if let tcc = Self.tcc, let sym = dlsym(tcc, "TCCAccessRequest") {
+          unsafeBitCast(sym, to: Fn.self)("kTCCServiceAudioCapture" as CFString, nil, done)
+        } else {
+          // No private call: opening the tap makes macOS ask.
+          AudioLevels.shared.setActive(NowPlaying.shared.playing)
+        }
+      case .calendar:
+        // Two system prompts in a row: calendars, then reminders.
         let ek = EKEventStore()
         ek.requestFullAccessToEvents { _, _ in
           ek.requestFullAccessToReminders { _, _ in
-            DispatchQueue.main.async { self.refresh(); CalendarStore.shared.refresh() }
+            DispatchQueue.main.async { self.refresh(); CalendarStore.shared.recheck(); CalendarStore.shared.refresh() }
           }
         }
+      case .camera:
+        AVCaptureDevice.requestAccess(for: .video) { _ in DispatchQueue.main.async { self.refresh() } }
       }
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.refresh() }
   }
 
-  func openSettings(_ k: Kind) { NSWorkspace.shared.open(k.settingsURL) }
+  func openSettings(_ k: Kind) { Self.markAsked(k); NSWorkspace.shared.open(k.settingsURL) }
 
   func centralManagerDidUpdateState(_ central: CBCentralManager) { refresh() }
 }

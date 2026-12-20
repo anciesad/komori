@@ -777,8 +777,6 @@ final class CalendarStore {
   /// Reminders with a date in the visible grid, keyed by day. Overdue incomplete ones are shown under today.
   private(set) var reminders: [Int: [EKReminder]] = [:]
   private(set) var remindersAccess: Bool = EKEventStore.authorizationStatus(for: .reminder) == .fullAccess
-  @ObservationIgnored private var remindersAsked = false
-  @ObservationIgnored private var remindersLogged = false
   @ObservationIgnored private var reminderFetch: Any?
 
   /// Debug: three unsaved reminders for today (nothing is written to Reminders).
@@ -808,19 +806,6 @@ final class CalendarStore {
 
   func reminders(on d: Date) -> [EKReminder] {
     reminders[key(d)] ?? []
-  }
-
-  func requestRemindersIfNeeded() {
-    let st = EKEventStore.authorizationStatus(for: .reminder)
-    remindersAccess = st == .fullAccess
-    if !remindersLogged { remindersLogged = true; komoriLog("reminders: status \(st.rawValue)") }
-    guard st == .notDetermined, !remindersAsked else { return }
-    remindersAsked = true
-    komoriLog("reminders: requesting access")
-    ek.requestFullAccessToReminders { ok, _ in
-      komoriLog("reminders: access \(ok)")
-      DispatchQueue.main.async { self.remindersAccess = ok; if ok { self.refreshReminders() } }
-    }
   }
 
   func refreshReminders() {
@@ -954,7 +939,8 @@ final class CalendarStore {
   }
 
   /// "Allow": the system prompt; if access is already denied, open Privacy → Calendars.
-  func allow() {
+  /// The calendar tab also wants reminders, the calendar widget doesn't.
+  func allow(reminders: Bool = false) {
     if denied {
       NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars")!)
       return
@@ -964,7 +950,23 @@ final class CalendarStore {
         self.access = ok
         self.denied = !ok
         if ok { self.refresh() }
+        if ok, reminders, EKEventStore.authorizationStatus(for: .reminder) == .notDetermined { self.allowReminders() }
       }
+    }
+  }
+
+  /// Reminders: the system prompt, or Privacy → Reminders once macOS no longer asks.
+  func allowReminders() {
+    let st = EKEventStore.authorizationStatus(for: .reminder)
+    guard st != .fullAccess else { remindersAccess = true; return }
+    guard st == .notDetermined else {
+      NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders")!)
+      return
+    }
+    komoriLog("reminders: requesting access")
+    ek.requestFullAccessToReminders { ok, _ in
+      komoriLog("reminders: access \(ok)")
+      DispatchQueue.main.async { self.remindersAccess = ok; if ok { self.refreshReminders() } }
     }
   }
 
@@ -973,6 +975,8 @@ final class CalendarStore {
     let st = EKEventStore.authorizationStatus(for: .event)
     access = st == .fullAccess
     denied = [.denied, .restricted].contains(st)
+    let rem = EKEventStore.authorizationStatus(for: .reminder) == .fullAccess
+    if rem != remindersAccess { remindersAccess = rem; if rem { refreshReminders() } }
   }
 
   private var cal: Calendar { var c = Calendar(identifier: .gregorian); c.locale = Lang.locale; c.firstWeekday = 2; return c }
@@ -1005,17 +1009,6 @@ final class CalendarStore {
   func isToday(_ d: Date) -> Bool { cal.isDateInToday(d) }
   func day(_ d: Date) -> Int { cal.component(.day, from: d) }
   func key(_ d: Date) -> Int { let c = cal.dateComponents([.year, .month, .day], from: d); return c.year! * 10000 + c.month! * 100 + c.day! }
-
-  func requestIfNeeded() {
-    guard !access, !denied else { return }
-    ek.requestFullAccessToEvents { ok, _ in
-      DispatchQueue.main.async {
-        self.access = ok
-        self.denied = !ok
-        if ok { self.refresh() }
-      }
-    }
-  }
 
   func refresh() {
     refreshedAt = Date()
@@ -1158,7 +1151,8 @@ struct CalendarPage: View {
     }
     .foregroundStyle(.white)
     .frame(width: T.expandedWidth, height: Self.height(rows: model.s.calRows, card: model.s.calCard), alignment: .top)
-    .onAppear { st.requestIfNeeded(); st.requestRemindersIfNeeded(); st.refresh(); model.syncCalendar() }
+    // Opening the tab doesn't ask for anything: the connect banner and the reminders button do (Alex, 20.12).
+    .onAppear { st.recheck(); st.refresh(); model.syncCalendar() }
   }
 
   private func shift(_ d: Int) {
@@ -1267,7 +1261,7 @@ struct ConnectBanner: View {
       Spacer(minLength: 0)
       Button {
         if allow {
-          CalendarStore.shared.allow()
+          CalendarStore.shared.allow(reminders: true)
         } else {
           NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Internet-Accounts-Settings.extension")!)
         }
@@ -1318,6 +1312,15 @@ struct DayList: View {
           Text(today ? L("Сегодня больше ничего") : L("Нет событий")).foregroundStyle(.white.opacity(0.45))
           if !today { Text(st.dayTitle(day)).foregroundStyle(.white.opacity(0.3)) }
           Spacer(minLength: 0)
+          // Reminders are a separate macOS permission: offer them here, where they would be listed.
+          if st.access, !st.remindersAccess {
+            Button { model.holdOpen(); st.allowReminders() } label: {
+              Text(L("Напоминания")).font(DS.Typo.labelStrong).padding(.horizontal, 10).frame(height: 26)
+                .background(RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous).fill(DS.Fill.tonal))
+            }
+            .buttonStyle(PressStyle(scale: 0.94))
+            .help(L("Показывать напоминания дня"))
+          }
         }
         .font(.system(size: 13, weight: .medium))
         .padding(.horizontal, 12)

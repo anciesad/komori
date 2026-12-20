@@ -1101,7 +1101,8 @@ struct PipetteButton: View {
   let action: () -> Void
   var body: some View {
     // The diagonal eyedropper fills the square to the corners, so at 16 it looks bigger than the tabs; 14 matches them.
-    IconTileButton(icon: "pipette-linear", size: 14, help: L("Пипетка: взять цвет с экрана"), action: action)
+    let ok = Permissions.shared.state(.screen) == .granted
+    IconTileButton(icon: "pipette-linear", size: 14, help: ok ? L("Пипетка: взять цвет с экрана") : L("Пипетка: нужен доступ к записи экрана"), action: action)
   }
 }
 

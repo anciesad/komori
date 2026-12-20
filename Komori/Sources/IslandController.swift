@@ -272,6 +272,14 @@ final class IslandController {
 
   /// Eyedropper: the island collapses into the "Eyedropper" compact view, then the system NSColorSampler runs.
   func pickColor() {
+    // Without screen recording the loupe would only see the wallpaper: ask instead of failing silently.
+    // The first press shows the macOS prompt, later ones open System Settings → Screen Recording.
+    let perms = Permissions.shared
+    if perms.state(.screen) != .granted {
+      perms.request(.screen)
+      perms.refresh()
+      return
+    }
     resignKeyIfNeeded()
     model.setPicker(true)
     pickerStarted = CACurrentMediaTime()

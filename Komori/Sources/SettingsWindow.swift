@@ -157,6 +157,14 @@ struct SettingsView: View {
         Toggle(L("Копирование в Figma"), isOn: $p.catchFigma)
         Toggle(L("Экспорт в Загрузки"), isOn: $p.catchDownloads)
         Toggle(L("Скриншоты ⌘⇧4"), isOn: $p.catchScreens)
+        // Both need the Downloads and Desktop folders: say so here instead of silently catching nothing.
+        if perms.state(.folders) != .granted, p.catchDownloads || p.catchScreens {
+          LabeledContent {
+            Button(perms.state(.folders) == .denied ? L("Открыть Настройки") : L("Разрешить")) { perms.request(.folders) }
+          } label: {
+            Text(L("Нет доступа к папкам")); Text(L("экспорт и скриншоты не попадут на полку"))
+          }
+        }
         Toggle(L("Цвет и текст из буфера"), isOn: $p.catchClipboard)
         Toggle(isOn: $p.iphoneClipboard) { Text(L("Буфер с iPhone на полку")); Text(L("скопированное на телефоне, с пометкой «с iPhone»")) }
       }
@@ -212,9 +220,15 @@ struct SettingsView: View {
               Text(k.note).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            if perms.granted[k] == true {
+            // Three states: allowed; never asked (the button shows the macOS prompt);
+            // refused (macOS won't ask again, the button opens System Settings on the right page).
+            switch perms.state(k) {
+            case .granted:
               Label(L("Разрешено"), systemImage: "checkmark.circle.fill").foregroundStyle(.secondary)
-            } else {
+            case .notAsked:
+              Button(L("Разрешить")) { perms.request(k) }
+            case .denied:
+              Text(L("Отказано")).foregroundStyle(.secondary)
               Button(L("Открыть Настройки")) { perms.request(k) }
             }
           }

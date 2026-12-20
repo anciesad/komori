@@ -213,8 +213,15 @@ final class ShelfStore {
     pbTimer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in self?.pollPasteboard() }
     RunLoop.main.add(pbTimer!, forMode: .common)
 
+    // Reading Downloads or Desktop makes macOS ask for them: wait until the user has been asked on purpose.
+    if Permissions.foldersSettled { startWatching() }
+  }
+
+  /// Watch Downloads and the screenshot folder. Called at launch once folder access has been asked,
+  /// and right after the user answers the prompt.
+  func startWatching() {
     // To debug without system permission prompts: defaults write io.github.anciesad.komori noFolderWatch -bool YES
-    guard !UserDefaults.standard.bool(forKey: "noFolderWatch") else { return }
+    guard watchers.isEmpty, !UserDefaults.standard.bool(forKey: "noFolderWatch") else { return }
     let fm = FileManager.default
     let downloads = fm.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
     watchers.append(FolderWatcher(url: downloads) { [weak self] url in

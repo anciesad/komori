@@ -104,7 +104,7 @@ struct OnboardView: View {
           }
         }
         Title(L("Наведи курсор на вырез с камерой вверху экрана, и Komori откроется"))
-        Tiles(Permissions.Kind.allCases.map { ($0.icon, $0.short, nil) }, checks: Permissions.Kind.allCases.map { perms.granted[$0] == true })
+        Tiles(Permissions.Kind.onboarding.map { ($0.icon, $0.short, nil) }, checks: Permissions.Kind.onboarding.map { perms.granted[$0] == true })
         WideButton(L("Готово"), primary: true) { model.finishOnboarding() }
       }
     }

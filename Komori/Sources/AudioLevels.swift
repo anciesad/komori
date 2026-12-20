@@ -41,7 +41,8 @@ final class AudioLevels {
 
   /// Music playing: listen; paused: release the device after 3 s (and the recording indicator in the menu bar).
   func setActive(_ on: Bool) {
-    let on = on && Prefs.shared.liveEq
+    // Opening the tap is what makes macOS ask for system audio, so not before the user has been asked on purpose.
+    let on = on && Prefs.shared.liveEq && Permissions.audioSettled
     queue.async { [self] in
       wanted = on
       stopWork?.cancel()
