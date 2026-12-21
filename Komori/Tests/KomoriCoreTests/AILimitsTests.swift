@@ -75,18 +75,18 @@ struct AntigravityQuotaTests {
   }
 
   @Test func docsExample() throws {
-    let p = try payload(#"{"gemini-weekly":{"remaining_fraction":0.9378,"reset_time":"2027-01-15T07:50:32Z","reset_in_seconds":560580}}"#)
+    let p = try payload(#"{"gemini-weekly":{"remaining_fraction":0.9378,"reset_time":"2027-01-15T17:50:32Z","reset_in_seconds":560580}}"#)
     let w = AntigravityQuota.parse(p, savedAt: now, now: now)
     #expect(w.count == 1)
     #expect(w[0].minutes == 10080)
     #expect(abs(w[0].remaining - 0.9378) < 1e-9)
-    #expect(w[0].resetsAt == AntigravityQuota.isoDate("2027-01-15T07:50:32Z"))
+    #expect(w[0].resetsAt == AntigravityQuota.isoDate("2027-01-15T17:50:32Z"))
   }
 
   @Test func lowestBucketPerLengthWins() throws {
     let p = try payload(#"""
-    {"gemini-5h":{"remaining_fraction":0.8,"reset_time":"2027-01-15T07:00:00Z"},
-     "3p-5h":{"remaining_fraction":0.3,"reset_time":"2027-01-15T06:00:00.000Z"},
+    {"gemini-5h":{"remaining_fraction":0.8,"reset_time":"2027-01-15T12:00:00Z"},
+     "3p-5h":{"remaining_fraction":0.3,"reset_time":"2027-01-15T10:00:00.000Z"},
      "gemini-weekly":{"remaining_fraction":0.9,"reset_in_seconds":3600},
      "3p-weekly":{"remaining_fraction":0.95,"reset_in_seconds":7200}}
     """#)

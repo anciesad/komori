@@ -2,16 +2,12 @@
 
 All notable changes to Komori. Versions follow [Semantic Versioning](https://semver.org); the release notes shown in the app's update window live in `docs/release-notes/`.
 
-## [Unreleased]
-
-- AI limits: Antigravity CLI (`agy`) through its official status line, connected from Settings → Limits.
-- AI limits: Codex reads the plan's main limit only (not model-specific ones), looks through the newest few logs and follows `CODEX_HOME`.
-
 ## [0.1.0] - 2026-12-20
 
 First public release.
 
 - Player, shelf, HUD, timer and calendar, call check, AI limits, translator, widgets and eyedropper.
+- AI limits for Claude Code, Codex (CLI, ChatGPT Mac app, IDE extension) and Antigravity CLI, read only from files those tools keep on the Mac.
 - The island follows the real size of the notch.
 - English and Russian interface.
 - Permissions are asked in place, when a feature needs them.
