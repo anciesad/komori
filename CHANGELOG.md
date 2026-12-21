@@ -2,6 +2,10 @@
 
 All notable changes to Komori. Versions follow [Semantic Versioning](https://semver.org); the release notes shown in the app's update window live in `docs/release-notes/`.
 
+## [0.1.1] - unreleased
+
+- The island hides while an app is full screen (a film, a video). Point at the notch to bring it back. Settings → General → Visibility.
+
 ## [0.1.0] - 2026-12-21
 
 First public release.
