@@ -37,9 +37,10 @@ final class NowPlaying {
   /// If the source provides a seek window (a YouTube stream with DVR comes with a finite duration), the bar stays.
   var isLive: Bool { hasSession && !title.isEmpty && duration <= 0 }
 
-  /// The Now Playing compact view stays while playing and for 5 s after a pause (Alex, Dec 16): the notch on a Mac
-  /// is always in view, and a paused track hanging there for long gets in the way. A click still opens the player for 5 minutes.
-  static let pauseLinger: TimeInterval = 5
+  /// The Now Playing compact view stays while playing and for 2 s after a pause: the notch on a Mac is always in view,
+  /// and a paused track hanging there gets in the way (Alex: 5 s on Dec 16, still "very long" on Dec 21).
+  /// A click still opens the player for 5 minutes.
+  static let pauseLinger: TimeInterval = 2
   var showsCompact: Bool { hasSession && (playing || Date().timeIntervalSince(lastPlayingAt) < Self.pauseLinger) }
 
   var appName: String {
