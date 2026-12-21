@@ -143,6 +143,8 @@ struct IslandState: Equatable {
   var deviceBanner = false
   var shelf: ShelfEvent?
   var shelfBanner = false
+  /// A hint after ⌘C: "what you copied | what it becomes" (Figma flow 18).
+  var hint: CopyHintEvent?
   var shelfCount = 0
   /// How many shelf rows are selected (batch): > 0 shows a three-button bar at the bottom.
   var shelfSelected = 0
@@ -291,7 +293,7 @@ final class IslandModel {
 
   /// Temporary compact activity (device, shelf arrival, eyedropper): music moves to the circle on the right.
   func hasTemp(_ st: IslandState) -> Bool {
-    st.device != nil || st.shelf != nil || st.limitLow != nil || st.call || st.picker || st.timer?.compact != nil || st.calSoon != nil
+    st.device != nil || st.shelf != nil || st.hint != nil || st.limitLow != nil || st.call || st.picker || st.timer?.compact != nil || st.calSoon != nil
   }
   var hasTemp: Bool { hasTemp(s) }
 
@@ -325,6 +327,7 @@ final class IslandModel {
       return CGSize(width: notch.width + 2 * side, height: notch.height)
     }
     let side = st.picker ? T.compactSide + 64
+      : st.hint != nil ? Self.ear(st.hint!.shown.ear)
       : (st.device?.kind == .charging || st.device?.kind == .unplugged) ? Self.ear(35)
       : st.device == nil && st.shelf == nil && st.limitLow != nil ? Self.textEar("88%")
       : st.device == nil && st.shelf == nil && st.call ? Self.ear(CallCompactView.ear)
@@ -459,6 +462,7 @@ final class IslandModel {
     case .compact, .peek:
       if s.layout != nil { return "layout" }
       if s.picker { return "picker" }
+      if let h = s.hint { return "hint-\(h.id.uuidString)-\(h.stage)" }
       if let d = s.device { return "device-\(d.id.uuidString)" }
       if s.limitLow != nil { return "limit-low" }
       if let e = s.shelf { return "shelf-\(e.id.uuidString)" }
@@ -930,10 +934,17 @@ final class IslandModel {
       }
       return
     }
+    // After copying: "copied" only in the first mode («Только подсказки» and «Ничего» keep quiet).
+    let copied = [ShelfItem.Source.clipboard, .figma].contains(item.source)
+    if copied && Prefs.shared.afterCopy != "Подсказку или «Скопировано»" {
+      apply { $0.shelfCount = store.items.count }
+      return
+    }
     apply(T.morphOpen) {
       $0.shelfCount = store.items.count
       // Over the expanded shelf, the new row simply slides into the list.
       guard !$0.expanded else { return }
+      $0.hint = nil
       $0.shelf = ShelfEvent(itemID: item.id, count: count)
       // Regular copying (⌘C) is frequent and quiet: straight to a one-line compact view, without the expanded banner.
       // Copying and the eyedropper have their own setting, compact only by default (Alex, Dec 17).
@@ -942,6 +953,63 @@ final class IslandModel {
       $0.shelfBanner = (quick ? Prefs.shared.copyBanner : Prefs.shared.arrivalBanner) == "Полный баннер"
       $0.peeking = false
     }
+  }
+
+  // MARK: Hints after ⌘C
+
+  /// While the pointer is on the hint it doesn't go out.
+  var hintHold = false {
+    didSet { if oldValue && !hintHold, s.hint != nil { apply { $0.hint?.start = Date() } } }
+  }
+
+  func showHint(_ h: CopyHint) {
+    var h = h
+    // «Чистить сразу»: the clean link goes on the clipboard right away; the island offers "Undo".
+    var stage = CopyHintEvent.Stage.offer
+    if h.kind == .link, Prefs.shared.hintLinks == "Чистить сразу", let out = h.output {
+      store.copyHex(out)
+      stage = .cleaned
+      h.remote = false
+    }
+    apply(T.morphOpen) {
+      guard !$0.expanded else { return }
+      $0.hint = CopyHintEvent(hint: h, stage: stage)
+      $0.shelf = nil
+      $0.shelfBanner = false
+      $0.lineBanner = nil
+      $0.photo = nil
+      $0.peeking = false
+    }
+  }
+
+  /// A click on the hint: accept it, or undo the cleaned link.
+  func tapHint() -> Bool {
+    guard let e = s.hint else { return false }
+    switch e.stage {
+    case .offer:
+      guard let out = e.hint.output else { apply { $0.hint = nil }; return true }
+      store.copyHex(out)
+      apply { $0.hint?.stage = .accepted; $0.hint?.start = Date() }
+    case .cleaned:
+      store.copyHex(e.hint.source)
+      apply { $0.hint = nil }
+    case .accepted:
+      apply { $0.hint = nil }
+    }
+    return true
+  }
+
+  /// The same ⌘C again while the hint shows: accept.
+  func repeatCopy(_ text: String) -> Bool {
+    guard Prefs.shared.hintRepeat, let e = s.hint, e.stage == .offer, e.hint.output != nil,
+          e.hint.source.trimmingCharacters(in: .whitespacesAndNewlines) == text,
+          Date().timeIntervalSince(e.start) < e.life + 0.6 else { return false }
+    return tapHint()
+  }
+
+  func dismissHint() {
+    guard s.hint != nil else { return }
+    apply { $0.hint = nil }
   }
 
   var shelfItem: ShelfItem? {
@@ -993,6 +1061,9 @@ final class IslandModel {
       if age >= T.deviceShow {
         apply { $0.device = nil; $0.deviceBanner = false }
       }
+    }
+    if let h = s.hint {
+      if !hintHold, Date().timeIntervalSince(h.start) > h.life || s.expanded { dismissHint() }
     }
     if let e = s.shelf {
       let age = Date().timeIntervalSince(e.start) * 1000

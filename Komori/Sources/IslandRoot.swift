@@ -223,6 +223,10 @@ struct IslandRoot: View {
       } else if key == "picker" {
         PickerCompactView(width: model.baseSize.width, live: model.pickerLive)
           .transition(.islandContent)
+      } else if key.hasPrefix("hint-"), let h = model.s.hint {
+        CopyHintView(hint: h.shown, width: model.baseSize.width)
+          .id(key)
+          .transition(.islandContent)
       } else if key.hasPrefix("shelf-banner"), let it = model.shelfItem {
         ShelfBannerView(item: it, count: model.s.shelf?.count ?? 1)
           .id(key)

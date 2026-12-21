@@ -58,7 +58,7 @@ struct SettingsRoot: View {
   @State private var hit: String?
 
   /// Grouped like System Settings: the app, the island's tabs in the island's order, then keys and permissions.
-  private static let groups: [[SettingsView.Section]] = [[.general, .banners], [.music, .shelf, .timer, .calendar, .limits, .translate], [.keys, .permissions]]
+  private static let groups: [[SettingsView.Section]] = [[.general, .banners], [.music, .shelf, .afterCopy, .timer, .calendar, .limits, .translate], [.keys, .permissions]]
   private static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
 
   var body: some View {
@@ -211,7 +211,7 @@ struct SectionHero: View {
 struct SettingsView: View {
   enum Section: String, CaseIterable, Identifiable {
     case general = "Основные", banners = "Баннеры", shelf = "Полка", music = "Плеер", timer = "Таймер", calendar = "Календарь"
-    case limits = "Лимиты", translate = "Перевод", keys = "Клавиши", permissions = "Разрешения"
+    case limits = "Лимиты", translate = "Перевод", keys = "Клавиши", permissions = "Разрешения", afterCopy = "После копирования"
     var id: String { rawValue }
     var symbol: String {
       switch self {
@@ -220,6 +220,7 @@ struct SettingsView: View {
       case .timer: "timer"
       case .calendar: "calendar"
       case .translate: "character.bubble.fill"
+      case .afterCopy: "doc.on.clipboard.fill"
       case .shelf: "tray.fill"
       case .music: "music.note"
       case .limits: "sparkles"
@@ -234,6 +235,7 @@ struct SettingsView: View {
       case .timer: .orange
       case .calendar: .red
       case .translate: .cyan
+      case .afterCopy: .green
       case .shelf: .blue
       case .music: .pink
       case .limits: .orange
@@ -248,6 +250,7 @@ struct SettingsView: View {
       case .timer: "С чего начинается таймер, чем он заканчивается и что делает таймер сна."
       case .calendar: "Какие календари показывать в острове и с какого дня начинается неделя."
       case .translate: "Перевод выделенного по ⌃⌥T: на какой язык и что показывать под переводом."
+      case .afterCopy: "Скопируй #FF6A00, чтобы проверить. Всё считается на Mac, скопированное нигде не сохраняется."
       case .shelf: "Что попадает на полку и сколько там лежит."
       case .music: "Плеер в вырезе: эквалайзер и текст песни."
       case .limits: "Сколько осталось у Claude и ChatGPT, прямо в острове."
@@ -270,7 +273,7 @@ struct SettingsView: View {
       case .shelf:
         [("Копирование в Figma", "Что ловить"), ("Экспорт в Загрузки", "Что ловить"), ("Скриншоты ⌘⇧4", "Что ловить"),
          ("Цвет и текст из буфера", "Что ловить"), ("Буфер с iPhone на полку", "Что ловить"),
-         ("Хранить", nil), ("Копирование и пипетка", nil), ("Файлы", nil), ("Придумывать имена скриншотам", nil)]
+         ("Хранить", nil), ("Файлы", nil), ("Придумывать имена скриншотам", nil)]
       case .music:
         [("Живой эквалайзер", nil), ("Текст песни в плеере", nil)]
       case .banners:
@@ -281,6 +284,10 @@ struct SettingsView: View {
         [("Показывать календари", nil), ("Напоминания", nil), ("Первый день недели", nil)]
       case .translate:
         [("Переводить на", nil), ("Варианты слов", nil)]
+      case .afterCopy:
+        [("При копировании показывать", "Подсказки"), ("Принимать повторным ⌘C", "Подсказки"), ("Сколько показывать", "Подсказки")]
+          + HintRows.kinds.map { ($0.1, "Что распознавать") }
+          + [("Основная валюта", "Как показывать"), ("Единицы", "Как показывать"), ("Ссылки", "Как показывать")]
       case .limits:
         [("Claude", nil), ("ChatGPT", nil), ("Claude Code", "Читать лимиты"), ("Antigravity", "Читать лимиты")]
       case .keys:
@@ -381,9 +388,6 @@ struct SettingsView: View {
         Picker(L("Хранить"), selection: $p.keepHours) {
           Text(L("1 час")).tag(1); Text(L("24 часа")).tag(24); Text(L("7 дней")).tag(168)
         }
-        Picker(selection: $p.copyBanner) {
-          ForEach(["Только компакт", "Полный баннер"], id: \.self) { Text(L($0)).tag($0) }
-        } label: { Text(L("Копирование и пипетка")); Text(L("что показать у камеры, когда скопировал текст или взял цвет")) }
         Picker(selection: $p.arrivalBanner) {
           ForEach(["Полный баннер", "Только компакт"], id: \.self) { Text(L($0)).tag($0) }
         } label: { Text(L("Файлы")); Text(L("скриншоты, экспорт из Figma, Загрузки, перетащенное")) }
@@ -419,6 +423,8 @@ struct SettingsView: View {
       CalendarRows(p: p)
     case .translate:
       TranslateRows()
+    case .afterCopy:
+      HintRows(p: p)
     case .music:
       SwiftUI.Section {
         Toggle(isOn: $p.liveEq) { Text(L("Живой эквалайзер")); Text(L("волна в такт звуку, нужна запись звука")) }
@@ -644,6 +650,56 @@ private struct BugReportRow: View {
       }
       Spacer()
       Button(L("Поддержать Komori…")) { BugReport.openSupport() }
+    }
+  }
+}
+
+/// «После копирования»: hints after ⌘C (Figma flow 18, settings frame).
+struct HintRows: View {
+  @Bindable var p: Prefs
+  static let kinds: [(CopyHint.Kind, String, String)] = [
+    (.color, "Цвет", "paintpalette"), (.money, "Деньги", "dollarsign.circle"), (.time, "Время с часовым поясом", "clock"),
+    (.link, "Ссылки с трекерами", "link"), (.units, "Единицы", "ruler"), (.math, "Примеры", "plus.forwardslash.minus"),
+    (.translate, "Перевод", "character.bubble"), (.date, "Даты", "calendar"),
+  ]
+
+  var body: some View {
+    SwiftUI.Section(L("Подсказки")) {
+      Picker(selection: $p.afterCopy) {
+        ForEach(["Подсказку или «Скопировано»", "Только подсказки", "Ничего"], id: \.self) { Text(L($0)).tag($0) }
+      } label: { Text(L("При копировании показывать")); Text(L("одно копирование, одна карточка у камеры")) }
+      Toggle(isOn: $p.hintRepeat) { Text(L("Принимать повторным ⌘C")); Text(L("или кликни по острову")) }
+      Picker(L("Сколько показывать"), selection: $p.hintSeconds) {
+        ForEach([2, 3, 5], id: \.self) { Text(L("%d с", $0)).tag($0) }
+      }
+    }
+    SwiftUI.Section(L("Что распознавать")) {
+      ForEach(Self.kinds, id: \.0) { k in
+        Toggle(isOn: Binding(get: { !p.hintsOff.contains(k.0.rawValue) },
+                             set: { on in p.hintsOff = on ? p.hintsOff.filter { $0 != k.0.rawValue } : p.hintsOff + [k.0.rawValue] })) {
+          Label(L(k.1), systemImage: k.2)
+        }
+      }
+    }
+    .disabled(p.afterCopy == "Ничего")
+    SwiftUI.Section(L("Как показывать")) {
+      Picker(L("Основная валюта"), selection: $p.hintCurrency) {
+        Text(L("Как в виджете курсов")).tag("")
+        ForEach(WCurrencies.popular.map(\.code), id: \.self) { c in Text(WCurrencies.name(c) + " (\(c))").tag(c) }
+      }
+      Picker(L("Единицы"), selection: $p.hintUnits) {
+        Text(L("По региону Mac")).tag("")
+        Text(L("Метрические")).tag("Метрические")
+        Text(L("Американские")).tag("Американские")
+      }
+      Picker(selection: $p.hintLinks) {
+        ForEach(["Только предлагать", "Чистить сразу"], id: \.self) { Text(L($0)).tag($0) }
+      } label: { Text(L("Ссылки")); Text(L("utm, fbclid, si и другие хвосты")) }
+    }
+    .disabled(p.afterCopy == "Ничего")
+    SwiftUI.Section {
+      Text(L("Молчит на паролях (1Password, Bitwarden, Связка ключей), на тексте длиннее 500 символов и на том, что Komori копирует сам."))
+        .foregroundStyle(.secondary)
     }
   }
 }

@@ -127,6 +127,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         island.model.syncCall()
       case "callend": CallMonitor.shared.fake = nil; island.model.syncCall()
       case "tap": island.tapIsland()
+      // Hints after ⌘C without touching the clipboard: `hint <text>` shows it, `hinttest` logs what each sample becomes.
+      case let c where c.hasPrefix("hint "):
+        let text = String(c.dropFirst(5))
+        Task { @MainActor in
+          CopyHints.last = nil
+          if let h = await CopyHints.detect(text) { island.model.showHint(h); komoriLog("hint: \(h.kind) → \(h.output ?? "—")") } else { komoriLog("hint: none") }
+        }
+      case "hinttest":
+        Task { @MainActor in
+          for t in ["#FF6A00", "rgb(255 106 0)", "hsl(25 100% 50%)", "$40", "€12,50", "1 500 ₽", "40 USD", "15:00 PST", "3pm ET", "17:00 МСК",
+                    "https://youtu.be/dQw4w9WgXcQ?si=abc123&t=42", "https://example.com/a?utm_source=x&utm_medium=y&id=5", "70°F", "5 ft 11 in",
+                    "12 oz", "10 miles", "1240*12+300", "2+2", "+7 999 123-45-67", "10-20", "12/24", "Dec 24", "24.12", "24 декабря",
+                    "2026-12-31", "ephemeral", "The weather is lovely today", "просто текст", "12345"] {
+            CopyHints.last = nil
+            let h = await CopyHints.detect(t)
+            komoriLog("hinttest: \(t) → \(h.map { "\($0.kind) | \($0.left) | \($0.right) | out \($0.output ?? "—") | ear \(Int($0.ear))" } ?? "none")")
+          }
+        }
       case "listenfake": island.model.showListening(CallMonitor.App(bundleID: "com.apple.FaceTime", name: "FaceTime", icon: NSWorkspace.shared.icon(forFile: "/System/Applications/FaceTime.app")))
       case let c where c.hasPrefix("shelfdrop "):
         let path = String(c.dropFirst(10))
@@ -231,6 +249,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       case "onnext": island.model.onboardNext()
       case "onend": island.model.finishOnboarding()
       case "settings-shelf": SettingsWindow.shared.show(.shelf)
+      case "settings-copy": SettingsWindow.shared.show(.afterCopy)
       case "settings": SettingsWindow.shared.show()
       case "perms": Permissions.shared.dump()
       case "perm screen": Permissions.shared.debugRegisterScreen()
@@ -357,6 +376,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     ShelfStore.shared.onArrive = { [weak self] item, n in
       self?.notchIsland?.model.shelfArrived(item, count: n)
     }
+    ShelfStore.shared.onHint = { [weak self] h in self?.notchIsland?.model.showHint(h) }
+    ShelfStore.shared.onRepeat = { [weak self] s in self?.notchIsland?.model.repeatCopy(s) ?? false }
     ShelfStore.shared.onChange = { [weak self] in
       self?.islands.forEach { $0.model.syncShelf() }
     }

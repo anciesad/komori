@@ -55,6 +55,21 @@ final class Prefs {
   var copyBanner: String { didSet { d.set(copyBanner, forKey: "p.copyBanner") } }
   var aiNames: Bool { didSet { d.set(aiNames, forKey: "p.aiNames") } }
 
+  // After copying (hints, Figma flow 18)
+  /// «Подсказку или «Скопировано»» / «Только подсказки» / «Ничего»: what the island shows after ⌘C.
+  var afterCopy: String { didSet { d.set(afterCopy, forKey: "p.afterCopy") } }
+  /// The same ⌘C again while the hint shows accepts it.
+  var hintRepeat: Bool { didSet { d.set(hintRepeat, forKey: "p.hintRepeat") } }
+  var hintSeconds: Int { didSet { d.set(hintSeconds, forKey: "p.hintSeconds") } }
+  /// Hint kinds turned off (CopyHint.Kind raw values).
+  var hintsOff: [String] { didSet { d.set(hintsOff, forKey: "p.hintsOff") } }
+  /// Main currency for money hints; empty = the rates widget's, else the Mac's region.
+  var hintCurrency: String { didSet { d.set(hintCurrency, forKey: "p.hintCurrency") } }
+  /// «» = by region, «Метрические», «Американские».
+  var hintUnits: String { didSet { d.set(hintUnits, forKey: "p.hintUnits") } }
+  /// «Только предлагать» / «Чистить сразу».
+  var hintLinks: String { didSet { d.set(hintLinks, forKey: "p.hintLinks") } }
+
   // Music
   var liveEq: Bool { didSet { d.set(liveEq, forKey: "p.liveEq") } }
   /// Lyrics under the title (LRCLIB).
@@ -125,6 +140,14 @@ final class Prefs {
     arrivalBanner = ["Полный баннер", "Только компакт"].contains(oldBanner ?? "") ? oldBanner! : (oldBanner == "Никогда" ? "Только компакт" : "Полный баннер")
     copyBanner = d.string(forKey: "p.copyBanner") ?? "Только компакт"
     aiNames = b("p.aiNames", true)
+    // The old shelf "copying" picker had no "nothing"; every old choice maps to the default.
+    afterCopy = d.string(forKey: "p.afterCopy") ?? "Подсказку или «Скопировано»"
+    hintRepeat = b("p.hintRepeat", true)
+    hintSeconds = d.object(forKey: "p.hintSeconds") as? Int ?? 3
+    hintsOff = d.stringArray(forKey: "p.hintsOff") ?? []
+    hintCurrency = d.string(forKey: "p.hintCurrency") ?? ""
+    hintUnits = d.string(forKey: "p.hintUnits") ?? ""
+    hintLinks = d.string(forKey: "p.hintLinks") ?? "Только предлагать"
     liveEq = b("p.liveEq", true)
     lyrics = b("p.lyrics", true)
     onboarded = b("p.onboarded", false)

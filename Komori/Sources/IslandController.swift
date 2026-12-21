@@ -231,6 +231,8 @@ final class IslandController {
   /// A click on the closed island (compact, peek or banner).
   func tapIsland() {
     guard model.phase != .expanded else { return }
+    // A hint after ⌘C: the click accepts it (or undoes a cleaned link) and doesn't open the island.
+    if model.contentKey.hasPrefix("hint-"), model.tapHint() { model.setPeek(false); return }
     // A call or "listening": bring the app itself forward, that's where the call is (Alex, Dec 21).
     if model.contentKey == "call", let a = CallMonitor.shared.leadApp {
       model.setPeek(false)
@@ -719,7 +721,12 @@ final class IslandController {
       // Playing track in the compact view (Alex, Dec 17): hover shows the title and artist, like on a track change,
       // and keeps them while the pointer is on the island. A click expands the player.
       let musicHover = phase == .compact && !model.hasTemp && model.s.musicActive
-      if model.s.toastHold {
+      // A hint after ⌘C stays while the pointer is on it and doesn't open into peek.
+      let onHint = model.s.hint != nil && over
+      if model.hintHold != onHint { model.hintHold = onHint }
+      if model.s.hint != nil {
+        openStart = nil
+      } else if model.s.toastHold {
         openStart = nil
         if !over || buttons { model.holdToast(false) }
       } else if musicHover && over && !exempt && !buttons && !hoverBlocked {

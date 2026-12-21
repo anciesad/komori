@@ -175,6 +175,10 @@ final class ShelfStore {
   var items: [ShelfItem] = []
   /// A new item arrived: the island shows a banner.
   @ObservationIgnored var onArrive: ((ShelfItem, Int) -> Void)?
+  /// A copy Komori recognised (hints after ⌘C).
+  @ObservationIgnored var onHint: ((CopyHint) -> Void)?
+  /// The same text copied again: true if it accepted a hint.
+  @ObservationIgnored var onRepeat: ((String) -> Bool)?
   /// No arrival banner: a file from iPhone has its own banner.
   @ObservationIgnored var quietArrivals = false
   /// A batch of files dropped at once: one notification for the whole batch, not one per file.
@@ -317,15 +321,36 @@ final class ShelfStore {
       return
     }
 
-    if Prefs.shared.catchClipboard || remote, let s = pb.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty {
-      if let hex = Self.normalizeHex(s) {
-        let c = NSColor(hex: hex) ?? .black
-        add(ShelfItem(kind: .color, source: src, name: hex, detail: c.rgbString, hex: hex))
-      } else {
-        let first = s.split(whereSeparator: \.isNewline).first.map(String.init) ?? s
-        let name = first.count > 42 ? String(first.prefix(40)) + "…" : first
-        add(ShelfItem(kind: .text, source: src, name: name, detail: Self.webLink(s) != nil ? L("ссылка") : L("%d символов", s.count), text: s))
+    if let s = pb.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty {
+      // The same text again while its hint shows: that is "accept", not a new copy, so nothing new lands on the shelf.
+      if onRepeat?(s) == true { return }
+      let wantShelf = Prefs.shared.catchClipboard || remote
+      let count = pbCount
+      // One copy, one card (Alex, Dec 21): a recognised copy shows its hint instead of "copied".
+      Task { @MainActor in
+        let hint = await CopyHints.detect(s)
+        let current = NSPasteboard.general.changeCount == count
+        if wantShelf {
+          self.quietArrivals = hint != nil && current
+          self.addText(s, src)
+          self.quietArrivals = false
+        }
+        if var hint, current {
+          hint.remote = remote
+          self.onHint?(hint)
+        }
       }
+    }
+  }
+
+  private func addText(_ s: String, _ src: ShelfItem.Source) {
+    if let hex = Self.normalizeHex(s) {
+      let c = NSColor(hex: hex) ?? .black
+      add(ShelfItem(kind: .color, source: src, name: hex, detail: c.rgbString, hex: hex))
+    } else {
+      let first = s.split(whereSeparator: \.isNewline).first.map(String.init) ?? s
+      let name = first.count > 42 ? String(first.prefix(40)) + "…" : first
+      add(ShelfItem(kind: .text, source: src, name: name, detail: Self.webLink(s) != nil ? L("ссылка") : L("%d символов", s.count), text: s))
     }
   }
 
