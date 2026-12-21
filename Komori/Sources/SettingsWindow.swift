@@ -1,77 +1,67 @@
 import AppKit
 import SwiftUI
 
-/// Settings window (Figma, section 10): a regular macOS window, sections on the left, grouped rows on the right.
+/// Settings window: like System Settings (Alex, Dec 21), sections in a sidebar on the left, a scrolling grouped form
+/// on the right. The toolbar tabs it replaced made the window as tall as the longest section, taller than a 14" screen.
 /// Opened from the menu bar menu and with ⌘, over the expanded island.
-/// Toolbar tabs with air between them (Alex, Dec 16): a system gap between the buttons.
-final class SpacedTabs: NSTabViewController {
-  static func gap(_ i: Int) -> NSToolbarItem.Identifier { .init("komori.gap.\(i)") }
-  override func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-    let ids = super.toolbarDefaultItemIdentifiers(toolbar)
-    var out: [NSToolbarItem.Identifier] = []
-    for (i, id) in ids.enumerated() {
-      if i > 0, ids[i - 1] != .flexibleSpace, id != .flexibleSpace { out.append(Self.gap(i)) }
-      out.append(id)
-    }
-    return out
-  }
-  override func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-    super.toolbarAllowedItemIdentifiers(toolbar) + (1...10).map(Self.gap)
-  }
-  /// A narrow 6 pt gap between tabs, smaller than the system .space.
-  override func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
-    guard id.rawValue.hasPrefix("komori.gap") else { return super.toolbar(toolbar, itemForItemIdentifier: id, willBeInsertedIntoToolbar: flag) }
-    let it = NSToolbarItem(itemIdentifier: id)
-    let v = NSView(frame: NSRect(x: 0, y: 0, width: 6, height: 1))
-    v.widthAnchor.constraint(equalToConstant: 6).isActive = true
-    it.view = v
-    it.label = ""
-    return it
-  }
+@Observable final class SettingsNav {
+  var section: SettingsView.Section? = .general
 }
 
 final class SettingsWindow {
   static let shared = SettingsWindow()
   private var window: NSWindow?
-  private var tabs: NSTabViewController?
+  private let nav = SettingsNav()
 
-  /// Like standard macOS settings (Alex, Dec 16): toolbar tab buttons with SF Symbols, system appearance,
-  /// the window resizes to the tab, the title is the tab name.
-  /// Language change: tab labels and the window title belong to AppKit, so we rewrite them ourselves.
+  /// Language change: the sidebar and the forms follow by themselves; the window title is AppKit's.
   func relabel() {
-    guard let tabs else { return }
-    for (i, s) in SettingsView.Section.allCases.enumerated() where i < tabs.tabViewItems.count {
-      tabs.tabViewItems[i].label = L(s.rawValue)
-      tabs.tabViewItems[i].viewController?.title = L(s.rawValue)
-    }
-    if let i = tabs.tabViewItems.indices.first(where: { $0 == tabs.selectedTabViewItemIndex }) { window?.title = tabs.tabViewItems[i].label }
+    window?.title = L((nav.section ?? .general).rawValue)
   }
 
   func show(_ section: SettingsView.Section = .general) {
+    nav.section = section
     if window == nil {
-      let tc = SpacedTabs()
-      tc.tabStyle = .toolbar
-      tc.canPropagateSelectedChildViewControllerTitle = true
-      for s in SettingsView.Section.allCases {
-        let host = NSHostingController(rootView: SettingsView(section: s))
-        host.sizingOptions = [.preferredContentSize]
-        host.title = L(s.rawValue)
-        let item = NSTabViewItem(viewController: host)
-        item.label = L(s.rawValue)
-        item.image = NSImage(systemSymbolName: s.symbol, accessibilityDescription: L(s.rawValue))
-        tc.addTabViewItem(item)
-      }
-      let w = NSWindow(contentViewController: tc)
-      w.styleMask = [.titled, .closable]
-      w.toolbarStyle = .preference
+      let host = NSHostingController(rootView: SettingsRoot(nav: nav))
+      let w = NSWindow(contentViewController: host)
+      w.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+      w.titlebarAppearsTransparent = true
+      w.toolbarStyle = .unified
+      w.setContentSize(NSSize(width: 720, height: 580))
+      w.contentMinSize = NSSize(width: 640, height: 420)
       w.isReleasedWhenClosed = false
-      w.center()
+      w.setFrameAutosaveName("KomoriSettings")
+      // The window follows the user to the Space (or full-screen app) they are on. Without it the window stayed on the
+      // Space where it was first opened, and "Settings…" from another Space seemed to do nothing (Alex, Dec 21).
+      w.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+      if w.frame.origin == .zero { w.center() }
       window = w
-      tabs = tc
     }
-    tabs?.selectedTabViewItemIndex = SettingsView.Section.allCases.firstIndex(of: section) ?? 0
-    NSApp.activate()
+    relabel()
+    // An accessory app: the cooperative activate() can be refused when another app is in front, then the window
+    // stayed behind it. Ask firmly; the user clicked "Settings…" themselves.
+    NSApp.activate(ignoringOtherApps: true)
     window?.makeKeyAndOrderFront(nil)
+    window?.orderFrontRegardless()
+  }
+}
+
+/// Sidebar + detail, the System Settings layout.
+struct SettingsRoot: View {
+  @Bindable var nav: SettingsNav
+  var body: some View {
+    NavigationSplitView {
+      List(SettingsView.Section.allCases, selection: $nav.section) { s in
+        Label(L(s.rawValue), systemImage: s.symbol).tag(s)
+      }
+      .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 240)
+      .toolbar(removing: .sidebarToggle)
+    } detail: {
+      let s = nav.section ?? .general
+      SettingsView(section: s)
+        .id(s)
+        .navigationTitle(L(s.rawValue))
+    }
+    .onChange(of: nav.section) { SettingsWindow.shared.relabel() }
   }
 }
 
@@ -97,11 +87,6 @@ struct SettingsView: View {
   var body: some View {
     Form { detail }
       .formStyle(.grouped)
-      // Closer to the tabs: a grouped form has ~20 pt of space at the top, keep 4.
-      .padding(.top, -14)
-      .scrollDisabled(true)
-      .frame(width: 520)
-      .fixedSize(horizontal: false, vertical: true)
       .onAppear { perms.watch(true) }
       .onDisappear { perms.watch(false) }
   }
