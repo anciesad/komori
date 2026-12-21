@@ -132,10 +132,14 @@ Bug reports, ideas and pull requests are welcome. Please read [CONTRIBUTING.md](
 
 ## Credits
 
+Full license texts for the bundled libraries and artwork are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), which also ships inside the app.
+
 - Icons: [Solar Icon Set](https://www.figma.com/community/file/1166831539721848736) by 480 Design, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - Lyrics: [LRCLIB](https://lrclib.net).
 - Weather and air quality: [Open-Meteo](https://open-meteo.com).
-- Exchange rates: [Frankfurter](https://frankfurter.dev).
+- Exchange rates: [Frankfurter](https://frankfurter.dev). Crypto prices: Coinbase Exchange and Binance public market data.
+- Updates: [Sparkle](https://sparkle-project.org). WebP and zstd: [libwebp](https://chromium.googlesource.com/webm/libwebp), [Zstandard](https://github.com/facebook/zstd).
+- Flags: [circle-flags](https://github.com/HatScripts/circle-flags) (MIT). Coin and service logos: [Cryptocurrency Icons](https://github.com/spothq/cryptocurrency-icons) and [SVG Logos](https://github.com/gilbarbara/logos) (CC0).
 - Device images (AirPods, MacBook): from [AppleDB's apple-device-images](https://github.com/littlebyteorg/apple-device-images) by littlebyteorg. The product images themselves are Apple's. If you are a rights holder and want them removed, please open an issue.
 
 Product names, logos and brands shown in the app (Claude, ChatGPT, Cursor, Figma, AirPods, coin logos and others) belong to their owners and are used only to identify those services. Komori is not affiliated with or endorsed by any of them.

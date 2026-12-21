@@ -19,7 +19,7 @@ clang -dynamiclib -fobjc-arc -framework Foundation -mmacosx-version-min=14.0 \
 [ -f /opt/homebrew/lib/libzstd.a ] && clang -dynamiclib -O2 -mmacosx-version-min=14.0 -I/opt/homebrew/include \
   ZstdBridge/zstd.c /opt/homebrew/lib/libzstd.a -o Komori/Resources/libKomoriZstd.dylib 2>/dev/null
 
-# Animation tokens, from the sandbox
+# Maintainer only: motion tokens tuned in a local design sandbox next to the repo, if it exists and is newer.
 [ ../shima-sandbox/motion-tokens.json -nt Komori/Resources/motion-tokens.json ] && cp ../shima-sandbox/motion-tokens.json Komori/Resources/
 
 APP=build/Komori.app
@@ -28,5 +28,6 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Framewor
 cp "$BINDIR/Komori" "$APP/Contents/MacOS/Komori"
 cp -R Komori/Resources/ "$APP/Contents/Resources/"
 cp Komori/Info.plist "$APP/Contents/Info.plist"
+cp LICENSE THIRD_PARTY_NOTICES.md "$APP/Contents/Resources/"
 # Sparkle (in-app updates), found by the binary through @executable_path/../Frameworks
 ditto "$BINDIR/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"

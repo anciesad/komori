@@ -56,7 +56,8 @@ WebPBridge/       WebP encoder for shelf quick actions
 ZstdBridge/       zstd for reading Figma clipboard data
 scripts/          debug command sender, bundle.sh (used by run.sh and release.sh)
 release.sh        signed, notarized release build (see docs/RELEASING.md)
-docs/             DESIGN.md, the design system
+docs/             DESIGN.md (design system), RELEASING.md, release notes, brand assets
+THIRD_PARTY_NOTICES.md  licenses of bundled code and artwork
 run.sh            build, bundle, sign, launch
 ```
 
