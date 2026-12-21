@@ -2,10 +2,11 @@
 
 All notable changes to Komori. Versions follow [Semantic Versioning](https://semver.org); the release notes shown in the app's update window live in `docs/release-notes/`.
 
-## [0.1.1] - unreleased
+## [0.1.1] - 2026-12-21
 
 - The island hides while an app is full screen (a film, a video). Point at the notch to bring it back. Settings → General → Visibility.
 - Hints after copying: copy a colour, a price, a time with a time zone, a link, units, a sum, a date or foreign text, and the island shows the result in place of “Copied”. Click it or press ⌘C again to copy the result, or rest the pointer on it to pick another variant (colour formats, other currencies, “Add to Calendar” for a time). New Settings section, After Copying; it replaces the shelf's “Copying and eyedropper” option.
+- The “Copied” confirmation is a green filled check everywhere; Settings sidebar icons sit at the System Settings size.
 - Defaults follow the Mac's region: the main currency for hints, 12- or 24-hour time everywhere (calendar, timer, world clocks, limits), the interface language on a new install, the second language for translation, and the crypto widget's currency.
 
 ## [0.1.0] - 2026-12-21
