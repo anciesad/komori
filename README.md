@@ -31,7 +31,7 @@ Music, a shelf for files, a timer, your calendar, AI limits, translation and wid
 | **HUD** | Volume and brightness, charging and AirPods battery, without the system overlays. |
 | **Timer & calendar** | Focus and sleep timers, today's events and reminders, and a nudge before the next meeting. |
 | **Call** | A camera check before you join a meeting. |
-| **AI limits** | How much of your Claude, Codex and other AI tool limits you have used, read only from files those apps already keep on your Mac. |
+| **AI limits** | How much of your Claude Code and Codex limits you have used, read only from files those apps already keep on your Mac. Only Claude Code has been tested so far, see [AI limits: what's tested](#ai-limits-whats-tested). |
 | **Translate** | A quick translator and dictionary in the island. |
 | **Widgets** | Crypto and currency rates, weather and air quality, world clocks, sunrise and sunset, countdowns, Shortcuts and GitHub pull requests. No API keys required. |
 | **Eyedropper** | Pick any colour on screen with a loupe. |
@@ -69,6 +69,18 @@ defaults write io.github.anciesad.komori debugNotch -string "220x38"
 ```
 
 Remove it with `defaults delete io.github.anciesad.komori debugNotch`.
+
+### AI limits: what's tested
+
+Komori reads limits only from files the AI tools themselves keep on your Mac. It doesn't sign in anywhere and doesn't use anyone's tokens. Only Claude Code has been checked with a real account.
+
+| Tool | Where Komori reads it | Status |
+|---|---|---|
+| Claude Code | The status line Claude Code passes to a small script in `~/.claude/settings.json` (Komori asks before adding it) | Tested |
+| ChatGPT / Codex | `rate_limits` in Codex CLI session logs (`~/.codex/sessions`). The ChatGPT app itself has no such file | Untested |
+| Antigravity, Cursor, Gemini and others | No public source of limits on the Mac, so they are not shown | Not supported yet |
+
+If you use Codex, Antigravity, Cursor or another agent and the numbers look wrong or missing, please say so in an issue with Report a Bug.
 
 ## Install
 
