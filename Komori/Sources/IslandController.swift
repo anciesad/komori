@@ -545,11 +545,15 @@ final class IslandController {
     } else { renderMismatchSince = nil }
   }
 
+  /// Frame counter of tick(): slow checks run on every 4th frame (30 times a second is plenty for them).
+  private var frame = 0
   private func tick() {
+    frame &+= 1
     model.syncMusic()
     model.syncTimer()
     SleepTimer.shared.tick()
-    model.syncCalendar()
+    // The calendar's month grid is rebuilt by each check; at 120 Hz that alone was a third of idle CPU.
+    if frame % 4 == 0 { model.syncCalendar() }
     model.expireTimers()
     // Caps Lock (Figma, flow 1, Dec 18): global modifier state, no keyboard access needed.
     let caps = NSEvent.modifierFlags.contains(.capsLock)
