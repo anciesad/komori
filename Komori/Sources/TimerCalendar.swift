@@ -1268,7 +1268,7 @@ struct ConnectBanner: View {
         }
       }
       VStack(alignment: .leading, spacing: 2) {
-        Text(allow ? L("Покажи свои встречи") : L("Добавь аккаунт")).font(DS.Typo.bodyStrong)
+        Text(allow ? L("Твои встречи") : L("Добавь аккаунт")).font(DS.Typo.bodyStrong)
         Text(allow ? "iCloud, Google, Outlook" : L("Google или Outlook")).font(DS.Typo.meta).foregroundStyle(DS.Ink.tertiary)
       }
       .lineLimit(1)

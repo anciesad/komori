@@ -154,7 +154,7 @@ private let en: [String: String] = [
   "Подключено к сети": "Plugged in",
   "Подключить AirPods": "Connect AirPods",
   "Позже": "Later",
-  "Покажи свои встречи": "See your meetings",
+  "Твои встречи": "See your meetings",
   "Показать в Finder": "Show in Finder",
   "Показать первый запуск": "Show onboarding",
   "Полка будет ловить экспорт из Figma и свежие скриншоты": "The shelf catches Figma exports and fresh screenshots",
