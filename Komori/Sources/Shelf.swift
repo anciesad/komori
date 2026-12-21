@@ -672,8 +672,7 @@ final class ShelfStore {
   /// Preview, text (Vision), QR, the object for "Remove background", auto-naming screenshots.
   func prepare(_ item: ShelfItem, quiet: Bool = false) async {
     await makeThumbnail(item)
-    guard let cg = item.cgImage else { return }
-    let handler = VNImageRequestHandler(cgImage: cg)
+    guard let url = item.cgImage != nil ? item.fileURL : nil else { return }
     let text = VNRecognizeTextRequest()
     text.recognitionLevel = .accurate
     text.recognitionLanguages = ["ru-RU", "en-US"]
@@ -686,11 +685,16 @@ final class ShelfStore {
     // and in the pool that stalled everything else (shelf previews, the eyedropper).
     await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
       Self.visionQueue.async {
+        // At most two images at a time, each decoded at no more than 4096 px: eighteen 6K photos dropped at once
+        // used to be decoded together and took Komori past 1 GB. Two slots, so one hung text request doesn't stop the rest.
+        Self.visionSlots.wait()
+        defer { Self.visionSlots.signal(); malloc_zone_pressure_relief(nil, 0); cont.resume() }
+        guard let cg = Self.visionImage(url) else { return }
+        let handler = VNImageRequestHandler(cgImage: cg)
         // Separately: if one request fails, the others still run.
         for r in [text, qr, fg, sal] as [VNRequest] {
           do { try handler.perform([r]) } catch { komoriLog("Vision \(type(of: r)) — \(error.localizedDescription)") }
         }
-        cont.resume()
       }
     }
     komoriLog("analysis \(item.name): text \(text.results?.count ?? -1), qr \(qr.results?.count ?? -1), object \(fg.results?.first?.allInstances.count ?? -1)")
@@ -725,6 +729,19 @@ final class ShelfStore {
   }
 
   static let visionQueue = DispatchQueue(label: "komori.vision", qos: .utility, attributes: .concurrent)
+
+  static let visionSlots = DispatchSemaphore(value: 2)
+
+  /// The picture Vision looks at: the long side capped at 4096 px (text in screenshots stays readable), orientation applied.
+  static func visionImage(_ url: URL) -> CGImage? {
+    guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+    return CGImageSourceCreateThumbnailAtIndex(src, 0, [
+      kCGImageSourceCreateThumbnailFromImageAlways: true,
+      kCGImageSourceThumbnailMaxPixelSize: 4096,
+      kCGImageSourceCreateThumbnailWithTransform: true,
+      kCGImageSourceShouldCacheImmediately: true,
+    ] as CFDictionary)
+  }
 
   /// Fast image preview through ImageIO: no Quick Look, in milliseconds.
   static func quickThumb(_ url: URL, max: Int = 320) -> NSImage? {
