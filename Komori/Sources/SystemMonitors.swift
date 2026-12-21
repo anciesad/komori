@@ -216,15 +216,49 @@ import Carbon
 final class InputSourceMonitor {
   static let shared = InputSourceMonitor()
   var onChange: ((String, NSImage?) -> Void)?
-  private var obs: NSObjectProtocol?
+  private var obs: [NSObjectProtocol] = []
+  /// The layout the user last saw a banner for (or had at launch).
+  private var lastID: String?
+  private var locked = false
+  private var unlockedAt = Date.distantPast
 
   func start() {
-    obs = DistributedNotificationCenter.default().addObserver(
+    lastID = Self.currentID()
+    let dc = DistributedNotificationCenter.default()
+    // The password field of the lock screen switches to a Latin layout and back after unlock:
+    // that is the system's doing, not the user's, so no banner for it.
+    obs.append(dc.addObserver(forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in self?.locked = true })
+    obs.append(dc.addObserver(forName: .init("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in
+      self?.locked = false; self?.unlockedAt = Date()
+    })
+    obs.append(dc.addObserver(
       forName: NSNotification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String), object: nil, queue: .main
     ) { [weak self] _ in
-      guard let self, let (code, icon) = Self.current() else { return }
-      self.onChange?(code, icon)
-    }
+      // A short wait: the switch can come a moment before the "locked" notification.
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self?.changed() }
+    })
+  }
+
+  private func changed() {
+    guard !locked, !Self.sessionLocked() else { komoriLog("layout: switched on the lock screen, no banner"); return }
+    let id = Self.currentID()
+    // Right after unlock the system puts the user's layout back: remember it quietly.
+    guard Date().timeIntervalSince(unlockedAt) > 2 else { lastID = id; return }
+    guard id != lastID, let (code, icon) = Self.current() else { return }
+    lastID = id
+    komoriLog("layout: banner \(code)")
+    onChange?(code, icon)
+  }
+
+  private static func currentID() -> String? {
+    guard let src = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
+          let p = TISGetInputSourceProperty(src, kTISPropertyInputSourceID) else { return nil }
+    return Unmanaged<CFString>.fromOpaque(p).takeUnretainedValue() as String
+  }
+
+  private static func sessionLocked() -> Bool {
+    guard let d = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
+    return (d["CGSSessionScreenIsLocked"] as? Bool) == true
   }
 
   static func current() -> (String, NSImage?)? {
