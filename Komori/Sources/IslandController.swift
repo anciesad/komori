@@ -706,6 +706,16 @@ final class IslandController {
     if panel.ignoresMouseEvents == wantMouse { panel.ignoresMouseEvents = !wantMouse }
 
     switch phase {
+    case .banner where model.s.hint?.open == true:
+      // The open hint page stays while the pointer is on it and folds back into the compact view when it leaves.
+      openStart = nil
+      if CopyHints.pinOpen || onScreen && inside(size, p, insetX: T.exitInsetX, insetBottom: T.exitInsetBottom) {
+        closeAt = nil
+        if !model.hintHold { model.hintHold = true }
+      } else if !buttons {
+        if closeAt == nil { closeAt = now + T.hoverCloseGrace / 1000 }
+        if let c = closeAt, now >= c { closeAt = nil; model.hintHold = false; model.setHintOpen(false) }
+      }
     case .banner, .drop, .onboarding:
       // Banners and the drop zone are not opened or closed by hover.
       openStart = nil
@@ -724,8 +734,15 @@ final class IslandController {
       // A hint after ⌘C stays while the pointer is on it and doesn't open into peek.
       let onHint = model.s.hint != nil && over
       if model.hintHold != onHint { model.hintHold = onHint }
-      if model.s.hint != nil {
-        openStart = nil
+      if let h = model.s.hint {
+        // Resting on an offered hint opens it into its page with the variants.
+        if over && !buttons && h.stage == .offer && !h.hint.rows.isEmpty {
+          if speed > T.maxIntentSpeed { openStart = now }
+          if openStart == nil { openStart = now }
+          if let s = openStart, (now - s) * 1000 >= T.hoverOpen { openStart = nil; model.setHintOpen(true) }
+        } else {
+          openStart = nil
+        }
       } else if model.s.toastHold {
         openStart = nil
         if !over || buttons { model.holdToast(false) }

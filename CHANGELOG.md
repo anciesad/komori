@@ -5,7 +5,7 @@ All notable changes to Komori. Versions follow [Semantic Versioning](https://sem
 ## [0.1.1] - unreleased
 
 - The island hides while an app is full screen (a film, a video). Point at the notch to bring it back. Settings → General → Visibility.
-- Hints after copying: copy a colour, a price, a time with a time zone, a link with trackers, units, a sum, a date or foreign text, and the island shows the result in place of “Copied”. Click it or press ⌘C again to copy the result. New Settings section, After Copying; it replaces the shelf's “Copying and eyedropper” option.
+- Hints after copying: copy a colour, a price, a time with a time zone, a link with trackers, units, a sum, a date or foreign text, and the island shows the result in place of “Copied”. Click it or press ⌘C again to copy the result, or rest the pointer on it to pick another variant (colour formats, other currencies, “Add to Calendar” for a time). New Settings section, After Copying; it replaces the shelf's “Copying and eyedropper” option.
 
 ## [0.1.0] - 2026-12-21
 

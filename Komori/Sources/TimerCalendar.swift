@@ -865,6 +865,17 @@ final class CalendarStore {
   /// How many events a day has, for the island height. The island asks on every frame (120 times a second),
   /// and each EventKit query is a synchronous call to calaccessd, so the answer is kept until the store changes.
   @ObservationIgnored private var countCache: (day: Int, at: Date, n: Int)?
+  /// A one-hour event from a copied time (hints after ⌘C). False without calendar access.
+  func addEvent(title: String, start: Date) -> Bool {
+    guard access, let cal = ek.defaultCalendarForNewEvents else { return false }
+    let e = EKEvent(eventStore: ek)
+    e.title = title
+    e.startDate = start
+    e.endDate = start.addingTimeInterval(3600)
+    e.calendar = cal
+    do { try ek.save(e, span: .thisEvent); return true } catch { komoriLog("calendar: event not saved, \(error.localizedDescription)"); return false }
+  }
+
   func eventCount(on d: Date) -> Int {
     let k = key(d)
     if let c = countCache, c.day == k, Date().timeIntervalSince(c.at) < 30 { return c.n }

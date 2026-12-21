@@ -305,6 +305,7 @@ final class IslandModel {
     if st.layout != nil { return .compact }
     if st.drop != nil { return .drop }
     if st.expanded { return .expanded }
+    if st.hint?.open == true { return .banner }
     if st.limitReset != nil || st.photo != nil || st.lineBanner != nil { return .banner }
     if st.device != nil && st.deviceBanner { return .banner }
     if st.shelf != nil && st.shelfBanner && st.device == nil { return .banner }
@@ -362,7 +363,7 @@ final class IslandModel {
       let b = baseSize(st)
       return CGSize(width: b.width + T.peekDelta.width, height: b.height + T.peekDelta.height)
     case .expanded: return CGSize(width: T.expandedWidth, height: pageHeight(st))
-    case .banner: return st.hud != nil ? T.hud : st.limitReset != nil ? LimitResetBanner.size
+    case .banner: return st.hud != nil ? T.hud : st.hint?.open == true ? CGSize(width: T.expandedWidth, height: st.hint!.hint.pageHeight) : st.limitReset != nil ? LimitResetBanner.size
       : st.photo != nil ? IPhoneResultBanner.size : st.lineBanner != nil ? st.lineBanner!.size : (st.device != nil && st.deviceBanner ? Self.lineBanner : T.shelfBannerSize)
     case .drop: return T.drop
     case .onboarding: return CGSize(width: T.expandedWidth, height: st.onboardH)
@@ -445,6 +446,7 @@ final class IslandModel {
     switch phase {
     case .banner:
       if s.hud != nil { return "hud" }
+      if let h = s.hint, h.open { return "hint-open-\(h.id.uuidString)" }
       if let e = s.limitReset { return "limit-banner-\(e.id.uuidString)" }
       if let r = s.photo { return "iphone-\(r.id.uuidString)" }
       if let e = s.lineBanner { return "line-\(e.id.uuidString)" }
@@ -993,10 +995,35 @@ final class IslandModel {
     case .cleaned:
       store.copyHex(e.hint.source)
       apply { $0.hint = nil }
-    case .accepted:
+    case .accepted, .added:
       apply { $0.hint = nil }
     }
     return true
+  }
+
+  /// Hover opens the hint into its page; leaving closes it back to the compact view, which then runs out as usual.
+  func setHintOpen(_ on: Bool) {
+    guard let e = s.hint, e.stage == .offer, e.open != on, !e.hint.rows.isEmpty else { return }
+    apply(on ? T.morphOpen : nil) { $0.hint?.open = on; $0.hint?.start = Date() }
+  }
+
+  /// A row of the page: copy it.
+  func copyHintRow(_ out: String) {
+    guard s.hint != nil else { return }
+    store.copyHex(out)
+    apply { $0.hint?.open = false; $0.hint?.stage = .accepted; $0.hint?.start = Date() }
+  }
+
+  /// Time: "Add to calendar".
+  func addHintEvent() {
+    guard let e = s.hint, let at = e.hint.event else { return }
+    if CalendarStore.shared.addEvent(title: e.hint.source.trimmingCharacters(in: .whitespacesAndNewlines), start: at) {
+      apply { $0.hint?.open = false; $0.hint?.stage = .added; $0.hint?.start = Date() }
+    } else {
+      // No calendar access: Calendar opens on that day instead.
+      NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Calendar.app"))
+      dismissHint()
+    }
   }
 
   /// The same ⌘C again while the hint shows: accept.
@@ -1063,7 +1090,7 @@ final class IslandModel {
       }
     }
     if let h = s.hint {
-      if !hintHold, Date().timeIntervalSince(h.start) > h.life || s.expanded { dismissHint() }
+      if !hintHold, !h.open, Date().timeIntervalSince(h.start) > h.life || s.expanded { dismissHint() }
     }
     if let e = s.shelf {
       let age = Date().timeIntervalSince(e.start) * 1000

@@ -134,6 +134,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
           CopyHints.last = nil
           if let h = await CopyHints.detect(text) { island.model.showHint(h); komoriLog("hint: \(h.kind) → \(h.output ?? "—")") } else { komoriLog("hint: none") }
         }
+      case "hintopen": CopyHints.pinOpen = true; island.model.setHintOpen(true)
+      case "hintclose": CopyHints.pinOpen = false; island.model.hintHold = false; island.model.setHintOpen(false)
       case "hinttest":
         Task { @MainActor in
           for t in ["#FF6A00", "rgb(255 106 0)", "hsl(25 100% 50%)", "$40", "€12,50", "1 500 ₽", "40 USD", "15:00 PST", "3pm ET", "17:00 МСК",

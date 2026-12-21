@@ -223,6 +223,10 @@ struct IslandRoot: View {
       } else if key == "picker" {
         PickerCompactView(width: model.baseSize.width, live: model.pickerLive)
           .transition(.islandContent)
+      } else if key.hasPrefix("hint-open-"), let h = model.s.hint {
+        CopyHintPage(event: h, model: model)
+          .id(key)
+          .transition(.islandContent)
       } else if key.hasPrefix("hint-"), let h = model.s.hint {
         CopyHintView(hint: h.shown, width: model.baseSize.width)
           .id(key)

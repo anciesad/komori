@@ -21,6 +21,36 @@ struct CopyHint: Equatable {
   var gapRight: CGFloat = 6
   /// Copied on iPhone: the iPhone icon comes first on the left.
   var remote = false
+  /// Hover (Figma flow 18, v. Dec 21 17:45): the hint opens into a 380 page with these rows; the selected one is `output`.
+  var rows: [Row] = []
+  /// Time: "Add to calendar" at this moment.
+  var event: Date?
+
+  struct Row: Equatable {
+    var icon: Piece?
+    var text: String
+    var output: String
+    var selected = false
+  }
+
+  var title: String {
+    switch kind {
+    case .color: L("Цвет")
+    case .money: L("Деньги")
+    case .time: L("Время")
+    case .link: L("Ссылка")
+    case .units: L("Единицы")
+    case .math: L("Пример")
+    case .translate: L("Перевод")
+    case .date: L("Дата")
+    }
+  }
+
+  /// Page height: header 32, list padding 8/12/12, rows of 36 with a gap of 2, the calendar button as one more row.
+  var pageHeight: CGFloat {
+    let n = CGFloat(rows.count + (event != nil ? 1 : 0))
+    return 32 + 8 + n * 36 + max(0, n - 1) * 2 + 12
+  }
 
   /// One element of an ear. Widths are computed here so the island knows its size before drawing.
   enum Piece: Equatable {
@@ -57,19 +87,21 @@ struct CopyHint: Equatable {
 
 /// The hint as it lives in the island: shown → accepted ("copied" for 1 s) or, for links cleaned at once, "Undo".
 struct CopyHintEvent: Equatable {
-  enum Stage: Equatable { case offer, accepted, cleaned }
+  enum Stage: Equatable { case offer, accepted, added, cleaned }
   var id = UUID()
   var hint: CopyHint
   var stage: Stage = .offer
   var start = Date()
+  /// Opened into the page by hover.
+  var open = false
 
   /// The compact view for this stage.
   var shown: CopyHint {
     switch stage {
     case .offer: return hint
-    case .accepted:
+    case .accepted, .added:
       return CopyHint(kind: hint.kind, source: hint.source, output: nil,
-                      left: [.icon("check-circle-linear", 18, .white)], right: [.now(L("Скопировано"))])
+                      left: [.icon("check-circle-linear", 18, .white)], right: [.now(stage == .added ? L("В календаре") : L("Скопировано"))])
     case .cleaned:
       let n = CopyHints.trackerCount(hint)
       return CopyHint(kind: .link, source: hint.source, output: nil,
@@ -81,6 +113,7 @@ struct CopyHintEvent: Equatable {
     switch stage {
     case .offer: Double(Prefs.shared.hintSeconds)
     case .accepted: 1
+    case .added: 1.4
     case .cleaned: max(4, Double(Prefs.shared.hintSeconds))
     }
   }
@@ -94,6 +127,8 @@ enum CopyHints {
 
   /// The last text looked at: copying it again later doesn't bring the hint back.
   @MainActor static var last: (source: String, at: Date)?
+  /// Debug (komorictl hintopen): the page stays open without the pointer.
+  nonisolated(unsafe) static var pinOpen = false
 
   static func enabled(_ k: CopyHint.Kind) -> Bool { !Prefs.shared.hintsOff.contains(k.rawValue) }
 
@@ -116,8 +151,13 @@ enum CopyHints {
     if h == nil, enabled(.math) { h = math(s) }
     if h == nil, enabled(.money) { h = await money(s) }
     if h == nil, enabled(.translate) { h = await translate(s) }
-    if var hh = h { hh.source = raw; return hh }
-    return nil
+    guard var hh = h else { return nil }
+    hh.source = raw
+    if hh.rows.isEmpty, let out = hh.output {
+      let icon = hh.right.first { if case .now = $0 { return false }; if case .sub = $0 { return false }; if case .bold = $0 { return false }; return true }
+      hh.rows = [.init(icon: icon, text: out, output: out, selected: true)]
+    }
+    return hh
   }
 
   // MARK: Colour
@@ -125,8 +165,10 @@ enum CopyHints {
   static func color(_ s: String) -> CopyHint? {
     if let hex = ShelfStore.normalizeHex(s), let c = NSColor(hex: hex)?.usingColorSpace(.sRGB) {
       let r = Int((c.redComponent * 255).rounded()), g = Int((c.greenComponent * 255).rounded()), b = Int((c.blueComponent * 255).rounded())
-      return CopyHint(kind: .color, source: s, output: "rgb(\(r), \(g), \(b))",
-                      left: [.swatch(hex, c)], right: [.badge("RGB"), .now("\(r) \(g) \(b)")])
+      var h = CopyHint(kind: .color, source: s, output: "rgb(\(r) \(g) \(b))",
+                       left: [.swatch(hex, c)], right: [.badge("RGB"), .now("\(r) \(g) \(b)")])
+      h.rows = colorRows(c, selected: "RGB")
+      return h
     }
     // rgb(255 106 0) / rgb(255, 106, 0) / hsl(25 100% 50%) → HEX.
     let low = s.lowercased()
@@ -140,7 +182,48 @@ enum CopyHints {
     let hex = String(format: "#%02X%02X%02X", Int(r.rounded()), Int(g.rounded()), Int(b.rounded()))
     let c = NSColor(srgbRed: r / 255, green: g / 255, blue: b / 255, alpha: 1)
     let label = low.hasPrefix("hsl") ? "HSL" : "RGB"
-    return CopyHint(kind: .color, source: s, output: hex, left: [.swatch(label, c)], right: [.badge("HEX"), .now(hex)])
+    var h = CopyHint(kind: .color, source: s, output: hex, left: [.swatch(label, c)], right: [.badge("HEX"), .now(hex)])
+    h.rows = colorRows(c, selected: "HEX").filter { $0.icon != .badge(label) }
+    return h
+  }
+
+  /// HEX, RGB, HSL, OKLCH and SwiftUI rows; the selected format comes first.
+  static func colorRows(_ c: NSColor, selected: String) -> [CopyHint.Row] {
+    let s = c.usingColorSpace(.sRGB) ?? c
+    let r = s.redComponent, g = s.greenComponent, b = s.blueComponent
+    let R = Int((r * 255).rounded()), G = Int((g * 255).rounded()), B = Int((b * 255).rounded())
+    func n(_ v: Double, _ d: Int = 2) -> String {
+      var t = String(format: "%.\(d)f", v)
+      while t.contains(".") && (t.hasSuffix("0") || t.hasSuffix(".")) { t.removeLast() }
+      return t
+    }
+    // HSL.
+    let mx = max(r, g, b), mn = min(r, g, b), l = (mx + mn) / 2, d = mx - mn
+    var hue = 0.0, sat = 0.0
+    if d > 0 {
+      sat = d / (1 - abs(2 * l - 1))
+      hue = mx == r ? 60 * ((g - b) / d).truncatingRemainder(dividingBy: 6) : mx == g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4)
+      if hue < 0 { hue += 360 }
+    }
+    // OKLCH (Björn Ottosson's OKLab).
+    func lin(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+    let lr = lin(r), lg = lin(g), lb = lin(b)
+    let L1 = cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb)
+    let M1 = cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb)
+    let S1 = cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb)
+    let ol = 0.2104542553 * L1 + 0.7936177850 * M1 - 0.0040720468 * S1
+    let oa = 1.9779984951 * L1 - 2.4285922050 * M1 + 0.4505937099 * S1
+    let ob = 0.0259040371 * L1 + 0.7827717662 * M1 - 0.8086757660 * S1
+    let oc = sqrt(oa * oa + ob * ob)
+    var oh = atan2(ob, oa) * 180 / .pi
+    if oh < 0 { oh += 360 }
+    let hex = String(format: "#%02X%02X%02X", R, G, B)
+    let all: [(String, String)] = [
+      ("HEX", hex), ("RGB", "rgb(\(R) \(G) \(B))"), ("HSL", "hsl(\(Int(hue.rounded())) \(Int((sat * 100).rounded()))% \(Int((l * 100).rounded()))%)"),
+      ("OKLCH", "oklch(\(n(ol)) \(n(oc)) \(Int(oh.rounded())))"), ("SWIFT", "Color(red: \(n(r)), green: \(n(g)), blue: \(n(b)))"),
+    ]
+    let first = all.filter { $0.0 == selected }, rest = all.filter { $0.0 != selected && !($0.0 == "HEX" && selected == "RGB") }
+    return (first + rest).map { CopyHint.Row(icon: .badge($0.0), text: $0.1, output: $0.1, selected: $0.0 == selected) }
   }
 
   static func hslToRGB(_ h: Double, _ s: Double, _ l: Double) -> (Double, Double, Double) {
@@ -184,10 +267,18 @@ enum CopyHints {
 
   static func link(_ s: String) -> CopyHint? {
     guard let c = cleaned(s) else { return nil }
-    return CopyHint(kind: .link, source: s, output: c.url,
+    var rows: [CopyHint.Row] = [.init(icon: .icon("shield-check-linear", 16, NSColor(srgbRed: 0x30 / 255.0, green: 0xD1 / 255.0, blue: 0x58 / 255.0, alpha: 1)),
+                                      text: c.url, output: c.url, selected: true)]
+    if var bare = URLComponents(string: s) {
+      bare.query = nil
+      if let b = bare.string, b != c.url { rows.append(.init(icon: .icon("link-linear", 16, NSColor(white: 1, alpha: 0.55)), text: b, output: b)) }
+    }
+    var h = CopyHint(kind: .link, source: s, output: c.url,
                     left: [.icon("link-linear", 16, NSColor(white: 1, alpha: 0.55)), .was(c.host)],
                     right: [.icon("shield-check-linear", 16, NSColor(srgbRed: 0x30 / 255.0, green: 0xD1 / 255.0, blue: 0x58 / 255.0, alpha: 1)),
                             .now(trackersNoun(c.removed, minus: true))])
+    h.rows = rows
+    return h
   }
 
   static func trackerCount(_ h: CopyHint) -> Int { cleaned(h.source)?.removed ?? 0 }
@@ -260,9 +351,31 @@ enum CopyHints {
     var right: [CopyHint.Piece] = [.now(mine)]
     if !word.isEmpty { right.append(.sub(word)) }
     right.append(.clock(lh, lm, (6..<18).contains(lh)))
-    return CopyHint(kind: .time, source: s, output: word.isEmpty ? mine : mine + ", " + word,
-                    left: [.clock(hour, minute, (6..<18).contains(hour)), .was(theirs), .sub(zoneText.uppercased())],
-                    right: right, gapLeft: 5, gapRight: 5)
+    let out = word.isEmpty ? mine : mine + ", " + word
+    var h = CopyHint(kind: .time, source: s, output: out,
+                     left: [.clock(hour, minute, (6..<18).contains(hour)), .was(theirs), .sub(zoneText.uppercased())],
+                     right: right, gapLeft: 5, gapRight: 5)
+    let mineText = Lang.ru ? mine + " у тебя" + (word.isEmpty ? "" : ", " + word) : mine + " your time" + (word.isEmpty ? "" : ", " + word)
+    h.rows = [.init(icon: .clock(lh, lm, (6..<18).contains(lh)), text: mineText, output: out, selected: true)]
+    let mins = Int(when.timeIntervalSinceNow / 60)
+    let left = untilText(mins)
+    let nowH = local.component(.hour, from: Date()), nowM = local.component(.minute, from: Date())
+    h.rows.append(.init(icon: .clock(nowH, nowM, (6..<18).contains(nowH)), text: left, output: left))
+    if when > Date() { h.event = when }
+    return h
+  }
+
+  /// «через 9 часов», «через 40 минут», «2 часа назад».
+  static func untilText(_ mins: Int) -> String {
+    let a = abs(mins)
+    let body: String
+    if a < 60 { body = Lang.ru ? "\(a) " + plural(a, "минуту", "минуты", "минут") : "\(a) min" }
+    else {
+      let h = Int((Double(a) / 60).rounded())
+      body = Lang.ru ? "\(h) " + plural(h, "час", "часа", "часов") : "\(h) " + (h == 1 ? "hour" : "hours")
+    }
+    if mins >= 0 { return Lang.ru ? "через " + body : "in " + body }
+    return Lang.ru ? body + " назад" : body + " ago"
   }
 
   // MARK: Units
@@ -390,7 +503,13 @@ enum CopyHints {
     wd.locale = Lang.locale
     wd.dateFormat = "EEEEEE"
     let badge = wd.string(from: when).uppercased()
-    return CopyHint(kind: .date, source: s, output: nil, left: [.was(shown)], right: [.badge(badge), .now(rel)])
+    var h = CopyHint(kind: .date, source: s, output: nil, left: [.was(shown)], right: [.badge(badge), .now(rel)])
+    let full = DateFormatter()
+    full.locale = Lang.locale
+    full.dateFormat = Lang.ru ? "EEEE, d MMMM yyyy" : "EEEE, MMMM d, yyyy"
+    let long = full.string(from: when)
+    h.rows = [.init(icon: .badge(badge), text: long, output: long), .init(icon: nil, text: rel, output: rel)]
+    return h
   }
 
   // MARK: Arithmetic
@@ -481,7 +600,23 @@ enum CopyHints {
       return f.string(from: NSNumber(value: x)) ?? "\(x)"
     }
     let out = fmt(r) + " " + WCurrencies.unit(to)
-    return CopyHint(kind: .money, source: s, output: out, left: [.flag(from), .was(fmt(v))], right: [.now(fmt(r)), .flag(to)])
+    var h = CopyHint(kind: .money, source: s, output: out, left: [.flag(from), .was(fmt(v))], right: [.now(fmt(r)), .flag(to)])
+    h.rows = [.init(icon: .flag(to), text: out, output: out, selected: true)]
+    // Other currencies from the rates widget (or the common ones), each with its own flag.
+    var others: [String] = []
+    for c in WidgetStore.shared.items where c.kind == .rate { others += WRate.curs(c, max: 3) + [WRate.to(c)] }
+    others += ["EUR", "USD", "RUB"]
+    var seen = Set([from, to])
+    others = others.filter { seen.insert($0).inserted }.prefix(2).map { $0 }
+    let pairs = others.map { WRate.pair(from, $0) }
+    RatesFeed.shared.want(Set(pairs))
+    for _ in 0..<6 where pairs.contains(where: { RatesFeed.shared.rates[$0] == nil }) { try? await Task.sleep(for: .milliseconds(100)) }
+    for (c, p) in zip(others, pairs) {
+      guard let k = RatesFeed.shared.rates[p]?.value else { continue }
+      let t = fmt(v * k) + " " + WCurrencies.unit(c)
+      h.rows.append(.init(icon: .flag(c), text: t, output: t))
+    }
+    return h
   }
 
   // MARK: Translation
@@ -656,5 +791,71 @@ struct HintClock: View {
       ctx.fill(Path(ellipseIn: CGRect(x: c.x - 1.2, y: c.y - 1.2, width: 2.4, height: 2.4)), with: .color(Color(red: 1, green: 0.624, blue: 0.039)))
     }
     .frame(width: 18, height: 18)
+  }
+}
+
+/// The hint opened by hover (Figma flow 18, «Наведение», v. Dec 21 17:45): the type on the left of the notch, what was copied
+/// on the right, the variants as a list below. A row click copies it; ⌘C again copies the selected one.
+struct CopyHintPage: View {
+  let event: CopyHintEvent
+  let model: IslandModel
+
+  var body: some View {
+    let h = event.hint
+    let ear = CopyHintView(hint: h, width: 0)
+    VStack(spacing: 0) {
+      HStack(spacing: 0) {
+        Text(h.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+        Spacer(minLength: 0)
+        HStack(spacing: h.remote ? 5 : h.gapLeft) { ForEach(Array(h.leftPieces.enumerated()), id: \.offset) { ear.piece($0.element) } }
+          .frame(maxWidth: 85, alignment: .trailing)
+      }
+      .padding(.horizontal, T.pad)
+      .frame(height: 32)
+      VStack(spacing: 2) {
+        ForEach(Array(h.rows.enumerated()), id: \.offset) { i, r in
+          row(r, last: i == h.rows.count - 1 && h.event == nil, ear: ear)
+        }
+        if h.event != nil {
+          Button { model.addHintEvent() } label: {
+            HStack(spacing: 8) {
+              Solar("calendar-linear", size: 16, color: .white.opacity(0.85))
+              Text(L("Добавить в календарь")).font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.85))
+            }
+            .frame(maxWidth: .infinity).frame(height: 36)
+            .background(shape(last: true).fill(.white.opacity(0.06)))
+            .contentShape(shape(last: true))
+          }
+          .buttonStyle(PressStyle(scale: 0.97))
+        }
+      }
+      .padding(EdgeInsets(top: 8, leading: 12, bottom: 12, trailing: 12))
+    }
+    .frame(width: T.expandedWidth, height: h.pageHeight, alignment: .top)
+  }
+
+  private func shape(last: Bool) -> UnevenRoundedRectangle {
+    UnevenRoundedRectangle(cornerRadii: .init(topLeading: 12, bottomLeading: last ? 20 : 12, bottomTrailing: last ? 20 : 12, topTrailing: 12), style: .continuous)
+  }
+
+  private func row(_ r: CopyHint.Row, last: Bool, ear: CopyHintView) -> some View {
+    Button { model.copyHintRow(r.output) } label: {
+      HStack(spacing: 8) {
+        if let i = r.icon { ear.piece(i) }
+        Text(r.text).font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(r.selected ? 1 : 0.85))
+          .lineLimit(1).truncationMode(.middle)
+        Spacer(minLength: 0)
+        if r.selected {
+          Text("⌘C").font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.4))
+        } else {
+          Solar("copy-linear", size: 14, color: .white.opacity(0.4))
+        }
+      }
+      .padding(.horizontal, 12)
+      .frame(height: 36)
+      .background(shape(last: last).fill(.white.opacity(r.selected ? 0.12 : 0.06)))
+      .contentShape(shape(last: last))
+    }
+    .buttonStyle(PressStyle(scale: 0.97))
   }
 }
