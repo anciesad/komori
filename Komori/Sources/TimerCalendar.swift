@@ -931,7 +931,15 @@ final class CalendarStore {
   private var lastSrcLog = ""
 
   private var changeObs: NSObjectProtocol?
-  init() { observe() }
+  private var dayObs: NSObjectProtocol?
+  init() {
+    observe()
+    // At midnight (and after waking up on another day) "today", the month grid and its dots move on.
+    dayObs = NotificationCenter.default.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main) { [weak self] _ in
+      komoriLog("calendar: new day")
+      self?.refresh()
+    }
+  }
   /// Back from Internet Accounts with a new account: events come in by themselves.
   private func observe() {
     if let o = changeObs { NotificationCenter.default.removeObserver(o) }
