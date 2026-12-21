@@ -26,15 +26,19 @@ final class SettingsWindow {
       w.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
       w.titlebarAppearsTransparent = true
       w.toolbarStyle = .unified
-      w.setContentSize(NSSize(width: 720, height: 580))
-      w.contentMinSize = NSSize(width: 640, height: 420)
+      // Proportions of System Settings; never taller than the screen.
+      let vis = NSScreen.main?.visibleFrame.height ?? 900
+      w.setContentSize(NSSize(width: 880, height: min(740, vis - 60)))
+      w.contentMinSize = NSSize(width: 760, height: 460)
       w.isReleasedWhenClosed = false
-      w.setFrameAutosaveName("KomoriSettings")
       // The window follows the user to the Space (or full-screen app) they are on. Without it the window stayed on the
       // Space where it was first opened, and "Settings…" from another Space seemed to do nothing (Alex, Dec 21).
       w.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
-      if w.frame.origin == .zero { w.center() }
       window = w
+    }
+    // Every time it is opened (not when it is already on screen): in the middle of the screen, like a new window (Alex, Dec 21).
+    if let w = window, !w.isVisible, let v = (NSScreen.main ?? w.screen)?.visibleFrame {
+      w.setFrameOrigin(NSPoint(x: v.midX - w.frame.width / 2, y: v.midY - w.frame.height / 2))
     }
     relabel()
     // An accessory app: the cooperative activate() can be refused when another app is in front, then the window
@@ -45,15 +49,33 @@ final class SettingsWindow {
   }
 }
 
-/// Sidebar + detail, the System Settings layout.
+/// Sidebar + detail, the System Settings layout (macOS 27): a search field, the app as the "account" row,
+/// sections in small groups with coloured glyphs, and each pane opening with an icon, a title and a line about it.
 struct SettingsRoot: View {
   @Bindable var nav: SettingsNav
+  @State private var query = ""
+
+  private static let groups: [[SettingsView.Section]] = [[.general, .permissions], [.shelf, .music, .limits], [.keys]]
+
   var body: some View {
     NavigationSplitView {
-      List(SettingsView.Section.allCases, selection: $nav.section) { s in
-        Label(L(s.rawValue), systemImage: s.symbol).tag(s)
+      List(selection: $nav.section) {
+        AppRow().selectionDisabled()
+        ForEach(Array(Self.groups.enumerated()), id: \.offset) { _, g in
+          let shown = g.filter(matches)
+          if !shown.isEmpty {
+            SwiftUI.Section {
+              ForEach(shown) { s in
+                Label { Text(L(s.rawValue)) } icon: { SectionGlyph(section: s) }.tag(s)
+              }
+            }
+          }
+        }
       }
-      .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 240)
+      .searchable(text: $query, placement: .sidebar, prompt: L("Поиск"))
+      // In an NSHostingController the split view ignores the ideal width alone and opened ~145 pt wide (Alex, Dec 21).
+      .frame(minWidth: 250, idealWidth: 260)
+      .navigationSplitViewColumnWidth(min: 250, ideal: 260, max: 320)
       .toolbar(removing: .sidebarToggle)
     } detail: {
       let s = nav.section ?? .general
@@ -63,6 +85,54 @@ struct SettingsRoot: View {
     }
     .onChange(of: nav.section) { SettingsWindow.shared.relabel() }
   }
+
+  /// Search by the section's name and the names of its settings.
+  private func matches(_ s: SettingsView.Section) -> Bool {
+    let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+    guard !q.isEmpty else { return true }
+    return ([s.rawValue] + s.keywords).contains { L($0).lowercased().contains(q) || $0.lowercased().contains(q) }
+  }
+}
+
+/// Komori in place of the Apple Account row: icon, name, version.
+private struct AppRow: View {
+  var body: some View {
+    HStack(spacing: 10) {
+      Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 34, height: 34)
+      VStack(alignment: .leading, spacing: 1) {
+        Text("Komori").font(.system(size: 13, weight: .semibold))
+        Text(L("Версия %@", Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?")).font(.system(size: 11)).foregroundStyle(.secondary)
+      }
+    }
+    .padding(.vertical, 4)
+  }
+}
+
+/// The section's glyph, coloured like the ones in System Settings.
+struct SectionGlyph: View {
+  let section: SettingsView.Section
+  var body: some View {
+    Image(systemName: section.symbol).foregroundStyle(section.tint)
+  }
+}
+
+/// The top of a pane, like General in System Settings: an icon tile, the title and what lives here.
+struct SectionHero: View {
+  let section: SettingsView.Section
+  var body: some View {
+    VStack(spacing: 8) {
+      RoundedRectangle(cornerRadius: 13, style: .continuous)
+        .fill(section.tint.gradient)
+        .frame(width: 58, height: 58)
+        .overlay(Image(systemName: section.symbol).font(.system(size: 28, weight: .medium)).foregroundStyle(.white))
+        .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
+      Text(L(section.rawValue)).font(.system(size: 17, weight: .bold))
+      Text(L(section.blurb)).font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+    .frame(maxWidth: .infinity)
+    .padding(.vertical, 10)
+  }
 }
 
 struct SettingsView: View {
@@ -71,12 +141,43 @@ struct SettingsView: View {
     var id: String { rawValue }
     var symbol: String {
       switch self {
-      case .general: "gearshape"
-      case .shelf: "tray"
+      case .general: "gearshape.fill"
+      case .shelf: "tray.fill"
       case .music: "music.note"
       case .limits: "sparkles"
-      case .keys: "keyboard"
-      case .permissions: "lock.shield"
+      case .keys: "keyboard.fill"
+      case .permissions: "hand.raised.fill"
+      }
+    }
+    var tint: Color {
+      switch self {
+      case .general: .gray
+      case .shelf: .blue
+      case .music: .pink
+      case .limits: .orange
+      case .keys: .indigo
+      case .permissions: .blue
+      }
+    }
+    var blurb: String {
+      switch self {
+      case .general: "Язык, запуск, обновления и то, как ведёт себя остров."
+      case .shelf: "Что попадает на полку и сколько там лежит."
+      case .music: "Плеер в вырезе: эквалайзер и текст песни."
+      case .limits: "Сколько осталось у Claude и ChatGPT, прямо в острове."
+      case .keys: "Сочетания клавиш для острова, перевода и микрофона."
+      case .permissions: "Что Komori может видеть на этом Mac. Всё остаётся на нём."
+      }
+    }
+    /// Words the sidebar search finds the section by.
+    var keywords: [String] {
+      switch self {
+      case .general: ["Язык", "Запускать при входе", "Обновления", "Высота острова", "Видимость", "Показывать на экране блокировки", "Остров"]
+      case .shelf: ["Копирование в Figma", "Скриншоты ⌘⇧4", "Цвет и текст из буфера", "Хранить"]
+      case .music: ["Живой эквалайзер", "Текст песни в плеере", "После паузы"]
+      case .limits: ["Claude", "ChatGPT", "Codex", "Antigravity"]
+      case .keys: ["Везде", "Над раскрытым островом"]
+      case .permissions: ["Универсальный доступ", "Bluetooth", "Запись экрана", "Камера", "Календари и напоминания"]
       }
     }
   }
@@ -85,7 +186,10 @@ struct SettingsView: View {
   private let perms = Permissions.shared
 
   var body: some View {
-    Form { detail }
+    Form {
+      SwiftUI.Section { SectionHero(section: section) }
+      detail
+    }
       .formStyle(.grouped)
       .onAppear { perms.watch(true) }
       .onDisappear { perms.watch(false) }
@@ -180,7 +284,7 @@ struct SettingsView: View {
       SwiftUI.Section {
         Toggle(isOn: $p.liveEq) { Text(L("Живой эквалайзер")); Text(L("волна в такт звуку, нужна запись звука")) }
         Toggle(isOn: $p.lyrics) { Text(L("Текст песни в плеере")); Text(L("строка под названием, из открытой базы LRCLIB")) }
-        LabeledContent(L("После паузы")) { Text(L("5 с у камеры, потом прячется")).foregroundStyle(.secondary) }
+        LabeledContent(L("После паузы")) { Text(L("2 с у камеры, потом прячется")).foregroundStyle(.secondary) }
       }
     case .limits:
       SwiftUI.Section {
