@@ -8,7 +8,9 @@ First public release.
 
 - Player, shelf, HUD, timer and calendar, call check, AI limits, translator, widgets and eyedropper.
 - AI limits for Claude Code, Codex (CLI, ChatGPT Mac app, IDE extension) and Antigravity CLI, read only from files those tools keep on the Mac.
-- The island follows the real size of the notch.
+- The island follows the real size of the notch, and shows on the lock screen.
+- Settings laid out like System Settings, with a sidebar and search.
+- A click on the island during a call brings the call app forward.
 - English and Russian interface.
 - Permissions are asked in place, when a feature needs them.
 - In-app updates through Sparkle.
