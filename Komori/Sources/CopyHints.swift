@@ -103,7 +103,7 @@ struct CopyHintEvent: Equatable {
     case .offer: return hint
     case .accepted, .added:
       return CopyHint(kind: hint.kind, source: hint.source, output: nil,
-                      left: [.icon("check-circle-linear", 18, .white)], right: [.now(stage == .added ? L("В календаре") : L("Скопировано"))])
+                      left: [.icon("check-circle-bold", 18, NSColor(srgbRed: 0x30 / 255.0, green: 0xD1 / 255.0, blue: 0x58 / 255.0, alpha: 1))], right: [.now(stage == .added ? L("В календаре") : L("Скопировано"))])
     case .cleaned:
       let n = CopyHints.trackerCount(hint)
       return CopyHint(kind: .link, source: hint.source, output: nil,

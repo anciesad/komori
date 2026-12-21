@@ -880,7 +880,11 @@ struct ShelfRow: View {
           }
           .transition(.opacity)
         } else if let f = item.flash {
-          Text(f).font(.system(size: 12)).foregroundStyle(.white.opacity(0.75)).transition(.opacity)
+          HStack(spacing: 4) {
+            if f == L("Скопировано") { Solar("check-circle-bold", size: 13, color: DS.Palette.green) }
+            Text(f).font(.system(size: 12)).foregroundStyle(.white.opacity(0.75))
+          }
+          .transition(.opacity)
         } else {
           KindLine(item: item)
         }

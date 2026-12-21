@@ -528,7 +528,8 @@ struct LineBannerView: View {
         Text(e.text).font(DS.Typo.labelStrong).foregroundStyle(.white.opacity(on ? 0.9 : 0.55))
           .lineLimit(1).truncationMode(.tail).padding(.horizontal, 2)
       case .translated:
-        Solar("translate-linear", size: 18).frame(width: T.compactSlot, height: T.compactSlot)
+        // "Copied" is confirmed with the green filled check, as everywhere (Alex, Dec 21).
+        Solar("check-circle-bold", size: 18, color: DS.Palette.green).frame(width: T.compactSlot, height: T.compactSlot)
         Spacer(minLength: 0)
         Text(e.text).font(DS.Typo.labelStrong).foregroundStyle(.white.opacity(0.9)).padding(.horizontal, 2)
       }
