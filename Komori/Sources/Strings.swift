@@ -116,6 +116,8 @@ private let en: [String: String] = [
   "Обновления работают в сборках с GitHub": "Updates work in builds from GitHub",
   "Сообщить об ошибке…": "Report a Bug…",
   "Поддержать Komori…": "Support Komori…",
+  "Прятать в полноэкранном режиме": "Hide in full screen",
+  "фильм или видео на весь экран: остров появится, если навести на вырез": "a film or video in full screen: point at the notch to bring the island back",
   "Скопировать диагностику": "Copy Diagnostics",
   "Ошибка или идея": "Problems and ideas",
   "Диагностика скопирована": "Diagnostics copied",

@@ -568,6 +568,68 @@ final class IslandController {
     } else { renderMismatchSince = nil }
   }
 
+  // MARK: Full screen
+
+  /// An app is full screen on this display (a film, a video, a presentation): no menu bar on it,
+  /// and a normal window as wide as the screen that reaches down to the bottom.
+  private var fullScreenApp = false
+  /// The island is faded out because of full screen.
+  private var fullScreenHidden = false
+  /// The pointer brought the island back while full screen; it stays until the pointer leaves the island.
+  private var fullScreenRevealed = false
+
+  /// Reads the on-screen window list (no permission needed for layers and bounds) to see whether the
+  /// menu bar is shown on this display. In a full-screen space macOS hides it until the pointer reaches the top.
+  private func checkFullScreen() {
+    guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return }
+    // CG coordinates: origin at the top left of the main display.
+    let main = NSScreen.screens.first?.frame ?? screen.frame
+    let f = screen.frame
+    let top = main.maxY - f.maxY, bottom = top + f.height
+    let me = ProcessInfo.processInfo.processIdentifier
+    var menuBar = false, covering = false
+    for w in list {
+      guard let b = w[kCGWindowBounds as String] as? [String: CGFloat],
+            let x = b["X"], let y = b["Y"], let width = b["Width"], let height = b["Height"] else { continue }
+      let layer = w[kCGWindowLayer as String] as? Int ?? 0
+      let pid = w[kCGWindowOwnerPID as String] as? Int32 ?? 0
+      guard x < f.maxX - main.minX - 1, x + width > f.minX - main.minX + 1 else { continue }  // on this display
+      if layer == 24 || layer == 25, abs(y - top) < 2, height < 60, width >= f.width - 2 { menuBar = true }
+      if layer == 0, pid != me, width >= f.width - 2, y <= top + 60, y + height >= bottom - 2 { covering = true }
+    }
+    let was = fullScreenApp
+    fullScreenApp = !menuBar && covering
+    if was != fullScreenApp { komoriLog("full screen: \(fullScreenApp ? "an app is full screen" : "none") (menu bar \(menuBar), covering window \(covering))") }
+  }
+
+  private func applyFullScreen(_ p: CGPoint, onScreen: Bool) {
+    let phase = model.phase
+    let quiet = phase == .idle || phase == .compact
+    if !(fullScreenApp && Prefs.shared.hideInFullScreen && quiet) {
+      fullScreenRevealed = false
+      setFullScreenHidden(false)
+      return
+    }
+    // Pointing at the notch (or the island, if it was showing) is the user asking for it.
+    let notch = CGSize(width: max(T.notch.width, 120), height: T.notch.height)
+    if onScreen && (inside(notch, p) || (fullScreenRevealed && inside(model.size, p, insetX: 8, insetBottom: 8))) {
+      fullScreenRevealed = true
+    } else {
+      fullScreenRevealed = false
+    }
+    setFullScreenHidden(!fullScreenRevealed)
+  }
+
+  private func setFullScreenHidden(_ hide: Bool) {
+    guard hide != fullScreenHidden else { return }
+    fullScreenHidden = hide
+    komoriLog("full screen: island \(hide ? "hidden" : "shown")")
+    NSAnimationContext.runAnimationGroup { c in
+      c.duration = T.reducedMotion ? 0 : (hide ? 0.25 : 0.15)
+      panel.animator().alphaValue = hide ? 0 : 1
+    }
+  }
+
   /// Frame counter of tick(): slow checks run on every 4th frame (30 times a second is plenty for them).
   private var frame = 0
   private func tick() {
@@ -614,6 +676,9 @@ final class IslandController {
     }
 
     trackDrag(p, onScreen: onScreen, buttons: buttons)
+    // Full screen: the window list twice a second is enough; hiding and revealing follow the pointer every frame.
+    if frame % 60 == 0 { checkFullScreen() }
+    applyFullScreen(p, onScreen: onScreen)
 
     let phase = model.phase
     if phase != lastPhase {

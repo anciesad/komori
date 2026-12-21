@@ -25,6 +25,8 @@ final class Prefs {
   var hideFromCapture: Bool { didSet { d.set(hideFromCapture, forKey: "p.hideCapture"); onWindowsChange?() } }
   /// The island above the lock screen.
   var lockScreen: Bool { didSet { d.set(lockScreen, forKey: "p.lockScreen"); onWindowsChange?() } }
+  /// Hide the island while an app is full screen (a film, a video), until the pointer comes to the notch.
+  var hideInFullScreen: Bool { didSet { d.set(hideInFullScreen, forKey: "p.hideFullScreen") } }
   /// Island height: on a notched screen 0 means "same as the notch"; on a screen without a notch 24 to 40, default 32.
   var heightNotch: Int { didSet { d.set(heightNotch, forKey: "p.heightNotch"); onScreensChange?() } }
   var heightPlain: Int { didSet { d.set(heightPlain, forKey: "p.heightPlain"); onScreensChange?() } }
@@ -107,6 +109,7 @@ final class Prefs {
     openTab = d.string(forKey: "p.openTab") ?? "Последнюю"
     hideFromCapture = b("p.hideCapture", false)
     lockScreen = b("p.lockScreen", true)
+    hideInFullScreen = b("p.hideFullScreen", true)
     heightNotch = d.object(forKey: "p.heightNotch") as? Int ?? 0
     heightPlain = d.object(forKey: "p.heightPlain") as? Int ?? 32
     catchFigma = b("p.catchFigma", true)

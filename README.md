@@ -35,6 +35,7 @@ Music, a shelf for files, a timer, your calendar, AI limits, translation and wid
 | **Translate** | A quick translator and dictionary in the island. |
 | **Widgets** | Crypto and currency rates, weather and air quality, world clocks, sunrise and sunset, countdowns, Shortcuts and GitHub pull requests. No API keys required. |
 | **Eyedropper** | Pick any colour on screen with a loupe. |
+| **Full screen** | While a film, a video or any app is full screen, the island hides. Point at the notch to bring it back. On by default; Settings → General → Visibility. |
 | **Lock screen** | Music and charging stay visible while the Mac is locked. On by default; turn it off in Settings → General → Visibility. |
 | **Settings** | Laid out like System Settings: a sidebar with General, Banners, Shelf, Player, Timer, Calendar, Limits, Translate, Keys and Permissions, and a search field that finds any setting. |
 
