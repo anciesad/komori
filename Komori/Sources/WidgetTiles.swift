@@ -289,7 +289,7 @@ private struct CryptoTile: View {
         Text(q.map { WFmt.money($0.price, cur) } ?? "—").font(.system(size: 20, weight: .bold)).wDigits()
           .lineLimit(1).minimumScaleFactor(0.7)
           .padding(.top, 6)
-        Text(q.map { WFmt.pct($0.change) + " " + L("за сутки") } ?? L("загружаю")).wSub(color).wDigits()
+        Text(q.map { WFmt.pct($0.change) + " " + L("за сутки") } ?? WNetState.waiting).wSub(color).wDigits()
           .padding(.top, 1)
       }
     }
@@ -340,7 +340,7 @@ private struct RateTile: View {
             (Text(t).foregroundStyle(col) + Text(col == .white.opacity(0.5) ? "" : " " + L("за день")).foregroundStyle(DS.Ink.secondary))
               .font(DS.Typo.meta).wDigits().lineLimit(1)
           } else {
-            Text(r == nil ? L("загружаю") : WRate.source(to, [c])).wSub()
+            Text(r == nil ? WNetState.waiting : WRate.source(to, [c])).wSub()
           }
         }
         .padding(.top, 1)
@@ -441,7 +441,7 @@ private struct WeatherTile: View {
               Text("\(a)").font(.system(size: 11, weight: .semibold)).wDigits()
             }
           } else {
-            Text(w.map { WeatherFeed.text($0.code) } ?? L("загружаю")).wSub()
+            Text(w.map { WeatherFeed.text($0.code) } ?? WNetState.waiting).wSub()
           }
         }
         .padding(.top, 1)
@@ -649,7 +649,7 @@ private struct SunTile: View {
             Spacer(minLength: 4)
             Text(info.day ? L("до заката %@", WFmt.span(info.left)) : L("до восхода %@", WFmt.span(info.left))).wSub()
           } else {
-            Text(L("загружаю")).wSub()
+            Text(WNetState.waiting).wSub()
             Spacer()
           }
         }
@@ -662,7 +662,7 @@ private struct SunTile: View {
           WBadge(icon: info?.day == false ? "sunrise-bold" : "sunset-bold", color: info?.day == false ? .white : WFmt.yellow)
         }
         Text(next.map { WFmt.clock($0, zone: zone) } ?? "—").font(.system(size: 20, weight: .bold)).wDigits().padding(.top, 6)
-        Text(info.map { L("через %@", WFmt.span($0.left)) } ?? L("загружаю")).wSub().padding(.top, 1)
+        Text(info.map { L("через %@", WFmt.span($0.left)) } ?? WNetState.waiting).wSub().padding(.top, 1)
       }
     }
   }
@@ -798,7 +798,7 @@ private struct PRTile: View {
           .padding(.top, 2)
         }
       } else {
-        Text(key == nil ? L("Укажи репозиторий и номер") : (err ?? L("загружаю"))).wSub().padding(.top, 10)
+        Text(key == nil ? L("Укажи репозиторий и номер") : (err ?? WNetState.waiting)).wSub().padding(.top, 10)
       }
     }
   }

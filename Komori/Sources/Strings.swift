@@ -379,6 +379,7 @@ private let widgetsEn: [String: String] = [
   "PR не найден или нет доступа": "PR not found or no access",
   "за сутки": "in 24 h",
   "загружаю": "loading",
+  "нет сети": "offline",
   "без изменений": "no change",
   "ЦБ Армении, на %@": "CBA, as of %@",
   "на %@": "as of %@",

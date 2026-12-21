@@ -22,9 +22,14 @@ enum WNet {
     guard let u = URL(string: s) else { return nil }
     do {
       let (d, r) = try await session.data(from: u)
+      WNetState.shared.reached(true)
       guard (r as? HTTPURLResponse)?.statusCode == 200 else { return nil }
       return try JSONSerialization.jsonObject(with: d)
-    } catch { return nil }
+    } catch {
+      // Any server answered = online; a transport error (no network, host unreachable, timeout) = offline.
+      if let e = error as? URLError, e.code != .cancelled { WNetState.shared.reached(false) }
+      return nil
+    }
   }
 
   static func num(_ a: Any?) -> Double? {
@@ -33,6 +38,21 @@ enum WNet {
     if let s = a as? String { return Double(s) }
     return nil
   }
+}
+
+/// Whether widget requests reach the network: tiles say "offline" instead of an endless "loading".
+@Observable
+final class WNetState {
+  static let shared = WNetState()
+  private(set) var offline = false
+  /// Debug: `w offline` forces the offline look without turning the Wi-Fi off.
+  @ObservationIgnored var forced = false
+  func reached(_ ok: Bool) {
+    DispatchQueue.main.async { if !self.forced, self.offline != !ok { self.offline = !ok } }
+  }
+  func toggleForced() { forced.toggle(); offline = forced }
+  /// The tile's second line while there is no data yet.
+  static var waiting: String { shared.offline ? L("нет сети") : L("загружаю") }
 }
 
 // MARK: - Crypto

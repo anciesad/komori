@@ -155,6 +155,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
           default: w.openPicker(.city)
           }
         case "cal": CalendarFeed.shared.fake()
+        case "offline": WNetState.shared.toggleForced()
         case "search": w.search(a.dropFirst().joined(separator: " "))
         case "period": if a.count > 1 { w.period = a[1]; if let d = w.detailItem { CryptoFeed.shared.loadHistory(CryptoFeed.key(d), period: a[1]) } }
         case "set": if a.count > 2 { w.edit { $0[a[1]] = a.dropFirst(2).joined(separator: " ") } }
