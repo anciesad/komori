@@ -184,8 +184,11 @@ struct SettingsIcon: View {
       } else {
         shape.fill(tint.gradient)
       }
+      // The glyph fits in 60% of the tile, as in System Settings (Alex, Dec 21: they were too big).
       Image(systemName: symbol)
-        .font(.system(size: size * 0.55, weight: .semibold))
+        .resizable().scaledToFit()
+        .fontWeight(.semibold)
+        .frame(width: size * 0.6, height: size * 0.6)
         .foregroundStyle(dark ? AnyShapeStyle(tint.gradient) : AnyShapeStyle(.white))
     }
     .frame(width: size, height: size)
@@ -659,7 +662,7 @@ struct HintRows: View {
   @Bindable var p: Prefs
   static let kinds: [(CopyHint.Kind, String, String)] = [
     (.color, "Цвет", "paintpalette"), (.money, "Деньги", "dollarsign.circle"), (.time, "Время с часовым поясом", "clock"),
-    (.link, "Ссылки с трекерами", "link"), (.units, "Единицы", "ruler"), (.math, "Примеры", "plus.forwardslash.minus"),
+    (.link, "Ссылки", "link"), (.units, "Единицы", "ruler"), (.math, "Примеры", "plus.forwardslash.minus"),
     (.translate, "Перевод", "character.bubble"), (.date, "Даты", "calendar"),
   ]
 

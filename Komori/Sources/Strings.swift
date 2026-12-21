@@ -245,7 +245,6 @@ private let en: [String: String] = [
   "Сколько показывать": "Show for",
   "Что распознавать": "What to recognise",
   "Время с часовым поясом": "Time with a time zone",
-  "Ссылки с трекерами": "Links with trackers",
   "Примеры": "Sums",
   "Как показывать": "How to show",
   "Основная валюта": "Main currency",
