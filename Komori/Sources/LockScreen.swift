@@ -1,57 +1,62 @@
 import AppKit
 
 /// The island on the lock screen (approach seen in other notch utilities, own implementation):
-/// a separate WindowServer space with the highest level: windows in it show above the lock screen.
-/// Private API: if the functions are missing, quietly do nothing. Enabled in settings, off by default.
+/// a separate WindowServer space at the "notification centre on the screen lock" level: windows in it show above the lock screen.
+/// Private SkyLight API: if the functions are missing, quietly do nothing. Enabled in settings, off by default.
+///
+/// The first version asked for level Int32.max, read the space id as 64 bits (SkyLight returns 32) and only added
+/// the window to the space without taking it out of its own: on macOS 27 nothing showed on the lock screen.
 final class LockScreenSpace {
   static let shared = LockScreenSpace()
 
-  private typealias Conn = @convention(c) () -> UInt32
-  private typealias Create = @convention(c) (UInt32, Int, CFDictionary?) -> UInt64
-  private typealias SetLevel = @convention(c) (UInt32, UInt64, Int) -> Void
-  private typealias Show = @convention(c) (UInt32, CFArray) -> Void
-  private typealias Windows = @convention(c) (UInt32, CFArray, CFArray) -> Void
+  /// kSLSSpaceAbsoluteLevelNotificationCenterAtScreenLock: above the lock screen (300), below boot progress (500).
+  private static let level: Int32 = 400
 
+  private typealias Conn = @convention(c) () -> Int32
+  private typealias Create = @convention(c) (Int32, Int32, Int32) -> Int32
+  private typealias SetLevel = @convention(c) (Int32, Int32, Int32) -> Int32
+  private typealias Show = @convention(c) (Int32, CFArray) -> Int32
+  private typealias Move = @convention(c) (Int32, Int32, CFArray, Int32) -> Int32
+
+  private static let lib = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY)
   private static func sym<T>(_ n: String, _ t: T.Type) -> T? {
-    guard let p = dlsym(UnsafeMutableRawPointer(bitPattern: -2), n) else { return nil } // RTLD_DEFAULT
+    guard let lib, let p = dlsym(lib, n) else { return nil }
     return unsafeBitCast(p, to: T.self)
   }
-  private let conn = sym("_CGSDefaultConnection", Conn.self)
-  private let create = sym("CGSSpaceCreate", Create.self)
-  private let setLevel = sym("CGSSpaceSetAbsoluteLevel", SetLevel.self)
-  private let show = sym("CGSShowSpaces", Show.self)
-  private let add = sym("CGSAddWindowsToSpaces", Windows.self)
-  private let remove = sym("CGSRemoveWindowsFromSpaces", Windows.self)
+  private let conn = sym("SLSMainConnectionID", Conn.self)
+  private let create = sym("SLSSpaceCreate", Create.self)
+  private let setLevel = sym("SLSSpaceSetAbsoluteLevel", SetLevel.self)
+  private let show = sym("SLSShowSpaces", Show.self)
+  private let move = sym("SLSSpaceAddWindowsAndRemoveFromSpaces", Move.self)
 
-  private var space: UInt64?
+  private var space: Int32?
   private var inside: Set<Int> = []
+  /// Some island window lives in the lock-screen space: taking it back out means recreating the window.
+  var active: Bool { !inside.isEmpty }
 
-  private func ensureSpace() -> UInt64? {
+  private func ensureSpace() -> Int32? {
     if let space { return space }
     guard let conn, let create, let setLevel, let show else { komoriLog("lock screen: no private API"); return nil }
     let c = conn()
     // Flag 1 is required: otherwise Finder draws desktop icons in this space.
-    let s = create(c, 1, nil)
-    setLevel(c, s, Int(Int32.max))
-    show(c, [NSNumber(value: s)] as CFArray)
+    let s = create(c, 1, 0)
+    guard s != 0 else { komoriLog("lock screen: space not created"); return nil }
+    _ = setLevel(c, s, Self.level)
+    _ = show(c, [NSNumber(value: s)] as CFArray)
     space = s
     return s
   }
 
-  /// Put the island's windows into the space above the lock screen, or take them out.
+  /// Move the island's windows into the space above the lock screen. Turning it off is done by
+  /// recreating the windows (AppDelegate), because a window taken out of every space shows nowhere.
   func apply(_ windows: [NSWindow], on: Bool) {
-    guard let conn, let add, let remove else { return }
-    if on {
-      guard let s = ensureSpace() else { return }
-      let new = windows.map(\.windowNumber).filter { !inside.contains($0) }
-      guard !new.isEmpty else { return }
-      add(conn(), new.map { NSNumber(value: $0) } as CFArray, [NSNumber(value: s)] as CFArray)
-      inside.formUnion(new)
-      komoriLog("lock screen: island visible (\(new.count))")
-    } else if let s = space, !inside.isEmpty {
-      remove(conn(), inside.map { NSNumber(value: $0) } as CFArray, [NSNumber(value: s)] as CFArray)
-      inside.removeAll()
-      komoriLog("lock screen: island hidden")
-    }
+    guard on else { inside.subtract(windows.map(\.windowNumber)); return }
+    guard let move, let conn, let s = ensureSpace() else { return }
+    let new = windows.map(\.windowNumber).filter { !inside.contains($0) }
+    guard !new.isEmpty else { return }
+    // 7: take the windows out of all their current spaces.
+    let err = move(conn(), s, new.map { NSNumber(value: $0) } as CFArray, 7)
+    inside.formUnion(new)
+    komoriLog("lock screen: island in space \(s) (\(new.count) windows, error \(err))")
   }
 }

@@ -19,7 +19,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     _ = Prefs.shared
     Prefs.shared.onScreensChange = { [weak self] in self?.buildIslands() }
     CalendarStore.shared.onRemindersChange = { [weak self] in self?.islands.forEach { $0.model.syncCalendar() } }
-    Prefs.shared.onWindowsChange = { [weak self] in self?.islands.forEach { $0.applyWindowPrefs() } }
+    Prefs.shared.onWindowsChange = { [weak self] in
+      // Leaving the lock-screen space: fresh windows go back to the normal spaces.
+      if !Prefs.shared.lockScreen && LockScreenSpace.shared.active { self?.buildIslands() } else { self?.islands.forEach { $0.applyWindowPrefs() } }
+    }
     NowPlaying.shared.start()
     AudioOutputs.shared.refresh()
     PowerMonitor.shared.start()
@@ -72,6 +75,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       switch cmd {
       case "expand": island.model.expand(byPointer: false)
       case "diag": BugReport.copyDiagnostics()
+      case "lockon": Prefs.shared.lockScreen = true
+      case "lockoff": Prefs.shared.lockScreen = false
       case "collapse": island.collapse()
       case "peek": island.model.setPeek(true)
       case "unpeek": island.model.setPeek(false)
