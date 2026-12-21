@@ -18,6 +18,17 @@ final class CallMonitor {
     let name: String
     let icon: NSImage?
     static func == (a: App, b: App) -> Bool { a.bundleID == b.bundleID }
+
+    /// Bring the app forward: the running one, or launch it (a helper process may hold the mic while the app is closed).
+    func activate() {
+      if let r = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first(where: { $0.activationPolicy == .regular }) {
+        r.unhide()
+        r.activate()
+      } else if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+      }
+      komoriLog("call: brought \(bundleID) forward")
+    }
   }
 
   /// Apps currently listening to the microphone (excluding Komori and system services).

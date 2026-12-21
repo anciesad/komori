@@ -119,7 +119,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       case "callfake":
         CallMonitor.shared.fake = CallMonitor.App(bundleID: "us.zoom.xos", name: "Zoom", icon: NSWorkspace.shared.urlForApplication(withBundleIdentifier: "us.zoom.xos").map { NSWorkspace.shared.icon(forFile: $0.path) } ?? NSApp.applicationIconImage)
         island.model.syncCall()
+      case let c where c.hasPrefix("callfake "):
+        let bid = String(c.dropFirst(9))
+        let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bid)
+        CallMonitor.shared.fake = CallMonitor.App(bundleID: bid, name: url.map { FileManager.default.displayName(atPath: $0.path) } ?? bid,
+                                                  icon: url.map { NSWorkspace.shared.icon(forFile: $0.path) } ?? NSApp.applicationIconImage)
+        island.model.syncCall()
       case "callend": CallMonitor.shared.fake = nil; island.model.syncCall()
+      case "tap": island.tapIsland()
       case "listenfake": island.model.showListening(CallMonitor.App(bundleID: "com.apple.FaceTime", name: "FaceTime", icon: NSWorkspace.shared.icon(forFile: "/System/Applications/FaceTime.app")))
       case let c where c.hasPrefix("shelfdrop "):
         let path = String(c.dropFirst(10))

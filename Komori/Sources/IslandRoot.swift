@@ -99,15 +99,7 @@ struct IslandRoot: View {
       }
       .frame(width: size.width, height: size.height)
       .contentShape(shape)
-      .onTapGesture {
-        guard model.phase != .expanded else { return }
-        // A compact view leads to its own tab: "in a call" → Call, "running low" → Limits.
-        switch model.contentKey {
-        case "call": controller.expand(page: CallPage.tabFeature ? .call : nil)
-        case "limit-low" where Prefs.shared.openTab != "Последнюю": controller.expand(page: .limits)
-        default: controller.expand()
-        }
-      }
+      .onTapGesture { controller.tapIsland() }
       // On a screen without a notch idle is invisible: the island appears only with an activity or on hover.
       .animation(T.spring(T.contentOut)) { $0.opacity(!model.hasNotch && model.phase == .idle ? 0 : 1) }
 

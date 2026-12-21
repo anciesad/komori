@@ -228,6 +228,24 @@ final class IslandController {
 
   // MARK: - Actions
 
+  /// A click on the closed island (compact, peek or banner).
+  func tapIsland() {
+    guard model.phase != .expanded else { return }
+    // A call or "listening": bring the app itself forward, that's where the call is (Alex, Dec 21).
+    if model.contentKey == "call", let a = CallMonitor.shared.leadApp {
+      model.setPeek(false)
+      a.activate()
+      return
+    }
+    if case .listening(let a)? = model.s.lineBanner?.kind, model.contentKey.hasPrefix("line-") { a.activate(); return }
+    // A compact view leads to its own tab: "running low" → Limits.
+    switch model.contentKey {
+    case "call": expand(page: CallPage.tabFeature ? .call : nil)
+    case "limit-low" where Prefs.shared.openTab != "Последнюю": expand(page: .limits)
+    default: expand()
+    }
+  }
+
   func expand(page: Page? = nil) {
     model.expand(byPointer: true, page: page)
     armed = true
