@@ -659,7 +659,7 @@ final class IslandModel {
     let soon = c.soon
     let banner = c.connect != nil
     let day = c.selected ?? Date()
-    let list = banner ? 0 : c.events(on: day).count + c.reminders(on: day).count
+    let list = banner ? 0 : c.eventCount(on: day) + c.reminders(on: day).count
     guard card != s.calCard || rows != s.calRows || soon != s.calSoon || banner != s.calBanner || list != s.calList else { return }
     apply { $0.calCard = card; $0.calRows = rows; $0.calSoon = soon; $0.calBanner = banner; $0.calList = list }
   }

@@ -862,6 +862,17 @@ final class CalendarStore {
     refreshReminders()
   }
 
+  /// How many events a day has, for the island height. The island asks on every frame (120 times a second),
+  /// and each EventKit query is a synchronous call to calaccessd, so the answer is kept until the store changes.
+  @ObservationIgnored private var countCache: (day: Int, at: Date, n: Int)?
+  func eventCount(on d: Date) -> Int {
+    let k = key(d)
+    if let c = countCache, c.day == k, Date().timeIntervalSince(c.at) < 30 { return c.n }
+    let n = events(on: d).count
+    countCache = (k, Date(), n)
+    return n
+  }
+
   func events(on d: Date) -> [EKEvent] {
     guard access, let e = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: d)) else { return [] }
     let s = cal.startOfDay(for: d)
@@ -1014,6 +1025,7 @@ final class CalendarStore {
 
   func refresh() {
     refreshedAt = Date()
+    countCache = nil
     recheck()
     guard access else { dots = [:]; next = nil; return }
     // A long-lived EKEventStore doesn't always see an account added in Internet Accounts (Alex, Dec 17):
