@@ -61,7 +61,7 @@ struct OnboardView: View {
       VStack(spacing: 12) {
         Card(h: 132, fill: DS.Fill.tonal) { GrowIllustration() }
         Title(L("Это Komori. Вырез с камерой вверху экрана теперь показывает музыку, заряд и ловит то, что ты копируешь"))
-        Tiles([("music-note-bold", L("Музыка"), nil), ("inbox-bold", L("Полка"), nil), ("bolt-bold", L("Зарядка"), DS.Palette.green)])
+        Tiles([("music-note-bold", L("Плеер"), nil), ("inbox-bold", L("Полка"), nil), ("bolt-bold", L("Зарядка"), DS.Palette.green)])
         Note(L("Дальше попросим пять разрешений. Любое можно пропустить и включить потом в настройках."))
         WideButton(L("Начать"), primary: true) { model.onboardNext() }
       }

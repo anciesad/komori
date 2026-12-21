@@ -456,6 +456,11 @@ final class IslandController {
     case "2": model.setPage(.shelf)
     case "3": model.setPage(.timer)
     case "4": model.setPage(.calendar)
+    // The right rail: its tooltips promised 5, 6, 7 (widgets, limits, translate) but the keys did nothing.
+    case "5", "6", "7", "8":
+      let i = Int(e.charactersIgnoringModifiers ?? "")! - 5
+      guard RightSatellite.pages.indices.contains(i) else { return false }
+      model.setPage(RightSatellite.pages[i])
     case "]": model.stepPage(1)
     case "[": model.stepPage(-1)
     default: return false

@@ -49,30 +49,62 @@ final class SettingsWindow {
   }
 }
 
-/// Sidebar + detail, the System Settings layout (macOS 27): a search field, the app as the "account" row,
-/// sections in small groups with coloured glyphs, and each pane opening with an icon, a title and a line about it.
+/// Sidebar + detail, the System Settings layout (macOS 27): a search field, sections with coloured glyphs,
+/// the version at the bottom of the sidebar, and each pane opening with an icon, a title and a line about it.
 struct SettingsRoot: View {
   @Bindable var nav: SettingsNav
   @State private var query = ""
+  @State private var hit: String?
 
-  private static let groups: [[SettingsView.Section]] = [[.general, .permissions], [.shelf, .music, .limits], [.keys]]
+  /// Grouped like System Settings: the app, the island's tabs in the island's order, then keys and permissions.
+  private static let groups: [[SettingsView.Section]] = [[.general], [.music, .shelf, .limits], [.keys, .permissions]]
+  private static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
 
   var body: some View {
     NavigationSplitView {
-      List(selection: $nav.section) {
-        AppRow().selectionDisabled()
-        ForEach(Array(Self.groups.enumerated()), id: \.offset) { _, g in
-          let shown = g.filter(matches)
-          if !shown.isEmpty {
-            SwiftUI.Section {
-              ForEach(shown) { s in
-                Label { Text(L(s.rawValue)) } icon: { SectionGlyph(section: s) }.tag(s)
+      // System Settings metrics (Alex's reference, Dec 21): large rows (32 pt) with 22 pt icon tiles, groups split
+      // by an empty gap, and a tall search field with air below the traffic lights and above the list.
+      Group {
+        if query.trimmingCharacters(in: .whitespaces).isEmpty {
+          List(selection: $nav.section) {
+            ForEach(Array(Self.groups.enumerated()), id: \.offset) { _, g in
+              SwiftUI.Section {
+                ForEach(g) { s in
+                  Label { Text(L(s.rawValue)) } icon: { SettingsIcon(section: s, size: 22) }.tag(s)
+                }
               }
             }
           }
+        } else {
+          // Like System Settings: while searching, the sidebar lists the settings themselves with their path.
+          let hits = SettingHit.search(query)
+          List(hits, selection: $hit) { h in
+            HStack(alignment: .top, spacing: 8) {
+              SettingsIcon(section: h.section, size: 22)
+              VStack(alignment: .leading, spacing: 1) {
+                Text(h.title).fixedSize(horizontal: false, vertical: true)
+                Text(h.path).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+              }
+            }
+            .padding(.vertical, 3)
+            .tag(h.id)
+          }
+          .overlay {
+            if hits.isEmpty { Text(L("Ничего не найдено")).foregroundStyle(.secondary) }
+          }
+          .onChange(of: hit) { _, id in
+            if let h = hits.first(where: { $0.id == id }) { nav.section = h.section }
+          }
         }
       }
-      .searchable(text: $query, placement: .sidebar, prompt: L("Поиск"))
+      .environment(\.sidebarRowSize, .large)
+      .safeAreaInset(edge: .top, spacing: 0) { SidebarSearch(text: $query) }
+      .safeAreaInset(edge: .bottom, spacing: 0) {
+        Text("Komori \(Self.version)")
+          .font(.system(size: 11)).foregroundStyle(.tertiary)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.horizontal, 20).padding(.bottom, 14)
+      }
       // In an NSHostingController the split view ignores the ideal width alone and opened ~145 pt wide (Alex, Dec 21).
       .frame(minWidth: 250, idealWidth: 260)
       .navigationSplitViewColumnWidth(min: 250, ideal: 260, max: 320)
@@ -85,34 +117,77 @@ struct SettingsRoot: View {
     }
     .onChange(of: nav.section) { SettingsWindow.shared.relabel() }
   }
-
-  /// Search by the section's name and the names of its settings.
-  private func matches(_ s: SettingsView.Section) -> Bool {
-    let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-    guard !q.isEmpty else { return true }
-    return ([s.rawValue] + s.keywords).contains { L($0).lowercased().contains(q) || $0.lowercased().contains(q) }
-  }
 }
 
-/// Komori in place of the Apple Account row: icon, name, version.
-private struct AppRow: View {
-  var body: some View {
-    HStack(spacing: 10) {
-      Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 34, height: 34)
-      VStack(alignment: .leading, spacing: 1) {
-        Text("Komori").font(.system(size: 13, weight: .semibold))
-        Text(L("Версия %@", Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?")).font(.system(size: 11)).foregroundStyle(.secondary)
+/// One search result: a setting (or a whole section), its section's icon and its path.
+struct SettingHit: Identifiable {
+  let section: SettingsView.Section
+  let title: String
+  let path: String
+  var id: String { section.rawValue + "/" + title }
+
+  static func search(_ query: String) -> [SettingHit] {
+    let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+    var out: [SettingHit] = []
+    for s in SettingsView.Section.allCases {
+      if L(s.rawValue).lowercased().contains(q) { out.append(SettingHit(section: s, title: L(s.rawValue), path: L("Раздел настроек"))) }
+      for (t, g) in s.index where L(t).lowercased().contains(q) {
+        out.append(SettingHit(section: s, title: L(t), path: L(s.rawValue) + (g.map { " → " + L($0) } ?? "")))
       }
     }
-    .padding(.vertical, 4)
+    return out
   }
 }
 
-/// The section's glyph, coloured like the ones in System Settings.
-struct SectionGlyph: View {
-  let section: SettingsView.Section
+/// The sidebar search of System Settings: a tall rounded field, not the small toolbar one `.searchable` gives.
+private struct SidebarSearch: View {
+  @Binding var text: String
   var body: some View {
-    Image(systemName: section.symbol).foregroundStyle(section.tint)
+    HStack(spacing: 6) {
+      Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+      TextField(L("Поиск"), text: $text).textFieldStyle(.plain)
+      if !text.isEmpty {
+        Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }.buttonStyle(.plain)
+      }
+    }
+    .font(.system(size: 14))
+    .padding(.horizontal, 10)
+    .frame(height: 30)
+    .background(Capsule().fill(Color.primary.opacity(0.07)))
+    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
+    .padding(.horizontal, 10)
+    .padding(.top, 8)
+    .padding(.bottom, 12)
+  }
+}
+
+/// A System Settings icon: a rounded tile with a glyph, following "Icon and widget style" in Appearance.
+/// Default: a coloured tile with a white glyph; Dark (and tinted/clear): a dark tile with a coloured glyph.
+struct SettingsIcon: View {
+  let symbol: String
+  let tint: Color
+  let size: CGFloat
+  init(symbol: String, tint: Color, size: CGFloat) { self.symbol = symbol; self.tint = tint; self.size = size }
+  init(section: SettingsView.Section, size: CGFloat) { self.init(symbol: section.symbol, tint: section.tint, size: size) }
+  private static var darkStyle: Bool {
+    let t = UserDefaults.standard.string(forKey: "AppleIconAppearanceTheme") ?? ""
+    return t.contains("Dark") || t.contains("Clear") || t.contains("Tinted")
+  }
+  var body: some View {
+    let dark = Self.darkStyle
+    let shape = RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
+    ZStack {
+      if dark {
+        shape.fill(LinearGradient(colors: [Color(white: 0.2), Color(white: 0.1)], startPoint: .top, endPoint: .bottom))
+        shape.strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5)
+      } else {
+        shape.fill(tint.gradient)
+      }
+      Image(systemName: symbol)
+        .font(.system(size: size * 0.55, weight: .semibold))
+        .foregroundStyle(dark ? AnyShapeStyle(tint.gradient) : AnyShapeStyle(.white))
+    }
+    .frame(width: size, height: size)
   }
 }
 
@@ -121,10 +196,7 @@ struct SectionHero: View {
   let section: SettingsView.Section
   var body: some View {
     VStack(spacing: 8) {
-      RoundedRectangle(cornerRadius: 13, style: .continuous)
-        .fill(section.tint.gradient)
-        .frame(width: 58, height: 58)
-        .overlay(Image(systemName: section.symbol).font(.system(size: 28, weight: .medium)).foregroundStyle(.white))
+      SettingsIcon(section: section, size: 58)
         .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
       Text(L(section.rawValue)).font(.system(size: 17, weight: .bold))
       Text(L(section.blurb)).font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
@@ -137,7 +209,7 @@ struct SectionHero: View {
 
 struct SettingsView: View {
   enum Section: String, CaseIterable, Identifiable {
-    case general = "Основные", shelf = "Полка", music = "Музыка", limits = "Лимиты", keys = "Клавиши", permissions = "Разрешения"
+    case general = "Основные", shelf = "Полка", music = "Плеер", limits = "Лимиты", keys = "Клавиши", permissions = "Разрешения"
     var id: String { rawValue }
     var symbol: String {
       switch self {
@@ -169,15 +241,31 @@ struct SettingsView: View {
       case .permissions: "Что Komori может видеть на этом Mac. Всё остаётся на нём."
       }
     }
-    /// Words the sidebar search finds the section by.
-    var keywords: [String] {
+    /// The settings in this section for the sidebar search: (row title, group header). Russian keys, shown through L().
+    var index: [(String, String?)] {
       switch self {
-      case .general: ["Язык", "Запускать при входе", "Обновления", "Высота острова", "Видимость", "Показывать на экране блокировки", "Остров"]
-      case .shelf: ["Копирование в Figma", "Скриншоты ⌘⇧4", "Цвет и текст из буфера", "Хранить"]
-      case .music: ["Живой эквалайзер", "Текст песни в плеере", "После паузы"]
-      case .limits: ["Claude", "ChatGPT", "Codex", "Antigravity"]
-      case .keys: ["Везде", "Над раскрытым островом"]
-      case .permissions: ["Универсальный доступ", "Bluetooth", "Запись экрана", "Камера", "Календари и напоминания"]
+      case .general:
+        [("Язык", nil), ("Запускать при входе", nil), ("Экран без выреза", nil),
+         ("Проверять обновления автоматически", "Обновления"), ("Версия", "Обновления"),
+         ("Сообщить об ошибке…", "Ошибка или идея"), ("Скопировать диагностику", "Ошибка или идея"),
+         ("Варианты слов", "Перевод"),
+         ("На экране с вырезом", "Высота острова"), ("На экране без выреза", "Высота острова"),
+         ("Скрывать на скриншотах и записи экрана", "Видимость"), ("Показывать на экране блокировки", "Видимость"),
+         ("Открывать наведением", "Остров"), ("Задержка наведения", "Остров"), ("Какую вкладку открывать", "Остров"),
+         ("Уменьшить движение", "Остров")]
+      case .shelf:
+        [("Копирование в Figma", "Что ловить"), ("Экспорт в Загрузки", "Что ловить"), ("Скриншоты ⌘⇧4", "Что ловить"),
+         ("Цвет и текст из буфера", "Что ловить"), ("Буфер с iPhone на полку", "Что ловить"),
+         ("Хранить", nil), ("Копирование и пипетка", nil), ("Файлы", nil), ("Придумывать имена скриншотам", nil)]
+      case .music:
+        [("Живой эквалайзер", nil), ("Текст песни в плеере", nil)]
+      case .limits:
+        [("Claude", nil), ("ChatGPT", nil), ("Claude Code", "Читать лимиты"), ("Antigravity", "Читать лимиты")]
+      case .keys:
+        HotKeys.Name.allCases.map { ($0.title, "Везде") } + [("Свайп двумя пальцами по острову", "Везде")]
+          + SettingsView.keys.map { ($0.1, "Над раскрытым островом") }
+      case .permissions:
+        Permissions.Kind.allCases.map { ($0.title, nil) }
       }
     }
   }
@@ -218,6 +306,7 @@ struct SettingsView: View {
         Text(L("Ошибка или идея"))
       } footer: {
         Text(L("Откроет форму на GitHub с версией, macOS и разрешениями. Диагностика: последние строки журнала без текста в кавычках, путей и адресов. Её можно приложить к отчёту."))
+          .multilineTextAlignment(.leading).padding(.horizontal, 10).frame(maxWidth: .infinity, alignment: .leading)
           .font(.caption).foregroundStyle(.secondary)
       }
       SwiftUI.Section(L("Перевод")) {
@@ -284,7 +373,6 @@ struct SettingsView: View {
       SwiftUI.Section {
         Toggle(isOn: $p.liveEq) { Text(L("Живой эквалайзер")); Text(L("волна в такт звуку, нужна запись звука")) }
         Toggle(isOn: $p.lyrics) { Text(L("Текст песни в плеере")); Text(L("строка под названием, из открытой базы LRCLIB")) }
-        LabeledContent(L("После паузы")) { Text(L("2 с у камеры, потом прячется")).foregroundStyle(.secondary) }
       }
     case .limits:
       SwiftUI.Section {
@@ -298,15 +386,17 @@ struct SettingsView: View {
         }
       } header: { Text(L("Читать лимиты")) } footer: {
         Text(L("Показываем только установленных агентов. Komori ничего не отправляет и никуда не входит.")).foregroundStyle(.secondary)
+          .multilineTextAlignment(.leading).padding(.horizontal, 10).frame(maxWidth: .infinity, alignment: .leading)
       }
     case .keys:
       SwiftUI.Section {
         ForEach(HotKeys.Name.allCases) { n in LabeledContent(n.title) { HotKeyRecorder(name: n) } }
-        LabeledContent(L("Свайп двумя пальцами по острову")) { Text(L("вниз — открыть, вверх — закрыть")).foregroundStyle(.secondary) }
+        VStack(alignment: .leading, spacing: 2) { Text(L("Свайп двумя пальцами по острову")); Text(L("вниз — открыть, вверх — закрыть")).font(.caption).foregroundStyle(.secondary) }
       } header: {
         Text(L("Везде"))
       } footer: {
         Text(L("Нажмите на сочетание и введите новое. ⌫ выключает, Esc отменяет.")).font(.caption).foregroundStyle(.secondary)
+          .multilineTextAlignment(.leading).padding(.horizontal, 10).frame(maxWidth: .infinity, alignment: .leading)
       }
       SwiftUI.Section(L("Над раскрытым островом")) {
         ForEach(Self.keys, id: \.0) { k in LabeledContent(k.1) { Text(k.0).foregroundStyle(.secondary).monospaced() } }
@@ -315,9 +405,7 @@ struct SettingsView: View {
       SwiftUI.Section {
         ForEach(Permissions.Kind.allCases) { k in
           HStack(spacing: 10) {
-            Image(systemName: k.symbol).font(DS.Typo.labelStrong).foregroundStyle(.white)
-              .frame(width: 22, height: 22)
-              .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(k.tint))
+            SettingsIcon(symbol: k.symbol, tint: k.tint, size: 22)
             VStack(alignment: .leading, spacing: 1) {
               Text(k.title)
               Text(k.note).font(.caption).foregroundStyle(.secondary)
@@ -337,20 +425,20 @@ struct SettingsView: View {
           }
         }
       } footer: {
-        VStack(spacing: 6) {
-          Text(L("Komori ничего не записывает и не отправляет. Всё обрабатывается на Mac.")).font(.caption).foregroundStyle(.secondary)
-            .multilineTextAlignment(.center)
+        VStack(alignment: .leading, spacing: 6) {
+          Text(L("Komori ничего не записывает и не отправляет. Всё обрабатывается на Mac.")).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.leading)
           // Accessibility and screen recording take a dragged app (or "+") if Komori isn't in their list.
           Button(L("Komori нет в списке? Перетащи его туда из Finder")) { Permissions.revealApp() }
             .buttonStyle(.link).font(.caption)
         }
-        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
       }
     }
   }
 
   static let keys: [(String, String)] = [
-    ("1 / 2", L("Музыка / Полка")), ("[ ]", L("Соседняя вкладка")), ("Space", L("Пауза или быстрый просмотр")),
+    ("1 – 4", L("Плеер, полка, таймер, календарь")), ("5 – 7", L("Виджеты, лимиты, перевод")), ("[ ]", L("Соседняя вкладка")), ("Space", L("Пауза или быстрый просмотр")),
     ("⌘C", L("Скопировать строку")), ("⇧⌘C", L("Скопировать текст")), ("⌫", L("Удалить строку")),
     ("⌘A", L("Выделить всю полку")), ("⌘Z", L("Вернуть удалённое")), ("⌘,", L("Настройки")), ("Esc", L("Снять выделение / закрыть")),
   ]
@@ -363,7 +451,6 @@ private struct DictStatusRow: View {
   var body: some View {
     LabeledContent {
       HStack(spacing: 8) {
-        Text(hint == nil ? L("включено") : L("нужно настроить")).foregroundStyle(.secondary)
         if hint != nil { Button(L("Открыть Словарь")) { DictSetup.openDictionary() } }
       }
     } label: {
