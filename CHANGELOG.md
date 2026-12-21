@@ -2,6 +2,11 @@
 
 All notable changes to Komori. Versions follow [Semantic Versioning](https://semver.org); the release notes shown in the app's update window live in `docs/release-notes/`.
 
+## [Unreleased]
+
+- AI limits: Antigravity CLI (`agy`) through its official status line, connected from Settings → Limits.
+- AI limits: Codex reads the plan's main limit only (not model-specific ones), looks through the newest few logs and follows `CODEX_HOME`.
+
 ## [0.1.0] - 2026-12-20
 
 First public release.

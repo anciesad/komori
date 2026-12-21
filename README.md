@@ -31,7 +31,7 @@ Music, a shelf for files, a timer, your calendar, AI limits, translation and wid
 | **HUD** | Volume and brightness, charging and AirPods battery, without the system overlays. |
 | **Timer & calendar** | Focus and sleep timers, today's events and reminders, and a nudge before the next meeting. |
 | **Call** | A camera check before you join a meeting. |
-| **AI limits** | How much of your Claude Code and Codex limits you have used, read only from files those apps already keep on your Mac. Only Claude Code has been tested so far, see [AI limits: what's tested](#ai-limits-whats-tested). |
+| **AI limits** | How much of your Claude Code, Codex and Antigravity CLI limits you have used, read only from files those apps already keep on your Mac. Only Claude Code has been tested so far, see [AI limits: what's tested](#ai-limits-whats-tested). |
 | **Translate** | A quick translator and dictionary in the island. |
 | **Widgets** | Crypto and currency rates, weather and air quality, world clocks, sunrise and sunset, countdowns, Shortcuts and GitHub pull requests. No API keys required. |
 | **Eyedropper** | Pick any colour on screen with a loupe. |
@@ -77,10 +77,14 @@ Komori reads limits only from files the AI tools themselves keep on your Mac. It
 | Tool | Where Komori reads it | Status |
 |---|---|---|
 | Claude Code | The status line Claude Code passes to a small script in `~/.claude/settings.json` (Komori asks before adding it) | Tested |
-| ChatGPT / Codex | `rate_limits` in Codex CLI session logs (`~/.codex/sessions`). The ChatGPT app itself has no such file | Untested |
-| Antigravity, Cursor, Gemini and others | No public source of limits on the Mac, so they are not shown | Not supported yet |
+| Claude Mac app | `plan-usage-history.json` the app keeps in `~/Library/Application Support/Claude`. Percentages only, no reset times | Untested |
+| ChatGPT / Codex | `rate_limits` in Codex session logs (`~/.codex/sessions`). The Codex CLI, Codex in the ChatGPT Mac app and the IDE extension all write there. These are Codex limits; ordinary ChatGPT chats have no such file | Untested |
+| Antigravity CLI (`agy`) | The official [status line](https://antigravity.google/docs/cli/statusline) agy passes to a small script in `~/.gemini/antigravity-cli/settings.json` (Komori asks before adding it). Gemini and Claude/GPT quotas are shown as one row, whichever has less left | Untested |
+| Antigravity app and IDE | No file and no status line with limits. The only way in is the app's private local server or Google's servers with your sign-in, which Google doesn't allow for third-party apps | Not supported |
+| Gemini CLI | Shows quota in `/stats`, but doesn't save it anywhere. The numbers are only on Google's servers, behind your sign-in token | Not supported |
+| Cursor | Nothing about usage is kept on the Mac, and the Cursor CLI status line has no limits. The numbers are only on cursor.com, behind your sign-in | Not supported |
 
-If you use Codex, Antigravity, Cursor or another agent and the numbers look wrong or missing, please say so in an issue with Report a Bug.
+If you use one of these tools and the numbers look wrong or missing, please say so in an issue with Report a Bug.
 
 ## Install
 

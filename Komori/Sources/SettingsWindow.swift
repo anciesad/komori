@@ -200,10 +200,13 @@ struct SettingsView: View {
     case .limits:
       SwiftUI.Section {
         Toggle(isOn: $p.limitsClaude) { Text("Claude"); Text(L("из приложения Claude для Mac, только чтение")) }
-        Toggle(isOn: $p.limitsChatGPT) { Text("ChatGPT"); Text(L("из журналов Codex, только чтение")) }
+        Toggle(isOn: $p.limitsChatGPT) { Text("ChatGPT"); Text(L("из журналов Codex: CLI, приложение и расширение, только чтение")) }
       }
       SwiftUI.Section {
-        ClaudeCodeConnectRow()
+        StatusLineConnectRow(hook: .claude)
+        if StatusLineHook.antigravity.installed || StatusLineHook.antigravity.connected {
+          StatusLineConnectRow(hook: .antigravity)
+        }
       } header: { Text(L("Читать лимиты")) } footer: {
         Text(L("Показываем только установленных агентов. Komori ничего не отправляет и никуда не входит.")).foregroundStyle(.secondary)
       }

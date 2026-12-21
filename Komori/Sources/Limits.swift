@@ -1,4 +1,5 @@
 import AppKit
+import KomoriCore
 import Observation
 import SwiftUI
 
@@ -66,12 +67,15 @@ struct LimitAgent: Identifiable, Equatable {
   static func == (a: LimitAgent, b: LimitAgent) -> Bool { a.id == b.id && a.windows == b.windows && a.name == b.name }
 }
 
-/// AI limits: where the data actually comes from.
-/// • ChatGPT / Codex: from Codex CLI logs (~/.codex/sessions), which store rate_limits after every reply:
-///   windows with length in minutes, percentage and reset time. No network, no keys; fresh while Codex is in use.
-/// • Claude: only the Claude app's local file (plan-usage-history.json). Claude tokens and claude.ai sign-in
-///   are not used by Komori: Anthropic's terms forbid third-party apps from using Claude.ai sign-in and subscription tokens.
-/// • Cursor, Antigravity: there is no public way to get the limits, so they aren't shown for now.
+/// AI limits: where the data actually comes from. Only files the tools themselves write on this Mac: no network, no tokens.
+/// • ChatGPT / Codex: Codex session logs ($CODEX_HOME/sessions, default ~/.codex/sessions), written by the Codex CLI,
+///   Codex in the ChatGPT Mac app (the Codex app merged into it in July 2026) and the IDE extension. They store rate_limits after every reply: window length, percentage, reset time.
+/// • Claude: the Claude Code status line (live, with reset times) or the Claude app's plan-usage-history.json.
+///   Claude tokens and claude.ai sign-in are not used: Anthropic's terms forbid third-party apps from using them.
+/// • Antigravity: the official Antigravity CLI (agy) status line, which includes quota with reset times.
+/// • Not shown (Dec 21 research, see README): the Antigravity desktop app and IDE, Gemini CLI and Cursor keep no limits
+///   on disk and have no status line with them; their numbers are only behind the vendor's servers with the user's
+///   sign-in token, which Komori doesn't touch.
 @Observable
 final class LimitsStore {
   static let shared = LimitsStore()
@@ -101,10 +105,13 @@ final class LimitsStore {
     loading = true
     Task { @MainActor in
       let want = (claude: Prefs.shared.limitsClaude, chatgpt: Prefs.shared.limitsChatGPT)
-      let statusURL = ClaudeStatusLine.shared.connected ? ClaudeStatusLine.shared.dataURL : nil
+      let statusURL = StatusLineHook.claude.connected ? StatusLineHook.claude.dataURL : nil
+      let agyURL = StatusLineHook.antigravity.connected ? StatusLineHook.antigravity.dataURL : nil
       let list = await Task.detached(priority: .utility) { () -> [LimitAgent] in
         // Signing in to claude.ai from Komori is postponed (Alex, Dec 18: account risk). Claude data comes from the Claude app's file.
-        [want.chatgpt ? Self.codex() : nil, want.claude ? Self.claudeBest(statusURL: statusURL) : nil].compactMap { $0 }
+        [want.chatgpt ? Self.codex() : nil,
+         want.claude ? Self.claudeBest(statusURL: statusURL) : nil,
+         agyURL.flatMap { StatusLineHook.antigravityAgent(dataURL: $0) }].compactMap { $0 }
       }.value
       self.claudeConnected = true
       self.loading = false
@@ -149,51 +156,43 @@ final class LimitsStore {
 
   nonisolated static func codex() -> LimitAgent? {
     let fm = FileManager.default
-    let root = fm.homeDirectoryForCurrentUser.appendingPathComponent(".codex/sessions")
-    // The newest log: year/month/day folders, take the last ones by name.
-    func newest(_ dir: URL, depth: Int) -> URL? {
-      guard let items = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey]) else { return nil }
+    let root = codexHome().appendingPathComponent("sessions")
+    // Newest logs first: year/month/day folders by name, then files by date. A fresh session has no
+    // rate_limits until its first reply, so look through a few of the newest files.
+    func newest(_ dir: URL, depth: Int, into out: inout [URL]) {
+      guard out.count < 6, let items = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey]) else { return }
       if depth == 0 {
-        return items.filter { $0.pathExtension == "jsonl" }.max {
-          ((try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast)
-            < ((try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast)
-        }
+        func date(_ u: URL) -> Date { (try? u.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast }
+        out += items.filter { $0.pathExtension == "jsonl" }.sorted { date($0) > date($1) }.prefix(6 - out.count)
+        return
       }
       for d in items.filter({ $0.hasDirectoryPath }).sorted(by: { $0.lastPathComponent > $1.lastPathComponent }) {
-        if let f = newest(d, depth: depth - 1) { return f }
+        newest(d, depth: depth - 1, into: &out)
+        if out.count >= 6 { return }
       }
-      return nil
     }
-    guard let file = newest(root, depth: 3), let h = try? FileHandle(forReadingFrom: file) else { return nil }
-    defer { try? h.close() }
-    let size = (try? h.seekToEnd()) ?? 0
-    try? h.seek(toOffset: size > 400_000 ? size - 400_000 : 0)
-    guard let data = try? h.readToEnd(), let text = String(data: data, encoding: .utf8) else { return nil }
-    for line in text.split(separator: "\n").reversed() where line.contains("\"rate_limits\"") {
-      guard let j = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else { continue }
-      func find(_ o: Any) -> [String: Any]? {
-        if let d = o as? [String: Any] {
-          if let r = d["rate_limits"] as? [String: Any] { return r }
-          for v in d.values { if let r = find(v) { return r } }
-        }
-        return nil
-      }
-      guard let rl = find(j) else { continue }
-      var windows: [LimitWindow] = []
-      for k in ["primary", "secondary"] {
-        guard let w = rl[k] as? [String: Any], let used = (w["used_percent"] as? NSNumber)?.doubleValue,
-              let mins = (w["window_minutes"] as? NSNumber)?.intValue else { continue }
-        var reset = (w["resets_at"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue) }
-        var rem = max(0, min(1, 1 - used / 100))
-        // The window has already reset and Codex hasn't run since, so it is full again.
-        if let r = reset, r < Date() { rem = 1; reset = nil }
-        windows.append(LimitWindow(minutes: mins, remaining: rem, resetsAt: reset))
-      }
-      guard !windows.isEmpty else { return nil }
+    var files: [URL] = []
+    newest(root, depth: 3, into: &files)
+    for file in files {
+      guard let h = try? FileHandle(forReadingFrom: file) else { continue }
+      defer { try? h.close() }
+      let size = (try? h.seekToEnd()) ?? 0
+      try? h.seek(toOffset: size > 400_000 ? size - 400_000 : 0)
+      guard let data = try? h.readToEnd(), let text = String(data: data, encoding: .utf8),
+            let parsed = CodexLimits.newest(in: text) else { continue }
       return LimitAgent(id: "chatgpt", name: "ChatGPT", logo: "openai-icon", brand: NSColor(hex: "#10A37F") ?? .systemGreen,
-                        windows: windows, url: URL(string: "https://chatgpt.com/codex"))
+                        windows: parsed.map { LimitWindow(minutes: $0.minutes, remaining: $0.remaining, resetsAt: $0.resetsAt) },
+                        url: URL(string: "https://chatgpt.com/codex/settings/usage"))
     }
     return nil
+  }
+
+  /// $CODEX_HOME if Komori was started with it (or it is set for GUI apps with launchctl setenv), otherwise ~/.codex.
+  nonisolated static func codexHome() -> URL {
+    if let v = ProcessInfo.processInfo.environment["CODEX_HOME"], !v.isEmpty {
+      return URL(fileURLWithPath: (v as NSString).expandingTildeInPath, isDirectory: true)
+    }
+    return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex")
   }
 
   // MARK: Claude
@@ -268,7 +267,7 @@ final class LimitsStore {
   /// Claude: from the Claude Code status line (live, with reset times) if it is connected and newer than the Claude app file.
   nonisolated static func claudeBest(statusURL: URL?) -> LimitAgent? {
     let desk = claudeDesktop()
-    guard let statusURL, let (live, at) = ClaudeStatusLine.agent(dataURL: statusURL) else { return desk }
+    guard let statusURL, let (live, at) = StatusLineHook.claudeAgent(dataURL: statusURL) else { return desk }
     let deskURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Claude/plan-usage-history.json")
     let deskAt = (try? deskURL.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
     return at >= deskAt || desk == nil ? live : desk
@@ -426,7 +425,7 @@ struct LimitsPage: View {
         if agents.isEmpty {
           VStack(spacing: 4) {
             Text(L("Нет данных о лимитах")).font(DS.Typo.row)
-            Text(L("Лимиты появятся, когда поработаешь в Claude или Codex."))
+            Text(L("Лимиты появятся, когда поработаешь в Claude, Codex или Antigravity CLI."))
               .font(.system(size: 12)).foregroundStyle(DS.Ink.secondary).multilineTextAlignment(.center)
           }
           .padding(.horizontal, 16)

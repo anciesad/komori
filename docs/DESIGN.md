@@ -203,7 +203,7 @@ The interface is English by default and Russian optionally. Wrap every visible s
 
 The views take their colours, fonts and motion from the tokens. Some sizes and opacities are still written as numbers in views where they are one-off layout values (an icon's exact size, a bar's height); when one of them turns out to be shared, move it into `DS`. These few places step outside the tokens on purpose:
 
-- **Brand colours.** Claude, OpenAI and other services keep their own colours on their logos and marks (`Limits.swift`, `ClaudeStatusLine.swift`). Logo colours that are too dark or too light are lifted to light grey so they show on black.
+- **Brand colours.** Claude, OpenAI and other services keep their own colours on their logos and marks (`Limits.swift`, `StatusLineHooks.swift`). Logo colours that are too dark or too light are lifted to light grey so they show on black.
 - **Content colours.** Calendar colours, colours picked with the eyedropper, Figma layer colours and coin logos are the user's or the source's colours, shown as they are.
 - **The transparency checkerboard** behind a transparent PNG uses its own light grey.
 - **Fade masks.** Gradients appear only as alpha masks that fade the edges of scrolling text and lists. They are never visible as colour.

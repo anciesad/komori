@@ -98,7 +98,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         LimitsStore.shared.demo = n == 0 ? nil : LimitsStore.demoAgents(n)
         LimitsStore.shared.refresh()
       case let c where c.hasPrefix("lang "): Prefs.shared.language = String(c.dropFirst(5))
-      case "ccconnect": komoriLog("ccconnect: \(ClaudeStatusLine.shared.connect() ?? "ok")"); LimitsStore.shared.refresh()
+      case "ccconnect": komoriLog("ccconnect: \(StatusLineHook.claude.connect() ?? "ok")"); LimitsStore.shared.refresh()
+      case "agyconnect": komoriLog("agyconnect: \(StatusLineHook.antigravity.connect() ?? "ok")"); LimitsStore.shared.refresh()
+      case "agydisconnect": komoriLog("agydisconnect: \(StatusLineHook.antigravity.disconnect() ?? "ok")"); LimitsStore.shared.refresh()
       case "page8": if island.model.s.expanded { island.model.setPage(.translator) } else { island.expand(page: .translator) }
       case "trtype": TabTranslator.shared.input = "The weather is lovely today, let's go for a walk along the river."
       case "lyricson": Prefs.shared.lyrics = true
