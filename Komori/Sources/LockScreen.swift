@@ -2,7 +2,7 @@ import AppKit
 
 /// The island on the lock screen (approach seen in other notch utilities, own implementation):
 /// a separate WindowServer space at the "notification centre on the screen lock" level: windows in it show above the lock screen.
-/// Private SkyLight API: if the functions are missing, quietly do nothing. Enabled in settings, off by default.
+/// Private SkyLight API: if the functions are missing, quietly do nothing. A setting, on by default.
 ///
 /// The first version asked for level Int32.max, read the space id as 64 bits (SkyLight returns 32) and only added
 /// the window to the space without taking it out of its own: on macOS 27 nothing showed on the lock screen.

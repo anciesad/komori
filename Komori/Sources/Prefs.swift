@@ -82,7 +82,7 @@ final class Prefs {
     noNotchScreens = d.string(forKey: "p.noNotch") ?? "Рисовать нотч 185×32"
     openTab = d.string(forKey: "p.openTab") ?? "Последнюю"
     hideFromCapture = b("p.hideCapture", false)
-    lockScreen = b("p.lockScreen", false)
+    lockScreen = b("p.lockScreen", true)
     heightNotch = d.object(forKey: "p.heightNotch") as? Int ?? 0
     heightPlain = d.object(forKey: "p.heightPlain") as? Int ?? 32
     catchFigma = b("p.catchFigma", true)
