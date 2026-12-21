@@ -73,6 +73,7 @@ final class NowPlaying {
 
   @ObservationIgnored private var process: Process?
   @ObservationIgnored private var stdin: FileHandle?
+  @ObservationIgnored private var lingerTimer: Timer?
   @ObservationIgnored private var buffer = Data()
   @ObservationIgnored private var optimisticUntil = Date.distantPast
   @ObservationIgnored private var artCache: [String: NSImage] = [:]
@@ -177,7 +178,10 @@ final class NowPlaying {
 
   func start() {
     // Every half second: is it time to remove the compact view after a pause.
-    Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.tick() }
+    // start() runs again whenever the bridge restarts, so the timer is made only once.
+    if lingerTimer == nil {
+      lingerTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.tick() }
+    }
     guard process == nil else { return }
     guard let script = Res.url("bridge.pl"), let lib = Res.url("libKomoriMediaBridge.dylib") else {
       NSLog("Komori: bridge.pl or libKomoriMediaBridge.dylib is missing")
