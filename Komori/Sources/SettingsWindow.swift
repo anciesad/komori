@@ -1,3 +1,4 @@
+import EventKit
 import AppKit
 import SwiftUI
 
@@ -57,7 +58,7 @@ struct SettingsRoot: View {
   @State private var hit: String?
 
   /// Grouped like System Settings: the app, the island's tabs in the island's order, then keys and permissions.
-  private static let groups: [[SettingsView.Section]] = [[.general], [.music, .shelf, .limits], [.keys, .permissions]]
+  private static let groups: [[SettingsView.Section]] = [[.general, .banners], [.music, .shelf, .timer, .calendar, .limits, .translate], [.keys, .permissions]]
   private static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
 
   var body: some View {
@@ -209,11 +210,16 @@ struct SectionHero: View {
 
 struct SettingsView: View {
   enum Section: String, CaseIterable, Identifiable {
-    case general = "Основные", shelf = "Полка", music = "Плеер", limits = "Лимиты", keys = "Клавиши", permissions = "Разрешения"
+    case general = "Основные", banners = "Баннеры", shelf = "Полка", music = "Плеер", timer = "Таймер", calendar = "Календарь"
+    case limits = "Лимиты", translate = "Перевод", keys = "Клавиши", permissions = "Разрешения"
     var id: String { rawValue }
     var symbol: String {
       switch self {
       case .general: "gearshape.fill"
+      case .banners: "bell.badge.fill"
+      case .timer: "timer"
+      case .calendar: "calendar"
+      case .translate: "character.bubble.fill"
       case .shelf: "tray.fill"
       case .music: "music.note"
       case .limits: "sparkles"
@@ -224,6 +230,10 @@ struct SettingsView: View {
     var tint: Color {
       switch self {
       case .general: .gray
+      case .banners: .red
+      case .timer: .orange
+      case .calendar: .red
+      case .translate: .cyan
       case .shelf: .blue
       case .music: .pink
       case .limits: .orange
@@ -234,6 +244,10 @@ struct SettingsView: View {
     var blurb: String {
       switch self {
       case .general: "Язык, запуск, обновления и то, как ведёт себя остров."
+      case .banners: "Какие события показывать в вырезе. Выключенное не появится."
+      case .timer: "С чего начинается таймер, чем он заканчивается и что делает таймер сна."
+      case .calendar: "Какие календари показывать в острове и с какого дня начинается неделя."
+      case .translate: "Перевод выделенного по ⌃⌥T: на какой язык и что показывать под переводом."
       case .shelf: "Что попадает на полку и сколько там лежит."
       case .music: "Плеер в вырезе: эквалайзер и текст песни."
       case .limits: "Сколько осталось у Claude и ChatGPT, прямо в острове."
@@ -248,7 +262,6 @@ struct SettingsView: View {
         [("Язык", nil), ("Запускать при входе", nil), ("Экран без выреза", nil),
          ("Проверять обновления автоматически", "Обновления"), ("Версия", "Обновления"),
          ("Сообщить об ошибке…", "Ошибка или идея"), ("Скопировать диагностику", "Ошибка или идея"),
-         ("Варианты слов", "Перевод"),
          ("На экране с вырезом", "Высота острова"), ("На экране без выреза", "Высота острова"),
          ("Скрывать на скриншотах и записи экрана", "Видимость"), ("Показывать на экране блокировки", "Видимость"),
          ("Открывать наведением", "Остров"), ("Задержка наведения", "Остров"), ("Какую вкладку открывать", "Остров"),
@@ -259,6 +272,14 @@ struct SettingsView: View {
          ("Хранить", nil), ("Копирование и пипетка", nil), ("Файлы", nil), ("Придумывать имена скриншотам", nil)]
       case .music:
         [("Живой эквалайзер", nil), ("Текст песни в плеере", nil)]
+      case .banners:
+        BannerRow.all.map { ($0.title, $0.group) }
+      case .timer:
+        [("Длительность по умолчанию", nil), ("Звук в конце", nil), ("Усыплять Mac", "Таймер сна")]
+      case .calendar:
+        [("Показывать календари", nil), ("Напоминания", nil), ("Первый день недели", nil)]
+      case .translate:
+        [("Переводить на", nil), ("Варианты слов", nil)]
       case .limits:
         [("Claude", nil), ("ChatGPT", nil), ("Claude Code", "Читать лимиты"), ("Antigravity", "Читать лимиты")]
       case .keys:
@@ -308,9 +329,6 @@ struct SettingsView: View {
         Text(L("Откроет форму на GitHub с версией, macOS и разрешениями. Диагностика: последние строки журнала без текста в кавычках, путей и адресов. Её можно приложить к отчёту."))
           .multilineTextAlignment(.leading).padding(.horizontal, 10).frame(maxWidth: .infinity, alignment: .leading)
           .font(.caption).foregroundStyle(.secondary)
-      }
-      SwiftUI.Section(L("Перевод")) {
-        DictStatusRow()
       }
       SwiftUI.Section(L("Высота острова")) {
         Picker(L("На экране с вырезом"), selection: $p.heightNotch) {
@@ -369,6 +387,36 @@ struct SettingsView: View {
         } label: { Text(L("Файлы")); Text(L("скриншоты, экспорт из Figma, Загрузки, перетащенное")) }
         Toggle(isOn: $p.aiNames) { Text(L("Придумывать имена скриншотам")); Text(L("на устройстве, по тексту на картинке")) }
       }
+    case .banners:
+      ForEach(BannerRow.groups, id: \.self) { g in
+        SwiftUI.Section(L(g)) {
+          ForEach(BannerRow.all.filter { $0.group == g }) { r in
+            Toggle(isOn: Binding(get: { p.banner(r.kind) }, set: { p.setBanner(r.kind, $0) })) {
+              Text(L(r.title))
+              if let n = r.note { Text(L(n)) }
+            }
+          }
+        }
+      }
+    case .timer:
+      SwiftUI.Section {
+        Picker(L("Длительность по умолчанию"), selection: $p.timerMinutes) {
+          ForEach([1, 5, 10, 15, 25, 30, 45, 60], id: \.self) { Text(L("%d мин", $0)).tag($0) }
+        }
+        Picker(L("Звук в конце"), selection: $p.timerSound) {
+          Text(L("Без звука")).tag("")
+          Divider()
+          ForEach(Self.sounds, id: \.self) { Text($0).tag($0) }
+        }
+        .onChange(of: p.timerSound) { _, n in if !n.isEmpty { NSSound(named: n)?.play() } }
+      }
+      SwiftUI.Section(L("Таймер сна")) {
+        Toggle(isOn: $p.sleepMac) { Text(L("Усыплять Mac")); Text(L("после паузы музыки, иначе только пауза")) }
+      }
+    case .calendar:
+      CalendarRows(p: p)
+    case .translate:
+      TranslateRows()
     case .music:
       SwiftUI.Section {
         Toggle(isOn: $p.liveEq) { Text(L("Живой эквалайзер")); Text(L("волна в такт звуку, нужна запись звука")) }
@@ -437,6 +485,13 @@ struct SettingsView: View {
     }
   }
 
+  /// System alert sounds for the timer, as in Sound settings.
+  static let sounds: [String] = {
+    let dir = URL(fileURLWithPath: "/System/Library/Sounds")
+    let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
+    return names.filter { $0.hasSuffix(".aiff") }.map { String($0.dropLast(5)) }.sorted()
+  }()
+
   static let keys: [(String, String)] = [
     ("1 – 4", L("Плеер, полка, таймер, календарь")), ("5 – 7", L("Виджеты, лимиты, перевод")), ("[ ]", L("Соседняя вкладка")), ("Space", L("Пауза или быстрый просмотр")),
     ("⌘C", L("Скопировать строку")), ("⇧⌘C", L("Скопировать текст")), ("⌫", L("Удалить строку")),
@@ -444,6 +499,94 @@ struct SettingsView: View {
   ]
 }
 
+
+/// Settings → Banners: one switch per event the island shows in the notch.
+struct BannerRow: Identifiable {
+  let kind: Prefs.Banner
+  let title: String
+  var note: String?
+  let group: String
+  var id: String { kind.rawValue }
+  static let groups = ["Звук и экран", "Клавиатура", "Устройства", "Остальное"]
+  static let all: [BannerRow] = [
+    BannerRow(kind: .volume, title: "Громкость", note: "выключено: снова системный индикатор", group: "Звук и экран"),
+    BannerRow(kind: .brightness, title: "Яркость", note: "выключено: снова системный индикатор", group: "Звук и экран"),
+    BannerRow(kind: .keyboard, title: "Подсветка клавиатуры", group: "Звук и экран"),
+    BannerRow(kind: .layout, title: "Раскладка", group: "Клавиатура"),
+    BannerRow(kind: .caps, title: "Caps Lock", group: "Клавиатура"),
+    BannerRow(kind: .charging, title: "Зарядка", note: "подключили или отключили питание", group: "Устройства"),
+    BannerRow(kind: .airpods, title: "AirPods", note: "подключились, с зарядом", group: "Устройства"),
+    BannerRow(kind: .airdrop, title: "AirDrop", note: "файл отправлен", group: "Устройства"),
+    BannerRow(kind: .focus, title: "Фокусирование", note: "режим включился или выключился", group: "Остальное"),
+    BannerRow(kind: .microphone, title: "Микрофон", note: "какое приложение начало слушать", group: "Остальное"),
+    BannerRow(kind: .limits, title: "Лимиты", note: "заканчиваются или обновились", group: "Остальное"),
+  ]
+}
+
+/// Settings → Calendar: which calendars the island shows, reminders, the first weekday.
+private struct CalendarRows: View {
+  @Bindable var p: Prefs
+  @State private var cals: [EKCalendar] = []
+  private let store = CalendarStore.shared
+  var body: some View {
+    SwiftUI.Section {
+      Toggle(isOn: $p.reminders) { Text(L("Напоминания")); Text(L("в днях календаря, с галочкой")) }
+      Picker(L("Первый день недели"), selection: $p.weekStart) {
+        Text(L("Понедельник")).tag(2)
+        Text(L("Воскресенье")).tag(1)
+        Text(L("Как в системе")).tag(0)
+      }
+    }
+    SwiftUI.Section {
+      if cals.isEmpty {
+        LabeledContent {
+          Button(L("Разрешить")) { store.allow(); DispatchQueue.main.asyncAfter(deadline: .now() + 1) { cals = store.eventCalendars() } }
+        } label: {
+          Text(L("Нет доступа к календарям")); Text(L("разрешите, чтобы выбрать календари"))
+        }
+      }
+      ForEach(cals, id: \.calendarIdentifier) { c in
+        Toggle(isOn: Binding(get: { !p.calendarsHidden.contains(c.calendarIdentifier) },
+                             set: { on in if on { p.calendarsHidden.remove(c.calendarIdentifier) } else { p.calendarsHidden.insert(c.calendarIdentifier) } })) {
+          HStack(spacing: 8) {
+            Circle().fill(Color(nsColor: c.color ?? .gray)).frame(width: 10, height: 10)
+            VStack(alignment: .leading, spacing: 1) {
+              Text(c.title)
+              Text(c.source.title).font(.caption).foregroundStyle(.secondary)
+            }
+          }
+        }
+      }
+    } header: { Text(L("Показывать календари")) }
+    .onAppear { cals = store.eventCalendars() }
+  }
+}
+
+/// Settings → Translate: the target language (the same one the header menu in the island sets) and word options.
+private struct TranslateRows: View {
+  @Bindable private var tr = Translator.shared
+  /// The target as listed: the default comes from the system locale (ru-AM), the list has plain "ru".
+  private var current: String {
+    let id = tr.to.minimalIdentifier
+    if tr.targets.contains(where: { $0.minimalIdentifier == id }) { return id }
+    return tr.targets.first { $0.languageCode == tr.to.languageCode }?.minimalIdentifier ?? id
+  }
+  var body: some View {
+    SwiftUI.Section {
+      Picker(L("Переводить на"), selection: Binding(get: { current }, set: { tr.to = Locale.Language(identifier: $0) })) {
+        if !tr.targets.contains(where: { $0.minimalIdentifier == current }) {
+          Text(Translator.name(tr.to)).tag(current)
+        }
+        ForEach(tr.targets, id: \.minimalIdentifier) { Text(Translator.name($0)).tag($0.minimalIdentifier) }
+      }
+      DictStatusRow()
+    } footer: {
+      Text(L("Если текст уже на этом языке, переводим на английский. Язык можно сменить и в самом острове."))
+        .font(.caption).foregroundStyle(.secondary)
+        .multilineTextAlignment(.leading).padding(.horizontal, 10).frame(maxWidth: .infinity, alignment: .leading)
+    }
+  }
+}
 
 /// "Word options": whether a bilingual dictionary is enabled first in Dictionary (sense chips in the Translate tab).
 private struct DictStatusRow: View {

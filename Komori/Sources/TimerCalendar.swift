@@ -28,7 +28,7 @@ enum SleepAction {
     DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
       NowPlaying.shared.pause()
       if playing { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { out.setVolume(start) } }
-      sleepMac()
+      if Prefs.shared.sleepMac { sleepMac() } else { komoriLog("sleep timer: Mac sleep is off in Settings") }
     }
   }
 
@@ -90,7 +90,7 @@ final class TimerStore {
   var editing = false
   var customMin = 10
   /// Half dial on the empty page: the selected minutes 1…60 (Figma 172:22302).
-  var dialMin = 30
+  var dialMin = Prefs.shared.timerMinutes
   /// The knob is dragged along the outline: while dragging, the gesture also works over the middle of the panel.
   var dialDragging = false
   /// "Sleep timer": when the timer reaches zero, pause the music (Alex, Dec 17).
@@ -144,7 +144,7 @@ final class TimerStore {
       end = nil
       doneAt = Date()
       // A Sleep timer has no sound: a quiet fade and sleep (Alex, Dec 17).
-      if !sleep { NSSound(named: "Glass")?.play() }
+      if !sleep, !Prefs.shared.timerSound.isEmpty { NSSound(named: Prefs.shared.timerSound)?.play() }
       komoriLog("timer: done")
       if sleep { SleepAction.fire("timer") }
     }
@@ -809,7 +809,7 @@ final class CalendarStore {
   }
 
   func refreshReminders() {
-    guard remindersAccess, let a = grid.first, let b = cal.date(byAdding: .day, value: 1, to: grid.last!) else { reminders = [:]; return }
+    guard remindersAccess, Prefs.shared.reminders, let a = grid.first, let b = cal.date(byAdding: .day, value: 1, to: grid.last!) else { reminders = [:]; return }
     let c = cal
     let today = c.startOfDay(for: Date())
     // Incomplete ones in the grid, plus all overdue ones and those completed today (so the checkmark doesn't vanish at once).
@@ -877,7 +877,7 @@ final class CalendarStore {
     guard access, let e = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: d)) else { return [] }
     let s = cal.startOfDay(for: d)
     // Things that take the whole day (all-day or the middle of a multi-day event) go first, then by time.
-    return ek.events(matching: ek.predicateForEvents(withStart: s, end: e, calendars: nil))
+    return shownEvents(s, e)
       .sorted { (whole($0, s) ? 0 : 1, $0.startDate) < (whole($1, s) ? 0 : 1, $1.startDate) }
   }
 
@@ -888,7 +888,7 @@ final class CalendarStore {
     let now = Date()
     let s = cal.startOfDay(for: now)
     guard access, let e = cal.date(byAdding: .day, value: days, to: s) else { return [] }
-    return ek.events(matching: ek.predicateForEvents(withStart: s, end: e, calendars: nil))
+    return shownEvents(s, e)
       .filter { $0.endDate > now }
       .sorted { (max($0.startDate, s), $0.isAllDay ? 0 : 1) < (max($1.startDate, s), $1.isAllDay ? 0 : 1) }
   }
@@ -1000,7 +1000,27 @@ final class CalendarStore {
     if rem != remindersAccess { remindersAccess = rem; if rem { refreshReminders() } }
   }
 
-  private var cal: Calendar { var c = Calendar(identifier: .gregorian); c.locale = Lang.locale; c.firstWeekday = 2; return c }
+  private var cal: Calendar {
+    var c = Calendar(identifier: .gregorian); c.locale = Lang.locale
+    let w = Prefs.shared.weekStart
+    c.firstWeekday = w == 0 ? Calendar.current.firstWeekday : w
+    return c
+  }
+  var firstWeekday: Int { cal.firstWeekday }
+
+  /// Event calendars for Settings: every one, with its colour.
+  func eventCalendars() -> [EKCalendar] {
+    guard access else { return [] }
+    return ek.calendars(for: .event).sorted { ($0.source.title, $0.title) < ($1.source.title, $1.title) }
+  }
+
+  /// Events from the calendars shown in Settings. All hidden: none (EventKit reads an empty list as "all").
+  private func shownEvents(_ s: Date, _ e: Date) -> [EKEvent] {
+    let hidden = Prefs.shared.calendarsHidden
+    let cals: [EKCalendar]? = hidden.isEmpty ? nil : ek.calendars(for: .event).filter { !hidden.contains($0.calendarIdentifier) }
+    if cals?.isEmpty == true { return [] }
+    return ek.events(matching: ek.predicateForEvents(withStart: s, end: e, calendars: cals))
+  }
 
   var monthStart: Date {
     let c = cal
@@ -1014,11 +1034,11 @@ final class CalendarStore {
     return f.string(from: monthStart).capitalized + y
   }
 
-  /// Grid days (Mon…Sun), with the tails of the neighbouring months.
+  /// Grid days (from the first weekday in Settings), with the tails of the neighbouring months.
   var grid: [Date] {
     let c = cal
     let first = monthStart
-    let wd = (c.component(.weekday, from: first) + 5) % 7 // Mon = 0
+    let wd = (c.component(.weekday, from: first) - c.firstWeekday + 7) % 7 // first column = 0
     let start = c.date(byAdding: .day, value: -wd, to: first)!
     let days = c.range(of: .day, in: .month, for: first)!.count
     let rows = Int(ceil(Double(wd + days) / 7))
@@ -1055,7 +1075,7 @@ final class CalendarStore {
     let g = grid
     guard let a = g.first, let b = cal.date(byAdding: .day, value: 1, to: g.last!) else { return }
     var d: [Int: [Color]] = [:]
-    for e in ek.events(matching: ek.predicateForEvents(withStart: a, end: b, calendars: nil)) {
+    for e in shownEvents(a, b) {
       let col = Color(nsColor: e.calendar.color ?? .white)
       // Multi-day events: a dot on every day they span.
       var day = max(cal.startOfDay(for: e.startDate), a)
@@ -1070,7 +1090,7 @@ final class CalendarStore {
     dots = d
     refreshReminders()
     let now = Date()
-    next = ek.events(matching: ek.predicateForEvents(withStart: now.addingTimeInterval(-15 * 60), end: now.addingTimeInterval(24 * 3600), calendars: nil))
+    next = shownEvents(now.addingTimeInterval(-15 * 60), now.addingTimeInterval(24 * 3600))
       .filter { !$0.isAllDay && $0.endDate > now }
       .sorted { $0.startDate < $1.startDate }
       .first
@@ -1188,7 +1208,10 @@ struct CalendarPage: View {
 private struct Weekdays: View {
   var body: some View {
     HStack(spacing: CalendarPage.gap) {
-      ForEach([L("пн"), L("вт"), L("ср"), L("чт"), L("пт"), L("сб"), L("вс")], id: \.self) {
+      // Sunday-first order, rotated to the first weekday from Settings.
+      let names = [L("вс"), L("пн"), L("вт"), L("ср"), L("чт"), L("пт"), L("сб")]
+      let f = CalendarStore.shared.firstWeekday - 1
+      ForEach(Array(names[f...] + names[..<f]), id: \.self) {
         Text($0).font(DS.Typo.meta).foregroundStyle(DS.Ink.tertiary).frame(maxWidth: .infinity)
       }
     }
@@ -1335,7 +1358,7 @@ struct DayList: View {
           if !today { Text(st.dayTitle(day)).foregroundStyle(.white.opacity(0.3)) }
           Spacer(minLength: 0)
           // Reminders are a separate macOS permission: offer them here, where they would be listed.
-          if st.access, !st.remindersAccess {
+          if st.access, !st.remindersAccess, Prefs.shared.reminders {
             Button { model.holdOpen(); st.allowReminders() } label: {
               Text(L("Напоминания")).font(DS.Typo.labelStrong).padding(.horizontal, 10).frame(height: 26)
                 .background(RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous).fill(DS.Fill.tonal))

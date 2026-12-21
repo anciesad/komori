@@ -56,6 +56,9 @@ final class MediaKeys {
     guard [soundUp, soundDown, brightUp, brightDown, mute, lightUp, lightDown, lightToggle].contains(code) else { return false }
     // No keyboard backlight (or no private API): hand the key to the system.
     if [lightUp, lightDown, lightToggle].contains(code) && KeyboardLight.level == nil { return false }
+    // Its banner is off in Settings: hand the key to the system, so the macOS OSD shows instead of nothing.
+    let pref: Prefs.Banner = [soundUp, soundDown, mute].contains(code) ? .volume : [brightUp, brightDown].contains(code) ? .brightness : .keyboard
+    if !Prefs.shared.banner(pref) { return false }
     guard down else { return true }
     // ⌥⇧: fine step, as in macOS.
     let fine = e.modifierFlags.contains(.option) && e.modifierFlags.contains(.shift)

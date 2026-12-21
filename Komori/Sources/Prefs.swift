@@ -60,6 +60,30 @@ final class Prefs {
 
   var onboarded: Bool { didSet { d.set(onboarded, forKey: "p.onboarded") } }
 
+  // Banners: each event in the notch can be turned off on its own (Alex, Dec 21).
+  enum Banner: String, CaseIterable, Identifiable {
+    case volume, brightness, keyboard, layout, caps, charging, airpods, airdrop, focus, microphone, limits
+    var id: String { rawValue }
+  }
+  private(set) var bannersOff: Set<String> { didSet { d.set(Array(bannersOff).sorted(), forKey: "p.bannersOff") } }
+  func banner(_ b: Banner) -> Bool { !bannersOff.contains(b.rawValue) }
+  func setBanner(_ b: Banner, _ on: Bool) { if on { bannersOff.remove(b.rawValue) } else { bannersOff.insert(b.rawValue) } }
+
+  // Calendar
+  /// Event calendars not shown in the island (EKCalendar identifiers).
+  var calendarsHidden: Set<String> { didSet { d.set(Array(calendarsHidden).sorted(), forKey: "p.calHidden"); CalendarStore.shared.refresh() } }
+  var reminders: Bool { didSet { d.set(reminders, forKey: "p.reminders"); CalendarStore.shared.refreshReminders() } }
+  /// First day of the week, Calendar.firstWeekday: 2 Monday, 1 Sunday, 0 as in the system.
+  var weekStart: Int { didSet { d.set(weekStart, forKey: "p.weekStart"); CalendarStore.shared.refresh() } }
+
+  // Timer
+  /// Minutes the empty timer dial starts at.
+  var timerMinutes: Int { didSet { d.set(timerMinutes, forKey: "p.timerMinutes"); if !TimerStore.shared.active { TimerStore.shared.dialMin = timerMinutes } } }
+  /// System sound at the end, "" for none.
+  var timerSound: String { didSet { d.set(timerSound, forKey: "p.timerSound") } }
+  /// Sleep timer: also put the Mac to sleep after pausing the music.
+  var sleepMac: Bool { didSet { d.set(sleepMac, forKey: "p.sleepMac") } }
+
   @ObservationIgnored var onScreensChange: (() -> Void)?
 
   var launchAtLogin: Bool {
@@ -101,6 +125,13 @@ final class Prefs {
     liveEq = b("p.liveEq", true)
     lyrics = b("p.lyrics", true)
     onboarded = b("p.onboarded", false)
+    bannersOff = Set(d.stringArray(forKey: "p.bannersOff") ?? [])
+    calendarsHidden = Set(d.stringArray(forKey: "p.calHidden") ?? [])
+    reminders = b("p.reminders", true)
+    weekStart = d.object(forKey: "p.weekStart") as? Int ?? 2
+    timerMinutes = d.object(forKey: "p.timerMinutes") as? Int ?? 30
+    timerSound = d.string(forKey: "p.timerSound") ?? "Glass"
+    sleepMac = b("p.sleepMac", true)
     T.hoverOpen = Double(hoverDelay)
     applyMotion()
   }

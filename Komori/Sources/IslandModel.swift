@@ -189,6 +189,7 @@ final class IslandModel {
 
   /// ≤15% left: compact view for 6 s, click opens Limits.
   func showLimitLow(_ a: LimitAgent) {
+    guard Prefs.shared.banner(.limits) else { return }
     limitLowUntil = CACurrentMediaTime() + 6
     apply(T.morphOpen) { $0.limitLow = a.id; $0.peeking = false }
   }
@@ -201,12 +202,14 @@ final class IslandModel {
 
   /// An app started listening to the microphone: "listening" banner for 2 s (not over the "in a call" compact view).
   func showListening(_ a: CallMonitor.App) {
+    guard Prefs.shared.banner(.microphone) else { return }
     guard !s.expanded, !s.call || CallMonitor.shared.micApps.count > 1 else { return }
     apply(T.morphOpen) { $0.lineBanner = LineBannerEvent(kind: .listening(a)) }
   }
 
   /// Focus turned on or off (Flow 14): compact view for 2 s instead of the system notification.
   func showFocus(_ m: FocusMonitor.Mode, on: Bool) {
+    guard Prefs.shared.banner(.focus) else { return }
     guard !s.expanded else { return }
     apply(T.morphOpen) { $0.lineBanner = LineBannerEvent(kind: .focus(name: m.name, symbol: m.symbol, tint: m.tint, on: on)) }
   }
@@ -228,6 +231,7 @@ final class IslandModel {
   }
 
   func showLimitReset(_ a: LimitAgent, _ w: LimitWindow) {
+    guard Prefs.shared.banner(.limits) else { return }
     apply(T.morphOpen) {
       guard !$0.expanded else { return }
       $0.limitReset = LimitResetEvent(agent: a, window: w)
@@ -241,6 +245,7 @@ final class IslandModel {
 
   func showLayout(code: String, icon: NSImage?) {
     if !code.hasPrefix("caps:") { lastLayoutChange = CACurrentMediaTime() }
+    guard Prefs.shared.banner(code.hasPrefix("caps:") ? .caps : .layout) else { return }
     // The island is open or the pointer is on it (peek): don't show the layout compact view, otherwise the island jerked
     // between the compact view and hover-open (Alex, Dec 18). The pointer is on the island anyway, and the system shows the switch.
     guard !s.expanded, !s.peeking else { return }
@@ -703,6 +708,8 @@ final class IslandModel {
   private var powerEventAt: CFTimeInterval = 0
 
   func showHUD(_ h: HudState) {
+    let pref: Prefs.Banner = switch h.kind { case .volume: .volume; case .brightness: .brightness; case .keyboard: .keyboard }
+    guard Prefs.shared.banner(pref) else { return }
     // macOS changes the brightness by itself when the charger is connected or removed. That's not a user action:
     // for 4 s after a charging event the brightness HUD isn't shown; the charging banner matters more.
     if h.kind == .brightness, CACurrentMediaTime() - powerEventAt < 4 { return }
@@ -717,6 +724,8 @@ final class IslandModel {
 
   func showDevice(_ kind: DeviceEvent.Kind) {
     if kind == .charging || kind == .unplugged { powerEventAt = CACurrentMediaTime() }
+    let pref: Prefs.Banner = switch kind { case .charging, .unplugged: .charging; case .airpods: .airpods; case .airdrop: .airdrop }
+    guard Prefs.shared.banner(pref) else { return }
     apply(T.morphOpen) {
       if kind == .charging || kind == .unplugged, $0.hud?.kind == .brightness { $0.hud = nil }
       $0.device = DeviceEvent(kind: kind)
