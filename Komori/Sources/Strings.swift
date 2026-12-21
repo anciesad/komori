@@ -5,6 +5,22 @@ import Foundation
 enum Lang {
   static var ru: Bool { Prefs.shared.language == "ru" }
   static var locale: Locale { Locale(identifier: ru ? "ru_RU" : "en_US") }
+  /// Defaults come from the Mac's region, not from anyone's personal setup (Alex, Dec 21).
+  /// 24-hour time as set on the Mac (System Settings → General → Date & Time).
+  static var h24: Bool { (DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: .autoupdatingCurrent) ?? "H").contains { "Hk".contains($0) } }
+  /// "HH:mm" or "h:mm a".
+  static var hm: String { h24 ? "HH:mm" : "h:mm a" }
+  /// "H:mm" or "h:mm a".
+  static var hmShort: String { h24 ? "H:mm" : "h:mm a" }
+  /// The interface language for a new install: Russian on a Russian-speaking Mac, otherwise English.
+  static var systemDefault: String { Locale.preferredLanguages.first.map { Locale(identifier: $0).language.languageCode?.identifier } == "ru" ? "ru" : "en" }
+  /// A language to translate into when the text is already in the chosen one: the next of the Mac's languages,
+  /// then English (or Spanish for English text).
+  static func other(than code: String?) -> Locale.Language {
+    let mine = Locale.preferredLanguages.compactMap { Locale(identifier: $0).language.languageCode?.identifier }
+    let pick = mine.first { $0 != code } ?? (code == "en" ? "es" : "en")
+    return Locale.Language(identifier: pick)
+  }
 }
 
 func L(_ s: String) -> String {
@@ -205,6 +221,7 @@ private let en: [String: String] = [
   "Рисовать вырез 185×32": "Draw a 185×32 cutout",
   "Сегодня больше ничего": "Nothing else today",
   "Скопировано": "Copied",
+  "без трекеров": "no trackers",
   "Добавить в календарь": "Add to Calendar",
   "В календаре": "In Calendar",
   "Ссылка": "Link",
@@ -232,7 +249,6 @@ private let en: [String: String] = [
   "Примеры": "Sums",
   "Как показывать": "How to show",
   "Основная валюта": "Main currency",
-  "Как в виджете курсов": "Same as the rates widget",
   "По региону Mac": "By the Mac’s region",
   "Метрические": "Metric",
   "Американские": "US",

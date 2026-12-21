@@ -361,7 +361,7 @@ struct MeetingRow: View {
   @State private var hover = false
   var body: some View {
     let hm = DateFormatter()
-    hm.dateFormat = "H:mm"
+    hm.dateFormat = Lang.hmShort
     let icon = NSWorkspace.shared.urlForApplication(toOpen: url).map { NSWorkspace.shared.icon(forFile: $0.path) }
     return HStack(spacing: 10) {
       Group {

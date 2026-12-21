@@ -63,7 +63,7 @@ final class Prefs {
   var hintSeconds: Int { didSet { d.set(hintSeconds, forKey: "p.hintSeconds") } }
   /// Hint kinds turned off (CopyHint.Kind raw values).
   var hintsOff: [String] { didSet { d.set(hintsOff, forKey: "p.hintsOff") } }
-  /// Main currency for money hints; empty = the rates widget's, else the Mac's region.
+  /// Main currency for money hints; empty = the currency of the Mac's region.
   var hintCurrency: String { didSet { d.set(hintCurrency, forKey: "p.hintCurrency") } }
   /// «» = by region, «Метрические», «Американские».
   var hintUnits: String { didSet { d.set(hintUnits, forKey: "p.hintUnits") } }
@@ -118,7 +118,7 @@ final class Prefs {
     func b(_ k: String, _ def: Bool) -> Bool { d.object(forKey: k) as? Bool ?? def }
     hoverOpen = b("p.hoverOpen", true)
     hoverDelay = d.object(forKey: "p.hoverDelay") as? Int ?? 150
-    language = d.string(forKey: "p.language") ?? "en"
+    language = d.string(forKey: "p.language") ?? Lang.systemDefault
     reduceMotion = d.string(forKey: "p.reduceMotion") ?? "Как в системе"
     noNotchScreens = d.string(forKey: "p.noNotch") ?? "Рисовать нотч 185×32"
     openTab = d.string(forKey: "p.openTab") ?? "Последнюю"

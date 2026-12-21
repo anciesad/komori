@@ -989,6 +989,8 @@ final class IslandModel {
     guard let e = s.hint else { return false }
     switch e.stage {
     case .offer:
+      // The page is open: the highlighted row.
+      if e.open, e.hint.rows.indices.contains(e.sel) { copyHintRow(e.hint.rows[e.sel].output); return true }
       guard let out = e.hint.output else { apply { $0.hint = nil }; return true }
       store.copyHex(out)
       apply { $0.hint?.stage = .accepted; $0.hint?.start = Date() }
@@ -1004,7 +1006,13 @@ final class IslandModel {
   /// Hover opens the hint into its page; leaving closes it back to the compact view, which then runs out as usual.
   func setHintOpen(_ on: Bool) {
     guard let e = s.hint, e.stage == .offer, e.open != on, !e.hint.rows.isEmpty else { return }
-    apply(on ? T.morphOpen : nil) { $0.hint?.open = on; $0.hint?.start = Date() }
+    apply(on ? T.morphOpen : nil) { $0.hint?.open = on; $0.hint?.sel = 0; $0.hint?.start = Date() }
+  }
+
+  /// The pointer is on a row of the page: it is what ⌘C again copies.
+  func selectHintRow(_ i: Int) {
+    guard s.hint?.open == true, s.hint?.sel != i else { return }
+    withAnimation(DS.Motion.hover) { s.hint?.sel = i }
   }
 
   /// A row of the page: copy it.
@@ -1028,7 +1036,7 @@ final class IslandModel {
 
   /// The same ⌘C again while the hint shows: accept.
   func repeatCopy(_ text: String) -> Bool {
-    guard Prefs.shared.hintRepeat, let e = s.hint, e.stage == .offer, e.hint.output != nil,
+    guard Prefs.shared.hintRepeat, let e = s.hint, e.stage == .offer, e.hint.output != nil || e.open,
           e.hint.source.trimmingCharacters(in: .whitespacesAndNewlines) == text,
           Date().timeIntervalSince(e.start) < e.life + 0.6 else { return false }
     return tapHint()

@@ -94,7 +94,7 @@ struct WidgetConfig: Codable, Identifiable, Equatable {
   static func make(_ kind: WidgetKind) -> WidgetConfig {
     var c = WidgetConfig(kind: kind)
     switch kind {
-    case .crypto: c.p = ["coin": "BTC", "cur": "USD"]
+    case .crypto: c.p = ["coin": "BTC", "cur": WRate.defaults()["to"] ?? "USD"]
     case .rate: c.p = WRate.defaults()
     case .weather, .sun:
       // An empty city means "home": from the Mac's time zone, the name in the interface language.
@@ -703,9 +703,9 @@ enum WFmt {
 
   static func clock(_ d: Date, zone: TimeZone = .current) -> String {
     let f = DateFormatter()
-    f.locale = Locale(identifier: "en_GB")
+    f.locale = Lang.locale
     f.timeZone = zone
-    f.dateFormat = "HH:mm"
+    f.dateFormat = Lang.hm
     return f.string(from: d)
   }
 

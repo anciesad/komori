@@ -684,7 +684,7 @@ struct HintRows: View {
     .disabled(p.afterCopy == "Ничего")
     SwiftUI.Section(L("Как показывать")) {
       Picker(L("Основная валюта"), selection: $p.hintCurrency) {
-        Text(L("Как в виджете курсов")).tag("")
+        Text(L("По региону Mac") + (Locale.current.currency.map { " (\($0.identifier))" } ?? "")).tag("")
         ForEach(WCurrencies.popular.map(\.code), id: \.self) { c in Text(WCurrencies.name(c) + " (\(c))").tag(c) }
       }
       Picker(L("Единицы"), selection: $p.hintUnits) {

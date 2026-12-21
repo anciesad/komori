@@ -166,7 +166,7 @@ final class TimerStore {
   }
 
   var endTime: String {
-    let f = DateFormatter(); f.dateFormat = "HH:mm"
+    let f = DateFormatter(); f.dateFormat = Lang.hm
     return f.string(from: end ?? Date().addingTimeInterval(left()))
   }
 }
@@ -406,7 +406,7 @@ private struct ContourSetup: View {
   private var content: some View {
     let st = TimerStore.shared
     let end: String = {
-      let d = DateFormatter(); d.dateFormat = "HH:mm"
+      let d = DateFormatter(); d.dateFormat = Lang.hm
       return d.string(from: Date().addingTimeInterval(TimeInterval(st.dialMin * 60)))
     }()
     return HStack(spacing: 0) {
@@ -584,7 +584,7 @@ struct DialPicker: View {
     Path { p in p.addArc(center: c, radius: R, startAngle: .radians(-a), endAngle: .radians(-b), clockwise: false) }
   }
   private var endTime: String {
-    let f = DateFormatter(); f.dateFormat = "HH:mm"
+    let f = DateFormatter(); f.dateFormat = Lang.hm
     return f.string(from: Date().addingTimeInterval(TimeInterval(minutes * 60)))
   }
 }
@@ -851,7 +851,7 @@ final class CalendarStore {
     guard let d = Self.dueDate(r) else { return "" }
     if !r.isCompleted, cal.startOfDay(for: d) < cal.startOfDay(for: Date()) { return L("просрочено") }
     guard r.dueDateComponents?.hour != nil else { return L("без времени") }
-    let f = DateFormatter(); f.dateFormat = "HH:mm"
+    let f = DateFormatter(); f.dateFormat = Lang.hm
     return f.string(from: d)
   }
 
@@ -912,7 +912,7 @@ final class CalendarStore {
   /// The event's second line in the day list (Alex, Dec 17). Multi-day: on the first day "17:20 → Dec 18, 09:10",
   /// in the middle "all day", on the last day "until 09:10". A multi-day all-day event: "all day · 2 of 3".
   func timeLabel(_ e: EKEvent, on day: Date) -> String {
-    let hm = DateFormatter(); hm.dateFormat = "HH:mm"
+    let hm = DateFormatter(); hm.dateFormat = Lang.hm
     let dm = DateFormatter(); dm.locale = Lang.locale; dm.dateFormat = Lang.ru ? "d MMM" : "MMM d"
     let s = cal.startOfDay(for: day)
     let firstDay = cal.startOfDay(for: e.startDate)
@@ -1418,7 +1418,7 @@ struct DayList: View {
   /// ("15:00–15:30" / "all day"); the next event shows "in 40 min · 15:00–15:30" and "Join" on the right.
   private func row(_ e: EKEvent, day: Date, near: Bool, past: Bool, last: Bool) -> some View {
     let st = CalendarStore.shared
-    let f = DateFormatter(); f.dateFormat = "HH:mm"
+    let f = DateFormatter(); f.dateFormat = Lang.hm
     let time = st.timeLabel(e, on: day)
     let join = near ? st.joinURL(e) : nil
     return HStack(spacing: 10) {
@@ -1572,7 +1572,7 @@ private struct EventCard: View {
   }
 
   private func time(_ e: EKEvent) -> String {
-    let f = DateFormatter(); f.dateFormat = "HH:mm"
+    let f = DateFormatter(); f.dateFormat = Lang.hm
     return "\(f.string(from: e.startDate))–\(f.string(from: e.endDate))"
   }
 }

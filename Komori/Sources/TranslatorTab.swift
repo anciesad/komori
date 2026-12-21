@@ -49,12 +49,12 @@ final class TabTranslator {
     }
   }
 
-  /// A pack counts as downloaded if there's an installed pair with English (or with Russian for English itself).
+  /// A pack counts as downloaded if there's an installed pair with English (or with the next of the Mac's languages for English itself).
   func refreshInstalled() async {
     let av = LanguageAvailability()
     var set = Set<String>()
     for l in all {
-      let other = Locale.Language(identifier: l.languageCode?.identifier == "en" ? "ru" : "en")
+      let other = Lang.other(than: l.languageCode?.identifier)
       if await av.status(from: l, to: other) == .installed { set.insert(Self.code(l)) }
     }
     installed = set
@@ -95,9 +95,9 @@ final class TabTranslator {
     guard let src = source else { state = .failed(L("Не понял язык")); return }
     var target = to
     if src.languageCode == to.languageCode {
-      // The source matched the target: the last other language from recents, otherwise English (or Russian).
+      // The source matched the target: the last other language from recents, otherwise the next of the Mac's languages.
       let alt = recent.map { Locale.Language(identifier: $0) }.first { $0.languageCode != src.languageCode }
-      target = alt ?? Locale.Language(identifier: src.languageCode?.identifier == "en" ? "ru" : "en")
+      target = alt ?? Lang.other(than: src.languageCode?.identifier)
     }
     actualTo = target
     state = .working

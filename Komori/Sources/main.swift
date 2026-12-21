@@ -379,6 +379,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       self?.notchIsland?.model.shelfArrived(item, count: n)
     }
     ShelfStore.shared.onHint = { [weak self] h in self?.notchIsland?.model.showHint(h) }
+    MainActor.assumeIsolated { CopyHints.warmRates() }
     ShelfStore.shared.onRepeat = { [weak self] s in self?.notchIsland?.model.repeatCopy(s) ?? false }
     ShelfStore.shared.onChange = { [weak self] in
       self?.islands.forEach { $0.model.syncShelf() }

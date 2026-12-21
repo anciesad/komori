@@ -223,8 +223,8 @@ final class LimitsStore {
     guard let r = w.resetsAt else { return "—" }
     let f = DateFormatter()
     f.locale = Lang.locale
-    if Calendar.current.isDateInToday(r) { f.dateFormat = "H:mm" }
-    else if r.timeIntervalSinceNow < 6 * 86400 { f.dateFormat = Lang.ru ? "EEEEEE H:mm" : "EEE H:mm" }
+    if Calendar.current.isDateInToday(r) { f.dateFormat = Lang.hmShort }
+    else if r.timeIntervalSinceNow < 6 * 86400 { f.dateFormat = (Lang.ru ? "EEEEEE " : "EEE ") + Lang.hmShort }
     else { f.dateFormat = "d MMM" }
     return f.string(from: r).replacingOccurrences(of: ".", with: "").lowercased()
   }
@@ -238,8 +238,8 @@ final class LimitsStore {
     let s = r.timeIntervalSinceNow
     let days = Int((s / 86400).rounded(.down))
     let when: String
-    if Calendar.current.isDateInToday(r) { f.dateFormat = "H:mm"; when = L("обновится в %@", f.string(from: r)) }
-    else if s < 6 * 86400 { f.dateFormat = Lang.ru ? "EEEEEE H:mm" : "EEE H:mm"; when = L("обновится в %@", f.string(from: r).lowercased()) }
+    if Calendar.current.isDateInToday(r) { f.dateFormat = Lang.hmShort; when = L("обновится в %@", f.string(from: r)) }
+    else if s < 6 * 86400 { f.dateFormat = (Lang.ru ? "EEEEEE " : "EEE ") + Lang.hmShort; when = L("обновится в %@", f.string(from: r).lowercased()) }
     else { f.dateFormat = Lang.ru ? "d MMMM" : "MMMM d"; when = L("обновится %@", f.string(from: r)) }
     let left: String
     if days >= 1 {
@@ -255,8 +255,8 @@ final class LimitsStore {
   static func clock(_ d: Date) -> String {
     let f = DateFormatter()
     f.locale = Lang.locale
-    if Calendar.current.isDateInToday(d) { f.dateFormat = "H:mm" }
-    else if -d.timeIntervalSinceNow < 6 * 86400 { f.dateFormat = Lang.ru ? "EEEEEE H:mm" : "EEE H:mm" }
+    if Calendar.current.isDateInToday(d) { f.dateFormat = Lang.hmShort }
+    else if -d.timeIntervalSinceNow < 6 * 86400 { f.dateFormat = (Lang.ru ? "EEEEEE " : "EEE ") + Lang.hmShort }
     else { f.dateFormat = "d MMM" }
     return f.string(from: d).replacingOccurrences(of: ".", with: "")
   }

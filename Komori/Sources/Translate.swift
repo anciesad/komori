@@ -22,7 +22,7 @@ final class Translator {
   var senses: [String] = []
   var state: State = .idle
   var from: Locale.Language?
-  /// The actual target language: if the original is already in the chosen language, translate into English (or Russian).
+  /// The actual target language: if the original is already in the chosen language, translate into the next of the Mac's languages.
   var actual: Locale.Language?
   var to: Locale.Language {
     didSet { UserDefaults.standard.set(to.minimalIdentifier, forKey: "translate.to"); if !source.isEmpty { run() } }
@@ -92,10 +92,10 @@ final class Translator {
     let detected = LangDetect.detect(text, supported: targets)
     from = detected
     senses = []
-    // The text is already in the target language: translate into English (or Russian, if the target is English).
+    // The text is already in the target language: translate into the next of the Mac's languages.
     var target = to
     if let d = detected, d.languageCode == to.languageCode {
-      target = Locale.Language(identifier: to.languageCode?.identifier == "en" ? "ru" : "en")
+      target = Lang.other(than: to.languageCode?.identifier)
     }
     actual = target
     state = .working

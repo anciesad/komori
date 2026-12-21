@@ -94,6 +94,8 @@ struct CopyHintEvent: Equatable {
   var start = Date()
   /// Opened into the page by hover.
   var open = false
+  /// The row under the pointer: ⌘C again copies it (the first row until the pointer is on another).
+  var sel = 0
 
   /// The compact view for this stage.
   var shown: CopyHint {
@@ -139,7 +141,6 @@ enum CopyHints {
       .replacingOccurrences(of: "\u{00A0}", with: " ").replacingOccurrences(of: "\u{202F}", with: " ")
     guard !s.isEmpty, s.count <= 500 else { return nil }
     if let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier, passwordApps.contains(app) { return nil }
-    if let l = last, l.source == s, Date().timeIntervalSince(l.at) < 60 { return nil }
     last = (s, Date())
 
     var h: CopyHint?
@@ -266,7 +267,7 @@ enum CopyHints {
   }
 
   static func link(_ s: String) -> CopyHint? {
-    guard let c = cleaned(s) else { return nil }
+    guard let c = cleaned(s) else { return plainLink(s) }
     var rows: [CopyHint.Row] = [.init(icon: .icon("shield-check-linear", 16, NSColor(srgbRed: 0x30 / 255.0, green: 0xD1 / 255.0, blue: 0x58 / 255.0, alpha: 1)),
                                       text: c.url, output: c.url, selected: true)]
     if var bare = URLComponents(string: s) {
@@ -277,6 +278,30 @@ enum CopyHints {
                     left: [.icon("link-linear", 16, NSColor(white: 1, alpha: 0.55)), .was(c.host)],
                     right: [.icon("shield-check-linear", 16, NSColor(srgbRed: 0x30 / 255.0, green: 0xD1 / 255.0, blue: 0x58 / 255.0, alpha: 1)),
                             .now(trackersNoun(c.removed, minus: true))])
+    h.rows = rows
+    return h
+  }
+
+  /// A link without trackers (Alex, Dec 21: links came out as plain "copied"): the site on the left, "no trackers" on the right;
+  /// the page offers the link, the link without parameters, the site and a Markdown link.
+  static func plainLink(_ s: String) -> CopyHint? {
+    guard !s.contains(where: \.isWhitespace), let c = URLComponents(string: s), ["http", "https"].contains(c.scheme?.lowercased() ?? ""),
+          let host = c.host?.lowercased(), host.contains(".") else { return nil }
+    var short = host
+    for p in ["www.", "m."] where short.hasPrefix(p) { short = String(short.dropFirst(p.count)) }
+    let linkIcon = CopyHint.Piece.icon("link-linear", 16, NSColor(white: 1, alpha: 0.55))
+    var rows: [CopyHint.Row] = [.init(icon: linkIcon, text: s, output: s, selected: true)]
+    var bare = c
+    bare.query = nil
+    bare.fragment = nil
+    if let b = bare.string, b != s { rows.append(.init(icon: linkIcon, text: b, output: b)) }
+    let site = (c.scheme?.lowercased() ?? "https") + "://" + host
+    if site != s && site + "/" != s { rows.append(.init(icon: .icon("global-linear", 16, NSColor(white: 1, alpha: 0.55)), text: site, output: site)) }
+    let md = "[\(short)](\(s))"
+    rows.append(.init(icon: .badge("MD"), text: md, output: md))
+    var h = CopyHint(kind: .link, source: s, output: nil,
+                     left: [linkIcon, .was(short)],
+                     right: [.icon("shield-check-linear", 16, NSColor(white: 1, alpha: 0.4)), .sub(L("без трекеров"))])
     h.rows = rows
     return h
   }
@@ -346,8 +371,8 @@ enum CopyHints {
     let a = local.date(from: theirDay) ?? when, b = local.date(from: myDay) ?? when
     let diff = local.dateComponents([.day], from: a, to: b).day ?? 0
     let word = diff > 0 ? L("завтра") : diff < 0 ? L("вчера") : ""
-    let mine = String(format: "%02d:%02d", lh, lm)
-    let theirs = String(format: "%02d:%02d", hour, minute)
+    let mine = clock(lh, lm)
+    let theirs = clock(hour, minute)
     var right: [CopyHint.Piece] = [.now(mine)]
     if !word.isEmpty { right.append(.sub(word)) }
     right.append(.clock(lh, lm, (6..<18).contains(lh)))
@@ -363,6 +388,15 @@ enum CopyHints {
     h.rows.append(.init(icon: .clock(nowH, nowM, (6..<18).contains(nowH)), text: left, output: left))
     if when > Date() { h.event = when }
     return h
+  }
+
+  /// "15:00" or "3:00 PM", as the Mac shows time.
+  static func clock(_ h: Int, _ m: Int) -> String {
+    let f = DateFormatter()
+    f.locale = Lang.locale
+    f.dateFormat = Lang.hm
+    let d = Calendar.current.date(bySettingHour: h, minute: m, second: 0, of: Date()) ?? Date()
+    return f.string(from: d)
   }
 
   /// «через 9 часов», «через 40 минут», «2 часа назад».
@@ -567,8 +601,14 @@ enum CopyHints {
 
   @MainActor static var mainCurrency: String {
     if !Prefs.shared.hintCurrency.isEmpty { return Prefs.shared.hintCurrency }
-    if let c = WidgetStore.shared.items.first(where: { $0.kind == .rate }) { return WRate.to(c) }
     return Locale.current.currency?.identifier ?? "USD"
+  }
+
+  /// At launch: the usual currencies into the main one, so the first copied price doesn't wait for the network.
+  @MainActor static func warmRates() {
+    guard Prefs.shared.afterCopy != "Ничего", !Prefs.shared.hintsOff.contains(CopyHint.Kind.money.rawValue) else { return }
+    let to = mainCurrency
+    RatesFeed.shared.want(Set(["USD", "EUR", "GBP", "RUB", "CNY"].filter { $0 != to }.map { WRate.pair($0, to) }))
   }
 
   @MainActor static func money(_ s: String) async -> CopyHint? {
@@ -814,7 +854,8 @@ struct CopyHintPage: View {
       .frame(height: 32)
       VStack(spacing: 2) {
         ForEach(Array(h.rows.enumerated()), id: \.offset) { i, r in
-          row(r, last: i == h.rows.count - 1 && h.event == nil, ear: ear)
+          row(r, on: i == event.sel, last: i == h.rows.count - 1 && h.event == nil, ear: ear)
+            .onHover { if $0 { model.selectHintRow(i) } }
         }
         if h.event != nil {
           Button { model.addHintEvent() } label: {
@@ -838,14 +879,14 @@ struct CopyHintPage: View {
     UnevenRoundedRectangle(cornerRadii: .init(topLeading: 12, bottomLeading: last ? 20 : 12, bottomTrailing: last ? 20 : 12, topTrailing: 12), style: .continuous)
   }
 
-  private func row(_ r: CopyHint.Row, last: Bool, ear: CopyHintView) -> some View {
+  private func row(_ r: CopyHint.Row, on: Bool, last: Bool, ear: CopyHintView) -> some View {
     Button { model.copyHintRow(r.output) } label: {
       HStack(spacing: 8) {
         if let i = r.icon { ear.piece(i) }
-        Text(r.text).font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(r.selected ? 1 : 0.85))
+        Text(r.text).font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(on ? 1 : 0.85))
           .lineLimit(1).truncationMode(.middle)
         Spacer(minLength: 0)
-        if r.selected {
+        if on {
           Text("⌘C").font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.4))
         } else {
           Solar("copy-linear", size: 14, color: .white.opacity(0.4))
@@ -853,7 +894,7 @@ struct CopyHintPage: View {
       }
       .padding(.horizontal, 12)
       .frame(height: 36)
-      .background(shape(last: last).fill(.white.opacity(r.selected ? 0.12 : 0.06)))
+      .background(shape(last: last).fill(.white.opacity(on ? 0.12 : 0.06)))
       .contentShape(shape(last: last))
     }
     .buttonStyle(PressStyle(scale: 0.97))

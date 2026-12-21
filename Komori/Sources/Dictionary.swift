@@ -240,7 +240,7 @@ enum DictSetup {
 
   /// For settings: whether ru ↔ en (the main pair) is enabled.
   static var settingsStatus: Hint? {
-    hint(src: Locale.Language(identifier: "en"), dst: Locale.Language(identifier: Locale.current.language.languageCode?.identifier ?? "ru"))
+    hint(src: Locale.Language(identifier: "en"), dst: Locale.Language(identifier: Locale.current.language.languageCode?.identifier ?? "en"))
   }
 
   static func openDictionary() {
