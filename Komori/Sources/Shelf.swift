@@ -124,8 +124,6 @@ final class ShelfItem: Identifiable {
   var progressLabel: String?
   var flash: String?
 
-  @ObservationIgnored var subjectObservation: VNInstanceMaskObservation?
-  @ObservationIgnored var visionHandler: VNImageRequestHandler?
 
   init(id: UUID = UUID(), kind: Kind, source: Source, name: String, detail: String, fileURL: URL? = nil, text: String? = nil, hex: String? = nil, created: Date = Date()) {
     self.id = id
@@ -628,7 +626,13 @@ final class ShelfStore {
     let keep = Double(Prefs.shared.keepHours) * 3600
     let fresh = list.filter { Date().timeIntervalSince($0.created) < keep }
     items = fresh.map(ShelfItem.init)
-    for i in items { Task { await prepare(i, quiet: true) } }
+    // One image at a time: eleven Vision runs at once peaked at ~200 MB, and malloc kept those pages afterwards.
+    let restored = items
+    for i in restored { Task { await makeThumbnail(i) } }
+    Task {
+      for i in restored { await prepare(i, quiet: true) }
+      malloc_zone_pressure_relief(nil, 0)
+    }
     if fresh.count != list.count { save() }
     // Copy cleanup (Alex, Dec 17): at launch and every 10 minutes.
     DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.sweep() }
@@ -696,8 +700,6 @@ final class ShelfStore {
     await MainActor.run {
       item.lines = lines
       item.qr = qrURL
-      item.visionHandler = handler
-      item.subjectObservation = subject
       item.hasSubject = subject.map { Self.subjectIsReal($0) } ?? false
       item.focus = Self.focus(for: item, lines: lines.count, salient: sal.results?.first?.salientObjects ?? [])
     }
@@ -846,12 +848,17 @@ final class ShelfStore {
   }
 
   /// "Remove background": VNGenerateForegroundInstanceMaskRequest → PNG on a transparent background. The original stays.
+  /// The mask is computed again on click: keeping Vision's handler and mask for every image held ~13 MB per shelf image.
   func removeBackground(_ item: ShelfItem) {
-    guard let obs = item.subjectObservation, let handler = item.visionHandler else { return }
+    guard item.hasSubject, let cg = item.cgImage else { return }
     item.busy = true
     let started = Date()
     Task.detached(priority: .userInitiated) {
-      let buf = try? obs.generateMaskedImage(ofInstances: obs.allInstances, from: handler, croppedToInstancesExtent: true)
+      let handler = VNImageRequestHandler(cgImage: cg)
+      let fg = VNGenerateForegroundInstanceMaskRequest()
+      try? handler.perform([fg])
+      let obs = fg.results?.first
+      let buf = obs.flatMap { try? $0.generateMaskedImage(ofInstances: $0.allInstances, from: handler, croppedToInstancesExtent: true) }
       var png: Data?
       if let buf {
         let ci = CIImage(cvPixelBuffer: buf)
