@@ -136,4 +136,4 @@ Komori is free and open source. If it makes your notch more useful, you can [buy
 
 [GPL-3.0](LICENSE). You can use, study, change and share Komori. If you distribute a modified version, it must stay open source under the same license.
 
-The source code is and will stay free. In the future, ready-made builds (notarized, with automatic updates) may also be offered for a fee, built from this same open code. Contributions stay under GPL-3.0 and can never be made closed source, by anyone, including the maintainer.
+Komori is free, both the source code and the signed, notarized builds on the [Releases](https://github.com/anciesad/komori/releases) page. Contributions stay under GPL-3.0 and can never be made closed source, by anyone, including the maintainer.
