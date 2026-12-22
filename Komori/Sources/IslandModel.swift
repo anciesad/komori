@@ -145,6 +145,10 @@ struct IslandState: Equatable {
   var shelfBanner = false
   /// A hint after ⌘C: "what you copied | what it becomes" (Figma flow 18).
   var hint: CopyHintEvent?
+  /// The update (Figma flow 19): .offer is the card, the other stages are compact views.
+  var update: UpdateCenter.Stage = .none
+  var updateVersion = ""
+  var updateLines = 0
   var shelfCount = 0
   /// How many shelf rows are selected (batch): > 0 shows a three-button bar at the bottom.
   var shelfSelected = 0
@@ -294,6 +298,13 @@ final class IslandModel {
   /// Temporary compact activity (device, shelf arrival, eyedropper): music moves to the circle on the right.
   func hasTemp(_ st: IslandState) -> Bool {
     st.device != nil || st.shelf != nil || st.hint != nil || st.limitLow != nil || st.call || st.picker || st.timer?.compact != nil || st.calSoon != nil
+      || Self.updateCompact(st)
+  }
+  /// The update's compact steps (not the card).
+  static func updateCompact(_ st: IslandState) -> Bool { st.update != .none && st.update != .offer }
+  /// Another compact view is showing: the update step waits behind it.
+  static func otherTemp(_ st: IslandState) -> Bool {
+    st.device != nil || st.shelf != nil || st.hint != nil || st.limitLow != nil || st.call || st.picker || st.timer?.compact != nil || st.calSoon != nil
   }
   var hasTemp: Bool { hasTemp(s) }
 
@@ -306,6 +317,7 @@ final class IslandModel {
     if st.drop != nil { return .drop }
     if st.expanded { return .expanded }
     if st.hint?.open == true { return .banner }
+    if st.update == .offer { return .banner }
     if st.limitReset != nil || st.photo != nil || st.lineBanner != nil { return .banner }
     if st.device != nil && st.deviceBanner { return .banner }
     if st.shelf != nil && st.shelfBanner && st.device == nil { return .banner }
@@ -334,6 +346,7 @@ final class IslandModel {
       : st.device == nil && st.shelf == nil && st.call ? Self.ear(CallCompactView.ear)
       : st.device == nil && st.shelf == nil && st.timer?.compact != nil ? Self.textEar(st.timer!.compact!)
       : st.device == nil && st.shelf == nil && st.calSoon != nil ? Self.textEar(st.calSoon!)
+      : !Self.otherTemp(st) && Self.updateCompact(st) ? Self.ear(UpdateLook.ear(st.update, version: st.updateVersion))
       : T.compactSide
     return st.musicActive || hasTemp(st) ? CGSize(width: notch.width + 2 * side, height: notch.height) : notch
   }
@@ -363,7 +376,7 @@ final class IslandModel {
       let b = baseSize(st)
       return CGSize(width: b.width + T.peekDelta.width, height: b.height + T.peekDelta.height)
     case .expanded: return CGSize(width: T.expandedWidth, height: pageHeight(st))
-    case .banner: return st.hud != nil ? T.hud : st.hint?.open == true ? CGSize(width: T.expandedWidth, height: st.hint!.hint.pageHeight) : st.limitReset != nil ? LimitResetBanner.size
+    case .banner: return st.hud != nil ? T.hud : st.update == .offer ? CGSize(width: T.expandedWidth, height: UpdateLook.cardHeight(lines: st.updateLines)) : st.hint?.open == true ? CGSize(width: T.expandedWidth, height: st.hint!.hint.pageHeight) : st.limitReset != nil ? LimitResetBanner.size
       : st.photo != nil ? IPhoneResultBanner.size : st.lineBanner != nil ? st.lineBanner!.size : (st.device != nil && st.deviceBanner ? Self.lineBanner : T.shelfBannerSize)
     case .drop: return T.drop
     case .onboarding: return CGSize(width: T.expandedWidth, height: st.onboardH)
@@ -447,6 +460,7 @@ final class IslandModel {
     case .banner:
       if s.hud != nil { return "hud" }
       if let h = s.hint, h.open { return "hint-open-\(h.id.uuidString)" }
+      if s.update == .offer { return "update-card" }
       if let e = s.limitReset { return "limit-banner-\(e.id.uuidString)" }
       if let r = s.photo { return "iphone-\(r.id.uuidString)" }
       if let e = s.lineBanner { return "line-\(e.id.uuidString)" }
@@ -471,6 +485,7 @@ final class IslandModel {
       if s.call { return "call" }
       if s.timer?.compact != nil { return "timer-compact" }
       if s.calSoon != nil { return "cal-compact" }
+      if Self.updateCompact(s) { return "update-\(s.update.rawValue)" }
       return s.musicActive ? "music" : ""
     case .idle: return ""
     }
@@ -1003,6 +1018,69 @@ final class IslandModel {
     return true
   }
 
+  // MARK: Update in the island
+
+  /// The pointer is on the card: it stays. Left: it goes out 2 s later.
+  var updateHold = false {
+    didSet { if oldValue && !updateHold { updateLeftAt = CACurrentMediaTime() } }
+  }
+  /// The pointer is on a compact step: download shows "Cancel", an error "Retry".
+  var updateHover = false
+  private var updateShownAt: CFTimeInterval = 0
+  private var updateLeftAt: CFTimeInterval?
+  private var doneAt: CFTimeInterval = 0
+  /// Full-screen app: the island is hidden, so the card waits.
+  var fullScreen = false
+
+  /// The island is free for the card: nothing else in it (a playing track doesn't count), no call, no full screen.
+  private var updateFree: Bool {
+    s.onboard == nil && !s.expanded && s.drop == nil && s.hud == nil && s.layout == nil && !s.peeking && !hasTemp(s)
+      && s.limitReset == nil && s.photo == nil && s.lineBanner == nil && !(s.device != nil && s.deviceBanner)
+      && !(s.shelf != nil && s.shelfBanner) && !fullScreen
+  }
+
+  /// UpdateCenter changed, or a tick while the card waits for a free island.
+  func syncUpdate() {
+    let c = MainActor.assumeIsolated { (stage: UpdateCenter.shared.stage, version: UpdateCenter.shared.version, lines: UpdateCenter.shared.notes.count,
+                                         once: UpdateCenter.shared.shownThisSession, forced: UpdateCenter.shared.forced) }
+    var want = c.stage
+    if want == .offer && s.update != .offer {
+      // Once per session, and only into a free island; asked for (Check now) it comes at the first free moment too.
+      guard updateFree, !c.once || c.forced else { want = s.update == .offer ? .offer : .none; if s.update != want { apply { $0.update = want } }; return }
+      MainActor.assumeIsolated { UpdateCenter.shared.shownThisSession = true }
+      updateShownAt = CACurrentMediaTime()
+      updateLeftAt = nil
+      komoriLog("updates: card \(c.version)")
+    }
+    if want == .done && s.update != .done { doneAt = CACurrentMediaTime() }
+    guard s.update != want || s.updateVersion != c.version || s.updateLines != c.lines else { return }
+    apply(want == .offer ? T.morphOpen : nil) { $0.update = want; $0.updateVersion = c.version; $0.updateLines = c.lines }
+  }
+
+  private func expireUpdate() {
+    let now = CACurrentMediaTime()
+    let stage = MainActor.assumeIsolated { UpdateCenter.shared.stage }
+    if stage == .offer && s.update != .offer { syncUpdate() }
+    if stage == .afterTimer { MainActor.assumeIsolated { UpdateCenter.shared.timerEnded() } }
+    // The card goes out by itself after 8 s without the pointer, 2 s after the pointer left; that counts as "Later".
+    if s.update == .offer && !updateHold {
+      let out = updateLeftAt.map { now - $0 > 2 } ?? (now - updateShownAt > 8)
+      if out || s.expanded { MainActor.assumeIsolated { UpdateCenter.shared.later() } }
+    }
+    if s.update == .done && now - doneAt > 4 { MainActor.assumeIsolated { UpdateCenter.shared.finishDone() } }
+  }
+
+  /// A click on a compact step: done opens what's new, an error retries, the download cancels.
+  func tapUpdate() -> Bool {
+    switch s.update {
+    case .done: NSWorkspace.shared.open(MainActor.assumeIsolated { UpdateCenter.releaseURL }); MainActor.assumeIsolated { UpdateCenter.shared.finishDone() }
+    case .failed: MainActor.assumeIsolated { UpdateCenter.shared.retry() }
+    case .downloading: MainActor.assumeIsolated { UpdateCenter.shared.cancel() }
+    default: return false
+    }
+    return true
+  }
+
   /// Hover opens the hint into its page; leaving closes it back to the compact view, which then runs out as usual.
   func setHintOpen(_ on: Bool) {
     guard let e = s.hint, e.stage == .offer, e.open != on, !e.hint.rows.isEmpty else { return }
@@ -1071,6 +1149,7 @@ final class IslandModel {
 
   /// TTL expiry (called from the controller's tick).
   func expireTimers() {
+    expireUpdate()
     let now = CACurrentMediaTime()
     if s.trackToast && ((now >= toastUntil && !s.toastHold) || s.expanded || s.peeking || hasTemp || s.hud != nil) {
       apply { $0.trackToast = false; $0.toastHold = false }

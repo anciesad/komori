@@ -626,12 +626,20 @@ private struct UpdatesRows: View {
       Toggle(L("Проверять обновления автоматически"), isOn: $automatic)
         .onChange(of: automatic) { _, v in Updater.shared.automatic = v }
     }
+    let c = UpdateCenter.shared
     LabeledContent(L("Версия")) {
       HStack(spacing: 8) {
+        if c.checking { ProgressView().controlSize(.small) }
+        else if let n = c.checkNote { Text(n).foregroundStyle(.secondary) }
         Text(Updater.version).foregroundStyle(.secondary).monospacedDigit()
         if Updater.shared.available {
-          Button(L("Проверить обновления")) { Updater.shared.check() }
+          Button(L("Проверить сейчас")) { Updater.shared.check() }.disabled(c.checking)
         }
+      }
+    }
+    if c.pending {
+      LabeledContent(L("Доступна %@", c.version)) {
+        Button(UpdateLook.updateWord) { c.update() }
       }
     }
     if !Updater.shared.available {

@@ -233,6 +233,7 @@ final class IslandController {
     guard model.phase != .expanded else { return }
     // A hint after ⌘C: the click accepts it (or undoes a cleaned link) and doesn't open the island.
     if model.contentKey.hasPrefix("hint-"), model.tapHint() { model.setPeek(false); return }
+    if model.contentKey.hasPrefix("update-") && model.contentKey != "update-card", model.tapUpdate() { model.setPeek(false); return }
     // A call or "listening": bring the app itself forward, that's where the call is (Alex, Dec 21).
     if model.contentKey == "call", let a = CallMonitor.shared.leadApp {
       model.setPeek(false)
@@ -625,6 +626,7 @@ final class IslandController {
   private func setFullScreenHidden(_ hide: Bool) {
     guard hide != fullScreenHidden else { return }
     fullScreenHidden = hide
+    model.fullScreen = hide
     komoriLog("full screen: island \(hide ? "hidden" : "shown")")
     NSAnimationContext.runAnimationGroup { c in
       c.duration = T.reducedMotion ? 0 : (hide ? 0.25 : 0.15)
@@ -706,6 +708,12 @@ final class IslandController {
     if panel.ignoresMouseEvents == wantMouse { panel.ignoresMouseEvents = !wantMouse }
 
     switch phase {
+    case .banner where model.s.update == .offer:
+      // The update card stays while the pointer is on it (UpdateCenter counts the 8 s / 2 s).
+      openStart = nil
+      closeAt = nil
+      let on = onScreen && inside(size, p, insetX: T.exitInsetX, insetBottom: T.exitInsetBottom)
+      if model.updateHold != on { model.updateHold = on }
     case .banner where model.s.hint?.open == true:
       // The open hint page stays while the pointer is on it and folds back into the compact view when it leaves.
       openStart = nil
@@ -734,6 +742,8 @@ final class IslandController {
       // A hint after ⌘C stays while the pointer is on it and doesn't open into peek.
       let onHint = model.s.hint != nil && over
       if model.hintHold != onHint { model.hintHold = onHint }
+      let onUpdate = IslandModel.updateCompact(model.s) && over
+      if model.updateHover != onUpdate { withAnimation(DS.Motion.hover(entering: onUpdate)) { model.updateHover = onUpdate } }
       if let h = model.s.hint {
         // Resting on an offered hint opens it into its page with the variants.
         if over && !buttons && h.stage == .offer && !h.hint.rows.isEmpty {
@@ -753,6 +763,9 @@ final class IslandController {
           openStart = nil
           model.holdToast(true)
         }
+      } else if onUpdate {
+        // An update step under the pointer shows Cancel / Retry instead of opening peek.
+        openStart = nil
       } else if over && !exempt && !buttons && Prefs.shared.hoverOpen && !hoverBlocked {
         if speed > T.maxIntentSpeed { openStart = now }
         if openStart == nil { openStart = now }

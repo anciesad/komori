@@ -59,6 +59,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     WidgetStore.shared.start()
     Geo.warm()
     buildIslands()
+    MainActor.assumeIsolated {
+      UpdateCenter.shared.onChange = { [weak self] in self?.notchIsland?.model.syncUpdate() }
+      UpdateCenter.shared.checkUpdated()
+    }
     _ = Updater.shared
     hookSystemEvents()
     NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
@@ -136,6 +140,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
       case "hintopen": CopyHints.pinOpen = true; island.model.setHintOpen(true)
       case "hintclose": CopyHints.pinOpen = false; island.model.hintHold = false; island.model.setHintOpen(false)
+      // Update in the island without a real update: `update card|progress 42|installing|restarting|timer|failed|done|off`.
+      case "updatecheck": Updater.shared.check()
+      case "updatego": MainActor.assumeIsolated { UpdateCenter.shared.update() }
+      case let c where c.hasPrefix("update "): MainActor.assumeIsolated { UpdateCenter.shared.debug(String(c.dropFirst(7))) }
       case "hinttest":
         Task { @MainActor in
           for t in ["#FF6A00", "rgb(255 106 0)", "hsl(25 100% 50%)", "$40", "€12,50", "1 500 ₽", "40 USD", "15:00 PST", "3pm ET", "17:00 МСК",
@@ -422,6 +430,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let ob = NSMenuItem(title: L("Показать первый запуск"), action: #selector(showOnboarding), keyEquivalent: "")
     ob.target = self
     menu.addItem(ob)
+    // While an update waits: "Update to 0.1.2" (shown in menuNeedsUpdate).
+    let upd = NSMenuItem(title: "", action: #selector(updateNow), keyEquivalent: "")
+    upd.target = self
+    upd.isHidden = true
+    upd.tag = 19
+    menu.addItem(upd)
+    menu.delegate = self
     menu.addItem(.separator())
     let bug = NSMenuItem(title: L("Сообщить об ошибке…"), action: #selector(reportBug), keyEquivalent: "")
     bug.target = self
@@ -435,6 +450,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     item.menu = menu
     statusItem = item
   }
+
+  @objc private func updateNow() { MainActor.assumeIsolated { UpdateCenter.shared.update() } }
 
   /// The Komori bat from Resources/Brand, as a one-colour template so macOS tints it for light and dark menu bars.
   /// 18 pt tall: at 16 pt the eyes get lost.
@@ -459,3 +476,12 @@ let delegate = AppDelegate()
 app.delegate = delegate
 app.setActivationPolicy(.accessory)
 app.run()
+
+extension AppDelegate: NSMenuDelegate {
+  func menuNeedsUpdate(_ menu: NSMenu) {
+    guard let item = menu.item(withTag: 19) else { return }
+    let (pending, version) = MainActor.assumeIsolated { (UpdateCenter.shared.pending, UpdateCenter.shared.version) }
+    item.isHidden = !pending
+    item.title = L("Обновить до %@", version)
+  }
+}

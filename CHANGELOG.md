@@ -2,6 +2,10 @@
 
 All notable changes to Komori. Versions follow [Semantic Versioning](https://semver.org); the release notes shown in the app's update window live in `docs/release-notes/`.
 
+## [0.1.2] - unreleased
+
+- Updates arrive in the island: a card with what's new, Later and Update. Update downloads, installs and restarts Komori by itself; no Sparkle window. Komori checks at launch (if the last check was over an hour ago) and every 4 hours.
+
 ## [0.1.1] - 2026-12-21
 
 - The island hides while an app is full screen (a film, a video). Point at the notch to bring it back. Settings → General → Visibility.

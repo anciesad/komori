@@ -39,6 +39,7 @@ Music, a shelf for files, a timer, your calendar, AI limits, translation and wid
 | **Your region's defaults** | Currency, units, 12- or 24-hour time, the interface language and the second translation language start from your Mac's region and languages. Change any of them in Settings. |
 | **Full screen** | While a film, a video or any app is full screen, the island hides. Point at the notch to bring it back. On by default; Settings → General → Visibility. |
 | **Lock screen** | Music and charging stay visible while the Mac is locked. On by default; turn it off in Settings → General → Visibility. |
+| **Updates in the island** (next version) | No update windows: a new version comes as a card in the island when it's free (not during a call or full screen), once a session. Update does everything by itself, including the restart; Later hides it for a day. Komori checks at launch if the last check was over an hour ago, then every 4 hours. Settings → General → Updates. |
 | **Settings** | Laid out like System Settings: a sidebar with General, Banners, Shelf, After Copying, Player, Timer, Calendar, Limits, Translate, Keys and Permissions, and a search field that finds any setting. |
 
 English and Russian interface.
@@ -93,7 +94,7 @@ If you use one of these tools and the numbers look wrong or missing, please say 
 
 ## Install
 
-**[Download Komori for macOS](https://github.com/anciesad/komori/releases/latest)** (Apple silicon, macOS 15 or later). Open the DMG and drag Komori to Applications. It's signed and notarized by Apple, and it updates itself from then on (Settings → General → Updates).
+**[Download Komori for macOS](https://github.com/anciesad/komori/releases/latest)** (Apple silicon, macOS 15 or later). Open the DMG and drag Komori to Applications. It's signed and notarized by Apple, and it updates itself from then on (Settings → General → Updates). From the next version, a new version shows up as a card in the island with what's new: Update downloads, installs and restarts Komori by itself, Later hides it for a day, and a right-click skips that version. Turn off automatic checks in Settings → General.
 
 All versions are on the [Releases](https://github.com/anciesad/komori/releases) page. You can also [build it from source](#build-from-source).
 

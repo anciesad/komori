@@ -220,7 +220,8 @@ private struct Tiles: View {
   }
 }
 
-private struct WideButton: View {
+/// The design system's pair of wide buttons (onboarding, the update card): height 40, outer bottom corners concentric.
+struct WideButton: View {
   let title: String
   let primary: Bool
   let action: () -> Void
