@@ -875,7 +875,15 @@ final class IslandModel {
   /// "Copy" in Translate: the island collapses into a "Copied" compact view for 1.5 s.
   func translatedCopied() {
     collapse()
+    IslandPanel.giveKeyboardBack()
     apply(T.morphOpen) { $0.lineBanner = LineBannerEvent(kind: .translated) }
+  }
+
+  /// "Replace" in Translate: close first, so that the keyboard is back in the app when the text goes in.
+  func replaceWithTranslation() {
+    collapse()
+    IslandPanel.giveKeyboardBack()
+    Translator.shared.selection.replace(with: Translator.shared.result) { [weak self] in self?.translatedCopied() }
   }
 
   func onboardHeight(_ h: CGFloat) {

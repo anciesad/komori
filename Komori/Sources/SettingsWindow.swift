@@ -592,7 +592,7 @@ private struct TranslateRows: View {
       }
       DictStatusRow()
     } footer: {
-      Text(L("Если текст уже на этом языке, переводим на английский. Язык можно сменить и в самом острове."))
+      Text(L("Тот же язык, что во вкладке «Перевод». Если текст уже на нём, переводим на второй язык пары."))
         .font(.caption).foregroundStyle(.secondary)
         .multilineTextAlignment(.leading).padding(.horizontal, 10).frame(maxWidth: .infinity, alignment: .leading)
     }

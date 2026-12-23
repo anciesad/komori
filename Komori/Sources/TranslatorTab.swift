@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import KomoriCore
 import NaturalLanguage
 import SwiftUI
 import Translation
@@ -41,7 +42,11 @@ final class TabTranslator {
   var isEmpty: Bool { input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
   private init() {
-    to = UserDefaults.standard.string(forKey: "translator.to").map { Locale.Language(identifier: $0) } ?? Locale.Language(identifier: Locale.current.language.languageCode?.identifier ?? "en")
+    let d = UserDefaults.standard
+    // Up to 0.1.2 the hotkey kept a target of its own ("translate.to"); the tab's one wins.
+    if d.string(forKey: "translator.to") == nil, let old = d.string(forKey: "translate.to") { d.set(old, forKey: "translator.to") }
+    d.removeObject(forKey: "translate.to")
+    to = d.string(forKey: "translator.to").map { Locale.Language(identifier: $0) } ?? Locale.Language(identifier: Locale.current.language.languageCode?.identifier ?? "en")
     Task { @MainActor in
       let langs = await LanguageAvailability().supportedLanguages
       self.all = langs.sorted { Translator.name($0) < Translator.name($1) }
@@ -49,12 +54,13 @@ final class TabTranslator {
     }
   }
 
-  /// A pack counts as downloaded if there's an installed pair with English (or with the next of the Mac's languages for English itself).
+  /// A pack counts as downloaded if there's an installed pair with English (or with the first of the Mac's other languages for English itself).
   func refreshInstalled() async {
     let av = LanguageAvailability()
     var set = Set<String>()
     for l in all {
-      let other = Lang.other(than: l.languageCode?.identifier)
+      let other = Locale.Language(identifier: TranslationPair.target(
+        source: Self.code(l), to: "en", from: nil, recent: [], mac: Locale.preferredLanguages, supported: all.map(\.minimalIdentifier)))
       if await av.status(from: l, to: other) == .installed { set.insert(Self.code(l)) }
     }
     installed = set
@@ -77,6 +83,18 @@ final class TabTranslator {
     UserDefaults.standard.set(recent, forKey: "translator.recent")
   }
 
+  /// Where a text in this language goes: the target, or the other side of the pair if it's already in the target.
+  func target(for src: Locale.Language) -> Locale.Language {
+    Locale.Language(identifier: TranslationPair.target(
+      source: src.minimalIdentifier, to: to.minimalIdentifier, from: fromChoice?.minimalIdentifier,
+      recent: recent, mac: Locale.preferredLanguages, supported: all.map(\.minimalIdentifier)))
+  }
+
+  /// Which of the two languages has no pack yet.
+  func missingPack(_ src: Locale.Language, _ target: Locale.Language) -> Locale.Language {
+    installed.contains(Self.code(src)) ? target : src
+  }
+
   // MARK: Translation
 
   private func schedule() {
@@ -93,12 +111,7 @@ final class TabTranslator {
     guard !text.isEmpty else { output = ""; senses = []; dictHint = nil; state = .idle; detected = nil; return }
     if fromChoice == nil { detected = LangDetect.detect(text, supported: all) }
     guard let src = source else { state = .failed(L("Не понял язык")); return }
-    var target = to
-    if src.languageCode == to.languageCode {
-      // The source matched the target: the last other language from recents, otherwise the next of the Mac's languages.
-      let alt = recent.map { Locale.Language(identifier: $0) }.first { $0.languageCode != src.languageCode }
-      target = alt ?? Lang.other(than: src.languageCode?.identifier)
-    }
+    let target = target(for: src)
     actualTo = target
     state = .working
     task = Task { @MainActor in
@@ -120,7 +133,7 @@ final class TabTranslator {
           self.state = .failed(L("Не получилось перевести"))
         }
       case .supported:
-        self.state = .needsPack(Self.code(src) == Self.code(target) ? target : (self.installed.contains(Self.code(src)) ? target : src))
+        self.state = .needsPack(self.missingPack(src, target))
       default:
         self.state = .failed(L("Эту пару языков система не переводит"))
       }

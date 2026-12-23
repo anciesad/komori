@@ -1,4 +1,5 @@
 import AppKit
+import KomoriCore
 import NaturalLanguage
 import SwiftUI
 import Translation
@@ -22,59 +23,28 @@ final class Translator {
   var senses: [String] = []
   var state: State = .idle
   var from: Locale.Language?
-  /// The actual target language: if the original is already in the chosen language, translate into the next of the Mac's languages.
+  /// The actual target language: if the original is already in the chosen language, the other side of the pair.
   var actual: Locale.Language?
+  /// One pair for the hotkey, the Translate tab and Settings: it lives in the tab.
   var to: Locale.Language {
-    didSet { UserDefaults.standard.set(to.minimalIdentifier, forKey: "translate.to"); if !source.isEmpty { run() } }
+    get { TabTranslator.shared.to }
+    set { TabTranslator.shared.to = newValue; if !source.isEmpty { run() } }
   }
   /// Languages available as targets (for the header menu).
   var targets: [Locale.Language] = []
   /// For "Download": a SwiftUI configuration under which the system shows the pack download.
   var download: TranslationSession.Configuration?
 
-  /// The field where the selection was: Replace puts the translation there.
-  @ObservationIgnored private var field: AXUIElement?
-  @ObservationIgnored private var app: NSRunningApplication?
+  /// The text the hotkey took and the place to put the translation back.
+  @ObservationIgnored let selection = Selection()
   @ObservationIgnored private var task: Task<Void, Never>?
 
   var isWord: Bool { !source.contains(where: \.isWhitespace) && source.count <= 32 }
 
   private init() {
-    let saved = UserDefaults.standard.string(forKey: "translate.to")
-    to = saved.map { Locale.Language(identifier: $0) } ?? Locale.current.language
     Task { @MainActor in
       let langs = await LanguageAvailability().supportedLanguages
       self.targets = langs.sorted { Self.name($0) < Self.name($1) }
-    }
-  }
-
-  // MARK: Selection
-
-  /// Grab the selected text: through Accessibility first, otherwise by copying with ⌘C and restoring the clipboard.
-  func grabSelection(_ done: @escaping (String?) -> Void) {
-    app = NSWorkspace.shared.frontmostApplication
-    field = nil
-    let sys = AXUIElementCreateSystemWide()
-    var focused: CFTypeRef?
-    if AXUIElementCopyAttributeValue(sys, kAXFocusedUIElementAttribute as CFString, &focused) == .success, let f = focused {
-      let el = f as! AXUIElement
-      field = el
-      var sel: CFTypeRef?
-      if AXUIElementCopyAttributeValue(el, kAXSelectedTextAttribute as CFString, &sel) == .success,
-         let s = sel as? String, !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-        done(s); return
-      }
-    }
-    // Browsers and Electron often don't expose the selection: copy it ourselves and restore the clipboard.
-    let pb = NSPasteboard.general
-    let saved = Self.snapshot(pb)
-    let before = pb.changeCount
-    ShelfStore.shared.ignoreClipboard(for: 1.2)
-    Self.key(8, .maskCommand) // C
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
-      let text = pb.changeCount != before ? pb.string(forType: .string) : nil
-      Self.restore(pb, saved)
-      done(text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false ? text : nil)
     }
   }
 
@@ -92,11 +62,7 @@ final class Translator {
     let detected = LangDetect.detect(text, supported: targets)
     from = detected
     senses = []
-    // The text is already in the target language: translate into the next of the Mac's languages.
-    var target = to
-    if let d = detected, d.languageCode == to.languageCode {
-      target = Lang.other(than: to.languageCode?.identifier)
-    }
+    let target = detected.map { TabTranslator.shared.target(for: $0) } ?? to
     actual = target
     state = .working
     task = Task { @MainActor in
@@ -119,7 +85,7 @@ final class Translator {
         }
       case .supported:
         self.download = nil
-        self.state = .needsPack(src)
+        self.state = .needsPack(TabTranslator.shared.missingPack(src, target))
       default:
         self.state = .failed(L("Эту пару языков система не переводит"))
       }
@@ -129,9 +95,9 @@ final class Translator {
   /// "Download": the system language pack download window. It can't be attached to the island's transparent panel
   /// (there was a grey square under it and the window closed empty), so we open our own regular window and the sheet lands on it.
   func requestDownload(_ close: @escaping () -> Void) {
-    guard case .needsPack(let src) = state else { return }
+    guard case .needsPack = state, let src = from else { return }
     close()
-    PackWindow.shared.show(TranslationSession.Configuration(source: src, target: to)) { [weak self] ok in
+    PackWindow.shared.show(TranslationSession.Configuration(source: src, target: actual ?? to)) { [weak self] ok in
       komoriLog("translate: pack \(ok ? "downloaded" : "not downloaded")")
       if ok { self?.run() }
     }
@@ -144,27 +110,6 @@ final class Translator {
     pb.clearContents()
     pb.setString(text ?? result, forType: .string)
     ShelfStore.shared.ignoreClipboard(for: 1.2)
-  }
-
-  /// Put the translation in place of the selection: through Accessibility, otherwise by pasting with ⌘V and restoring the clipboard.
-  func replace(after: @escaping () -> Void) {
-    let text = result
-    if let f = field, AXUIElementSetAttributeValue(f, kAXSelectedTextAttribute as CFString, text as CFString) == .success {
-      komoriLog("translate: replaced through Accessibility")
-      after(); return
-    }
-    app?.activate()
-    let pb = NSPasteboard.general
-    let saved = Self.snapshot(pb)
-    pb.clearContents()
-    pb.setString(text, forType: .string)
-    ShelfStore.shared.ignoreClipboard(for: 1.5)
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-      Self.key(9, .maskCommand) // V
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { Self.restore(pb, saved) }
-      komoriLog("translate: replaced by pasting")
-      after()
-    }
   }
 
   // MARK: Helpers
@@ -184,29 +129,6 @@ final class Translator {
     return n
   }
 
-  private static func key(_ code: CGKeyCode, _ flags: CGEventFlags) {
-    let src = CGEventSource(stateID: .combinedSessionState)
-    for down in [true, false] {
-      let e = CGEvent(keyboardEventSource: src, virtualKey: code, keyDown: down)
-      e?.flags = flags
-      e?.post(tap: .cghidEventTap)
-    }
-  }
-
-  private static func snapshot(_ pb: NSPasteboard) -> [[(NSPasteboard.PasteboardType, Data)]] {
-    (pb.pasteboardItems ?? []).map { it in it.types.compactMap { t in it.data(forType: t).map { (t, $0) } } }
-  }
-
-  private static func restore(_ pb: NSPasteboard, _ items: [[(NSPasteboard.PasteboardType, Data)]]) {
-    pb.clearContents()
-    let objs: [NSPasteboardItem] = items.map { pairs in
-      let it = NSPasteboardItem()
-      for (t, d) in pairs { it.setData(d, forType: t) }
-      return it
-    }
-    if !objs.isEmpty { pb.writeObjects(objs) }
-    ShelfStore.shared.ignoreClipboard(for: 1)
-  }
 }
 
 // MARK: - Translate page
@@ -296,8 +218,7 @@ struct TranslatePage: View {
           model.translatedCopied()
         }
         TrButton(icon: "pen-2-linear", title: L("Заменить"), primary: false, corner: .trailing) {
-          tr.replace { model.collapse() }
-          model.collapse()
+          model.replaceWithTranslation()
         }
       }
       .disabled(tr.state != .done)

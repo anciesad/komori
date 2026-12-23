@@ -2,6 +2,12 @@
 
 All notable changes to Komori. Versions follow [Semantic Versioning](https://semver.org); the release notes shown in the app's update card live in `docs/release-notes/`.
 
+## [0.1.3] - unreleased
+
+- Translating a selection (⌃⌥T) uses the same language pair as the Translate tab: with Russian → English, Russian text goes into English and English text into Russian. It used to keep a separate language and could pick one macOS can't translate.
+- Replace works in browsers and Electron apps (Slack, Discord, Claude and others), where it used to do nothing. If the app can't take the text, the translation stays on the clipboard.
+- After Replace or Copy in the translator, the keyboard goes straight back to your app.
+
 ## [0.1.2] - 2026-12-23
 
 - Updates arrive in the island: a card with what's new, Later and Update. Update downloads, installs and restarts Komori by itself; no separate update window. A running timer finishes first. Later, or leaving the card alone, hides it for a day.

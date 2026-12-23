@@ -14,13 +14,6 @@ enum Lang {
   static var hmShort: String { h24 ? "H:mm" : "h:mm a" }
   /// The interface language for a new install: Russian on a Russian-speaking Mac, otherwise English.
   static var systemDefault: String { Locale.preferredLanguages.first.map { Locale(identifier: $0).language.languageCode?.identifier } == "ru" ? "ru" : "en" }
-  /// A language to translate into when the text is already in the chosen one: the next of the Mac's languages,
-  /// then English (or Spanish for English text).
-  static func other(than code: String?) -> Locale.Language {
-    let mine = Locale.preferredLanguages.compactMap { Locale(identifier: $0).language.languageCode?.identifier }
-    let pick = mine.first { $0 != code } ?? (code == "en" ? "es" : "en")
-    return Locale.Language(identifier: pick)
-  }
 }
 
 func L(_ s: String) -> String {
@@ -67,7 +60,7 @@ private let en: [String: String] = [
   "Понедельник": "Monday", "Воскресенье": "Sunday",
   "Нет доступа к календарям": "No access to calendars", "разрешите, чтобы выбрать календари": "allow it to choose calendars",
   "Показывать календари": "Show calendars", "Переводить на": "Translate into",
-  "Если текст уже на этом языке, переводим на английский. Язык можно сменить и в самом острове.": "If the text is already in this language, it goes into English. You can also change the language in the island.",
+  "Тот же язык, что во вкладке «Перевод». Если текст уже на нём, переводим на второй язык пары.": "The same language as in the Translate tab. Text already in it goes into the other language of the pair.",
   "Раздел настроек": "Settings section",
   "Язык, запуск, обновления и то, как ведёт себя остров.": "Language, launch, updates and how the island behaves.",
   "Что попадает на полку и сколько там лежит.": "What lands on the shelf and how long it stays.",

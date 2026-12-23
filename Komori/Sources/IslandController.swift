@@ -23,6 +23,13 @@ final class IslandPanel: NSPanel {
   override var canBecomeKey: Bool { true }
   override var canBecomeMain: Bool { false }
 
+  /// Give the keyboard back to the active app, if the island holds it.
+  static func giveKeyboardBack() {
+    guard let panel = NSApp.keyWindow as? IslandPanel else { return }
+    panel.orderOut(nil)
+    panel.orderFrontRegardless()
+  }
+
   /// The system hangs the "Take Photo on iPhone" window as a sheet on the button's window, i.e. the island's transparent panel.
   /// The sheet dims the whole panel grey and freezes the island (Alex, Dec 18). We move it to an invisible host window.
   override func beginSheet(_ sheet: NSWindow, completionHandler handler: ((NSApplication.ModalResponse) -> Void)? = nil) {
@@ -261,7 +268,7 @@ final class IslandController {
   var keyOpened = false
   /// ⌃⌥T: take the selection and open Translate. Nothing selected: no need for a short compact view, stay quiet.
   func openTranslate() {
-    Translator.shared.grabSelection { [weak self] text in
+    Translator.shared.selection.grab { [weak self] text in
       guard let self, let text else { komoriLog("translate: no selection"); return }
       Translator.shared.start(text)
       self.expand(page: .translate)
@@ -285,10 +292,7 @@ final class IslandController {
   }
 
   private func resignKeyIfNeeded() {
-    // Give the keyboard back to the active app.
-    guard panel.isKeyWindow else { return }
-    panel.orderOut(nil)
-    panel.orderFrontRegardless()
+    if panel.isKeyWindow { IslandPanel.giveKeyboardBack() }
   }
 
   /// Eyedropper: the island collapses into the "Eyedropper" compact view, then the system NSColorSampler runs.
