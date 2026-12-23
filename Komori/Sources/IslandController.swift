@@ -742,7 +742,9 @@ final class IslandController {
       // A hint after ⌘C stays while the pointer is on it and doesn't open into peek.
       let onHint = model.s.hint != nil && over
       if model.hintHold != onHint { model.hintHold = onHint }
-      let onUpdate = IslandModel.updateCompact(model.s) && over
+      // Only the steps with something to press, and only while they are what the island shows:
+      // waiting for a timer must not stop the island from opening.
+      let onUpdate = over && ["update-downloading", "update-failed"].contains(model.contentKey)
       if model.updateHover != onUpdate { withAnimation(DS.Motion.hover(entering: onUpdate)) { model.updateHover = onUpdate } }
       if let h = model.s.hint {
         // Resting on an offered hint opens it into its page with the variants.

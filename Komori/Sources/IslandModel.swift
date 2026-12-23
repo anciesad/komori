@@ -1029,6 +1029,7 @@ final class IslandModel {
   private var updateShownAt: CFTimeInterval = 0
   private var updateLeftAt: CFTimeInterval?
   private var doneAt: CFTimeInterval = 0
+  private var failedAt: CFTimeInterval = 0
   /// Full-screen app: the island is hidden, so the card waits.
   var fullScreen = false
 
@@ -1053,6 +1054,7 @@ final class IslandModel {
       komoriLog("updates: card \(c.version)")
     }
     if want == .done && s.update != .done { doneAt = CACurrentMediaTime() }
+    if want == .failed && s.update != .failed { failedAt = CACurrentMediaTime() }
     guard s.update != want || s.updateVersion != c.version || s.updateLines != c.lines else { return }
     apply(want == .offer ? T.morphOpen : nil) { $0.update = want; $0.updateVersion = c.version; $0.updateLines = c.lines }
   }
@@ -1068,12 +1070,18 @@ final class IslandModel {
       if out || s.expanded { MainActor.assumeIsolated { UpdateCenter.shared.later() } }
     }
     if s.update == .done && now - doneAt > 4 { MainActor.assumeIsolated { UpdateCenter.shared.finishDone() } }
+    // An error doesn't stay in the island for good: 10 s, longer while the pointer is on it.
+    if s.update == .failed {
+      if updateHover { failedAt = now }
+      if now - failedAt > 10 { MainActor.assumeIsolated { UpdateCenter.shared.finishFailed() } }
+    }
   }
 
-  /// A click on a compact step: done opens what's new, an error retries, the download cancels.
+  /// A click on a compact step: an error retries, the download cancels. "Updated to" just goes away and the island
+  /// opens as usual; nothing here leads to GitHub (Alex, Dec 23).
   func tapUpdate() -> Bool {
     switch s.update {
-    case .done: NSWorkspace.shared.open(MainActor.assumeIsolated { UpdateCenter.releaseURL }); MainActor.assumeIsolated { UpdateCenter.shared.finishDone() }
+    case .done: MainActor.assumeIsolated { UpdateCenter.shared.finishDone() }; return false
     case .failed: MainActor.assumeIsolated { UpdateCenter.shared.retry() }
     case .downloading: MainActor.assumeIsolated { UpdateCenter.shared.cancel() }
     default: return false

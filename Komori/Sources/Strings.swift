@@ -229,7 +229,6 @@ private let en: [String: String] = [
   "Повторить": "Retry",
   "Обновлено до %@": "Updated to %@",
   "Пропустить эту версию": "Skip This Version",
-  "Открыть страницу релиза": "Open the Release Page",
   "Обновить до %@": "Update to %@",
   "Доступна %@": "%@ available",
   "Проверить сейчас": "Check Now",

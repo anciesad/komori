@@ -239,14 +239,12 @@ final class UpdateCenter {
   func update() {
     snoozeCount = 0
     d.removeObject(forKey: Keys.snooze)
+    markUpdating()
     if let i = installNow {
       installNow = nil
       set(.installing)
-      markUpdating()
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
-        self?.set(.restarting)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { i() }
-      }
+      // Already on disk: the same last step as after a download, so it waits for a running timer too.
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.readyToRelaunch { _ in i() } }
       return
     }
     guard let r = reply else { return }
@@ -266,6 +264,9 @@ final class UpdateCenter {
     // Downloaded in the background: it installs by itself when Komori quits.
     set(.none)
   }
+
+  /// An update already on disk installs when Komori quits, so there is nothing to skip.
+  var canSkip: Bool { reply != nil }
 
   func skip() {
     komoriLog("updates: skip \(version)")
@@ -310,16 +311,14 @@ final class UpdateCenter {
     set(.done)
   }
 
+  func finishFailed() { if stage == .failed { set(.none) } }
   func finishDone() { if stage == .done { set(.none) } }
-
-  static var releaseURL: URL { URL(string: "https://github.com/anciesad/komori/releases/tag/v\(Updater.shortVersion)")! }
 
   // MARK: Private
 
   private func relaunch() {
     guard let r = relaunchReply else { return }
     relaunchReply = nil
-    markUpdating()
     set(.restarting)
     // "Restarting" for about a second, then Sparkle installs and starts the new Komori.
     DispatchQueue.main.asyncAfter(deadline: .now() + 1) { r(.install) }

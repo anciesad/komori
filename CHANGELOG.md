@@ -1,10 +1,11 @@
 # Changelog
 
-All notable changes to Komori. Versions follow [Semantic Versioning](https://semver.org); the release notes shown in the app's update window live in `docs/release-notes/`.
+All notable changes to Komori. Versions follow [Semantic Versioning](https://semver.org); the release notes shown in the app's update card live in `docs/release-notes/`.
 
-## [0.1.2] - unreleased
+## [0.1.2] - 2026-12-23
 
-- Updates arrive in the island: a card with what's new, Later and Update. Update downloads, installs and restarts Komori by itself; no Sparkle window. Komori checks at launch (if the last check was over an hour ago) and every 4 hours.
+- Updates arrive in the island: a card with what's new, Later and Update. Update downloads, installs and restarts Komori by itself; no separate update window. A running timer finishes first. Later, or leaving the card alone, hides it for a day.
+- Komori checks for updates at launch (if the last check was over an hour ago) and every 4 hours, on by default. Settings → General has Check Now, the result and the switch for automatic checks.
 
 ## [0.1.1] - 2026-12-21
 

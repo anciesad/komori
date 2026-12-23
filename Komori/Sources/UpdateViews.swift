@@ -90,9 +90,6 @@ struct UpdateCompactView: View {
     }
     .padding(.horizontal, T.compactInset)
     .frame(width: width, height: T.notch.height)
-    .contextMenu {
-      if stage == .failed { Button(L("Открыть страницу релиза")) { NSWorkspace.shared.open(URL(string: "https://github.com/anciesad/komori/releases/latest")!) } }
-    }
   }
 
   @ViewBuilder private func icon(hover: Bool) -> some View {
@@ -145,6 +142,6 @@ struct UpdateCard: View {
       .padding(EdgeInsets(top: 8, leading: 12, bottom: 12, trailing: 12))
     }
     .frame(width: T.expandedWidth, height: UpdateLook.cardHeight(lines: c.notes.count), alignment: .top)
-    .contextMenu { Button(L("Пропустить эту версию")) { c.skip() } }
+    .contextMenu { if c.canSkip { Button(L("Пропустить эту версию")) { c.skip() } } }
   }
 }
