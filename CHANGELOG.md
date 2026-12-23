@@ -5,6 +5,9 @@ All notable changes to Komori. Versions follow [Semantic Versioning](https://sem
 ## [0.1.3] - unreleased
 
 - Translating a selection (⌃⌥T) uses the same language pair as the Translate tab: with Russian → English, Russian text goes into English and English text into Russian. It used to keep a separate language and could pick one macOS can't translate.
+- Fixed a crash on Macs set to English: copying text or using the translator quit Komori.
+- The translator recognizes other languages again: French, German, Spanish and others were taken for English, Chinese for Japanese.
+- The first translation language is one macOS can translate. On a Mac in Armenian or Kazakh it's the next of the Mac's languages, or English.
 - Replace works in browsers and Electron apps (Slack, Discord, Claude and others), where it used to do nothing. If the app can't take the text, the translation stays on the clipboard.
 - After Replace or Copy in the translator, the keyboard goes straight back to your app.
 

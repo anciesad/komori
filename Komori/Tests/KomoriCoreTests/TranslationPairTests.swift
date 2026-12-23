@@ -34,6 +34,14 @@ import Testing
     #expect(target("en", to: "en", mac: ["en-US"]) == "es")
   }
 
+  @Test func targetTheSystemDoesNotHaveIsReplaced() {
+    #expect(TranslationPair.listed("hy", mac: ["hy", "ru-AM", "en-AM"], supported: supported) == "ru")
+    #expect(TranslationPair.listed("hy", mac: ["hy"], supported: supported) == "en")
+    #expect(TranslationPair.listed("ru-AM", mac: mac, supported: supported) == "ru")
+    #expect(TranslationPair.listed("zh-TW", mac: ["zh-TW"], supported: supported) == "zh-TW")
+    #expect(target("en", to: "en", mac: ["en", "zh-TW"]) == "zh-TW")
+  }
+
   @Test func worksBeforeTheListLoads() {
     #expect(target("ru", to: "en", supported: []) == "en")
   }

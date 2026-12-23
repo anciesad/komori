@@ -1,4 +1,5 @@
 import AppKit
+import KomoriCore
 import CoreServices
 import NaturalLanguage
 import SwiftUI
@@ -8,21 +9,7 @@ import Translation
 /// Limit the choice to languages the system translator supports, and hint English and the system language.
 enum LangDetect {
   static func detect(_ text: String, supported: [Locale.Language]) -> Locale.Language? {
-    let r = NLLanguageRecognizer()
-    let sys = Locale.current.language.languageCode?.identifier ?? "en"
-    let codes = Set(supported.compactMap { $0.languageCode?.identifier })
-    if !codes.isEmpty { r.languageConstraints = codes.map { NLLanguage($0) } }
-    r.languageHints = [NLLanguage("en"): 0.4, NLLanguage(sys): 0.4]
-    r.processString(text)
-    let best = r.languageHypotheses(withMaximum: 1).first
-    // Uncertain (one or two words): decide by script: Cyrillic = the system's Cyrillic language or Russian, Latin = English.
-    if best == nil || best!.value < 0.5 {
-      let cyr = text.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
-      let latin = text.unicodeScalars.contains { ("a"..."z").contains(Character($0).lowercased().first!) }
-      if cyr { return Locale.Language(identifier: ["ru", "uk", "be", "bg", "sr", "kk"].contains(sys) ? sys : "ru") }
-      if latin { return Locale.Language(identifier: "en") }
-    }
-    return best.map { Locale.Language(identifier: $0.key.rawValue) }
+    LanguageDetector.detect(text, supported: supported.map(\.minimalIdentifier), mac: Lang.mac).map { Locale.Language(identifier: $0) }
   }
 }
 
@@ -240,7 +227,7 @@ enum DictSetup {
 
   /// For settings: whether ru ↔ en (the main pair) is enabled.
   static var settingsStatus: Hint? {
-    hint(src: Locale.Language(identifier: "en"), dst: Locale.Language(identifier: Locale.current.language.languageCode?.identifier ?? "en"))
+    hint(src: Locale.Language(identifier: "en"), dst: Locale.Language(identifier: Lang.mac.first ?? "en"))
   }
 
   static func openDictionary() {

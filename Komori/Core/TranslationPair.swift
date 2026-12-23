@@ -17,6 +17,11 @@ public enum TranslationPair {
     return to
   }
 
+  /// The target to show and use: the chosen one if the system has it, otherwise the first of the Mac's languages it has, then English.
+  public static func listed(_ to: String, mac: [String], supported: [String]) -> String {
+    ([to] + mac).lazy.compactMap { known($0, in: supported) }.first ?? "en"
+  }
+
   /// The language as the system lists it: "ru-AM" is translated as "ru", Armenian isn't there at all (nil).
   public static func known(_ id: String, in supported: [String]) -> String? {
     if supported.isEmpty || supported.contains(id) { return id }

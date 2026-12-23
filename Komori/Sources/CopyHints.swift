@@ -672,7 +672,7 @@ enum CopyHints {
     guard let src = LangDetect.detect(s, supported: tr.targets) else { return nil }
     // Foreign text goes into the Mac's main language, whichever way the translator's pair points.
     let supported = tr.targets.map(\.minimalIdentifier)
-    let target = Locale.preferredLanguages.lazy.compactMap { TranslationPair.known($0, in: supported) }.first.map { Locale.Language(identifier: $0) } ?? tr.to
+    let target = Lang.mac.lazy.compactMap { TranslationPair.known($0, in: supported) }.first.map { Locale.Language(identifier: $0) } ?? tr.to
     guard src.languageCode != target.languageCode else { return nil }
     guard await LanguageAvailability().status(from: src, to: target) == .installed else { return nil }
     do {

@@ -12,6 +12,8 @@ enum Lang {
   static var hm: String { h24 ? "HH:mm" : "h:mm a" }
   /// "H:mm" or "h:mm a".
   static var hmShort: String { h24 ? "H:mm" : "h:mm a" }
+  /// The Mac's languages in order, as the Translation framework names them: "de-DE" is "de", "zh-Hant-TW" is "zh-TW".
+  static var mac: [String] { Locale.preferredLanguages.map { Locale.Language(identifier: $0).minimalIdentifier } }
   /// The interface language for a new install: Russian on a Russian-speaking Mac, otherwise English.
   static var systemDefault: String { Locale.preferredLanguages.first.map { Locale(identifier: $0).language.languageCode?.identifier } == "ru" ? "ru" : "en" }
 }

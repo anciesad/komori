@@ -24,7 +24,9 @@ final class TabTranslator {
   /// The selected source language; nil = Auto.
   var fromChoice: Locale.Language? { didSet { remember(fromChoice); run() } }
   var detected: Locale.Language?
-  var to: Locale.Language { didSet { UserDefaults.standard.set(to.minimalIdentifier, forKey: "translator.to"); remember(to); run() } }
+  var to: Locale.Language { didSet { if settling { return }; UserDefaults.standard.set(to.minimalIdentifier, forKey: "translator.to"); remember(to); run() } }
+  /// Replacing a target the system doesn't have: not the user's choice, so it isn't saved.
+  @ObservationIgnored private var settling = false
   /// The actual target: if the source matched the target, another language.
   var actualTo: Locale.Language?
   var all: [Locale.Language] = []
@@ -46,10 +48,16 @@ final class TabTranslator {
     // Up to 0.1.2 the hotkey kept a target of its own ("translate.to"); the tab's one wins.
     if d.string(forKey: "translator.to") == nil, let old = d.string(forKey: "translate.to") { d.set(old, forKey: "translator.to") }
     d.removeObject(forKey: "translate.to")
-    to = d.string(forKey: "translator.to").map { Locale.Language(identifier: $0) } ?? Locale.Language(identifier: Locale.current.language.languageCode?.identifier ?? "en")
+    to = d.string(forKey: "translator.to").map { Locale.Language(identifier: $0) } ?? Locale.Language(identifier: Lang.mac.first ?? "en")
     Task { @MainActor in
       let langs = await LanguageAvailability().supportedLanguages
       self.all = langs.sorted { Translator.name($0) < Translator.name($1) }
+      let known = TranslationPair.listed(self.to.minimalIdentifier, mac: Lang.mac, supported: langs.map(\.minimalIdentifier))
+      if known != self.to.minimalIdentifier {
+        self.settling = true
+        self.to = Locale.Language(identifier: known)
+        self.settling = false
+      }
       await self.refreshInstalled()
     }
   }
@@ -60,7 +68,7 @@ final class TabTranslator {
     var set = Set<String>()
     for l in all {
       let other = Locale.Language(identifier: TranslationPair.target(
-        source: Self.code(l), to: "en", from: nil, recent: [], mac: Locale.preferredLanguages, supported: all.map(\.minimalIdentifier)))
+        source: Self.code(l), to: "en", from: nil, recent: [], mac: Lang.mac, supported: all.map(\.minimalIdentifier)))
       if await av.status(from: l, to: other) == .installed { set.insert(Self.code(l)) }
     }
     installed = set
@@ -87,7 +95,7 @@ final class TabTranslator {
   func target(for src: Locale.Language) -> Locale.Language {
     Locale.Language(identifier: TranslationPair.target(
       source: src.minimalIdentifier, to: to.minimalIdentifier, from: fromChoice?.minimalIdentifier,
-      recent: recent, mac: Locale.preferredLanguages, supported: all.map(\.minimalIdentifier)))
+      recent: recent, mac: Lang.mac, supported: all.map(\.minimalIdentifier)))
   }
 
   /// Which of the two languages has no pack yet.
