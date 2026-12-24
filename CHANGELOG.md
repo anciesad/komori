@@ -2,6 +2,10 @@
 
 All notable changes to Komori. Versions follow [Semantic Versioning](https://semver.org); the release notes shown in the app's update card live in `docs/release-notes/`.
 
+## [0.1.4] - unreleased
+
+- The island hides again while a video or an app is full screen. On macOS 27 it could stay visible.
+
 ## [0.1.3] - 2026-12-23
 
 - Translating a selection (⌃⌥T) uses the same language pair as the Translate tab: with Russian → English, Russian text goes into English and English text into Russian. It used to keep a separate language and could pick one macOS can't translate.

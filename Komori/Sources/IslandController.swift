@@ -1,4 +1,5 @@
 import AppKit
+import KomoriCore
 import Quartz
 import SwiftUI
 
@@ -577,16 +578,15 @@ final class IslandController {
 
   // MARK: Full screen
 
-  /// An app is full screen on this display (a film, a video, a presentation): no menu bar on it,
-  /// and a normal window as wide as the screen that reaches down to the bottom.
+  /// An app is full screen on this display (a film, a video, a presentation): see `FullScreenRule`.
   private var fullScreenApp = false
   /// The island is faded out because of full screen.
   private var fullScreenHidden = false
   /// The pointer brought the island back while full screen; it stays until the pointer leaves the island.
   private var fullScreenRevealed = false
 
-  /// Reads the on-screen window list (no permission needed for layers and bounds) to see whether the
-  /// menu bar is shown on this display. In a full-screen space macOS hides it until the pointer reaches the top.
+  /// Reads the on-screen window list (no permission needed for layers and bounds) and the type of the display's
+  /// current space. The menu bar's window is not enough: on macOS 27 it can stay listed in a full-screen space.
   private func checkFullScreen() {
     guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return }
     // CG coordinates: origin at the top left of the main display.
@@ -605,8 +605,9 @@ final class IslandController {
       if layer == 0, pid != me, width >= f.width - 2, y <= top + 60, y + height >= bottom - 2 { covering = true }
     }
     let was = fullScreenApp
-    fullScreenApp = !menuBar && covering
-    if was != fullScreenApp { komoriLog("full screen: \(fullScreenApp ? "an app is full screen" : "none") (menu bar \(menuBar), covering window \(covering))") }
+    let space = DisplaySpaces.currentType(on: screen)
+    fullScreenApp = FullScreenRule.isFullScreen(spaceType: space, menuBar: menuBar, covering: covering)
+    if was != fullScreenApp { komoriLog("full screen: \(fullScreenApp ? "an app is full screen" : "none") (space type \(space.map(String.init) ?? "unknown"), menu bar \(menuBar), covering window \(covering))") }
   }
 
   private func applyFullScreen(_ p: CGPoint, onScreen: Bool) {
