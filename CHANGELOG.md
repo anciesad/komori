@@ -10,6 +10,7 @@ All notable changes to Komori. Versions follow [Semantic Versioning](https://sem
 - About three times less CPU while something plays and the island is closed: a long title kept scrolling out of sight, and the equalizer laid out the whole island on every frame.
 - Komori no longer leaves a background `log` process behind when it's killed or crashes, and stops the ones earlier versions left.
 - Hints after copying: `1,240 miles`, `20%`, `2.5`, `1/2`, `1920x1080`, phone numbers and dates such as `31.02` are read correctly or left alone.
+- ⌃⌥M outside a call shows “Microphone off” or “Microphone on” in the island. It used to mute the microphone for every app without a sign. The switch is Settings → Banners → Microphone.
 - The microphone shows as muted only if the device really is muted. Microphones without a mute switch get their level back even if Komori was restarted in between.
 - A sleep timer that runs out while the Mac is already asleep no longer sends it back to sleep when the lid opens.
 - Changing the output device keeps the live equalizer going. Changes to the Dock or a colour profile no longer close an open island, and a new display doesn't interrupt the first launch, a call or an update.

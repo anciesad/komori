@@ -530,7 +530,7 @@ struct BannerRow: Identifiable {
     BannerRow(kind: .airpods, title: "AirPods", note: "подключились, с зарядом", group: "Устройства"),
     BannerRow(kind: .airdrop, title: "AirDrop", note: "файл отправлен", group: "Устройства"),
     BannerRow(kind: .focus, title: "Фокусирование", note: "режим включился или выключился", group: "Остальное"),
-    BannerRow(kind: .microphone, title: "Микрофон", note: "какое приложение начало слушать", group: "Остальное"),
+    BannerRow(kind: .microphone, title: "Микрофон", note: "какое приложение начало слушать, выключен или включён сочетанием клавиш", group: "Остальное"),
     BannerRow(kind: .limits, title: "Лимиты", note: "заканчиваются или обновились", group: "Остальное"),
   ]
 }

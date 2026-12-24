@@ -231,6 +231,16 @@ final class IslandModel {
     apply(T.morphOpen) { $0.lineBanner = LineBannerEvent(kind: .focus(name: m.name, symbol: m.symbol, tint: m.tint, on: on)) }
   }
 
+  /// ⌃⌥M: the microphone is muted for every app and stays so, which nothing on screen used to say.
+  /// During a call the island already shows it.
+  func showMicrophone(on: Bool) {
+    guard Prefs.shared.banner(.microphone), !s.expanded, !s.call else { return }
+    switch s.lineBanner?.kind {
+    case .waitingPhoto, .waitingAccess: return
+    default: apply(T.morphOpen) { $0.lineBanner = LineBannerEvent(kind: .microphone(on: on)) }
+    }
+  }
+
   func startPhotoWait() {
     apply(T.morphOpen) { $0.expanded = false; $0.lineBanner = LineBannerEvent(kind: .waitingPhoto) }
   }

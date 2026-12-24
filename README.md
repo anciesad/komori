@@ -30,7 +30,7 @@ Music, a shelf for files, a timer, your calendar, AI limits, translation and wid
 | **Shelf** | Drop files on the notch, or let Komori catch copied images, colours and text, fresh screenshots and Figma exports. On-device text recognition, QR codes, background removal, quick convert and AirDrop. |
 | **HUD** | Volume and brightness, charging and AirPods battery, without the system overlays. |
 | **Timer & calendar** | Focus and sleep timers, today's events and reminders, and a nudge before the next meeting. |
-| **Call** | A camera check before you join a meeting. During a call the island shows the call app (Zoom, Telegram, FaceTime and others), and a click on it brings that app forward. |
+| **Call** | A camera check before you join a meeting. During a call the island shows the call app (Zoom, Telegram, FaceTime and others), and a click on it brings that app forward. ⌃⌥M mutes the microphone for every app, at any time, and the island says whether it's off or on. |
 | **AI limits** | How much of your Claude Code, Codex and Antigravity CLI limits you have used, read only from files those apps already keep on your Mac. Only Claude Code has been tested so far, see [AI limits: what's tested](#ai-limits-whats-tested). |
 | **Translate** | A quick translator and dictionary in the island. Select text in any app and press ⌃⌥T to translate it by the same language pair; Replace puts the translation in its place. |
 | **Widgets** | Crypto and currency rates, weather and air quality, world clocks, sunrise and sunset, countdowns, Shortcuts and GitHub pull requests. No API keys required. |

@@ -120,11 +120,14 @@ final class CallMonitor {
   // MARK: Mute
 
   /// Global microphone mute: everything listening to the default input device hears silence.
-  func toggleMute() { setMuted(!muted) }
+  /// False when there is no microphone at all.
+  @discardableResult
+  func toggleMute() -> Bool { setMuted(!muted) }
 
-  func setMuted(_ on: Bool) {
+  @discardableResult
+  func setMuted(_ on: Bool) -> Bool {
     let dev = Self.defaultInput()
-    guard dev != 0 else { return }
+    guard dev != 0 else { return false }
     if !Self.setMute(dev, on) {
       // The device can't mute: set input volume to 0 and remember the old value.
       let uid = Self.string(dev, kAudioDevicePropertyDeviceUID) ?? "?"
@@ -140,6 +143,7 @@ final class CallMonitor {
     muted = Self.isMuted()
     komoriLog("call: microphone \(muted ? "muted" : "unmuted") everywhere\(muted == on ? "" : ", the device refused")")
     onChange?()
+    return true
   }
 
   private static func isMuted() -> Bool {

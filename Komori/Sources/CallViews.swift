@@ -430,6 +430,8 @@ struct LineBannerEvent: Equatable {
     case focus(name: String, symbol: String, tint: NSColor, on: Bool)
     /// Translation copied.
     case translated
+    /// The microphone was muted or unmuted everywhere with the shortcut.
+    case microphone(on: Bool)
   }
   var kind: Kind
   var id = UUID()
@@ -444,13 +446,14 @@ struct LineBannerEvent: Equatable {
     case .iphoneImage: return ""
     case .focus(let n, _, _, let on): return on ? n : L("Фокус выкл.")
     case .translated: return L("Скопировано")
+    case .microphone(let on): return on ? L("Микрофон включён") : L("Микрофон выключен")
     }
   }
 
   /// How long it stays: "listening" 2 s, waiting for a photo up to 180 s, focus 2 s, everything else 1.5 s.
   var life: TimeInterval {
     switch kind {
-    case .listening, .focus: return 2
+    case .listening, .focus, .microphone: return 2
     case .waitingPhoto: return 180
     // Onboarding takes it away itself, when the prompt is answered.
     case .waitingAccess: return 3600
@@ -466,7 +469,7 @@ struct LineBannerEvent: Equatable {
     case .waitingPhoto, .waitingAccess: return max(24, w + 4)
     case .iphoneImage: return T.compactSlot
     // Right ear: text 12 Semibold; the compact view is at most 400 wide (long mode names are truncated).
-    case .iphoneText, .focus, .translated:
+    case .iphoneText, .focus, .translated, .microphone:
       let w12 = ceil((text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold)]).width)
       return min(max(T.compactSlot, w12 + 4), (400 - T.notch.width) / 2 - T.compactInset - 6)
     }
@@ -531,6 +534,12 @@ struct LineBannerView: View {
         Solar("check-circle-bold", size: 18, color: DS.Palette.green).frame(width: T.compactSlot, height: T.compactSlot)
         Spacer(minLength: 0)
         Text(e.text).font(DS.Typo.labelStrong).foregroundStyle(.white.opacity(0.9)).padding(.horizontal, 2)
+      case .microphone(let on):
+        // The same two icons as in the call view.
+        Solar(on ? "microphone-3-bold" : "microphone-3-off-bold", size: 18, color: on ? MicCamIcons.orange : LimitsStore.red)
+          .frame(width: T.compactSlot, height: T.compactSlot)
+        Spacer(minLength: 0)
+        Text(e.text).font(DS.Typo.labelStrong).foregroundStyle(.white.opacity(0.9)).lineLimit(1).padding(.horizontal, 2)
       }
     }
     .foregroundStyle(.white)

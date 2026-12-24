@@ -43,7 +43,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // ⌃⌥M: global microphone mute (Figma, flow 13). ⌘⇧I: open or close the island.
     // Carbon hotkeys work without Accessibility, unlike a global key monitor.
     // The shortcuts can be changed in the Keys settings (defaults ⇧⌘I, ⌃⌥T, ⌃⌥M).
-    HotKeys.shared.register(.mute) { CallMonitor.shared.toggleMute() }
+    HotKeys.shared.register(.mute) { [weak self] in
+      if CallMonitor.shared.toggleMute() { self?.notchIsland?.model.showMicrophone(on: !CallMonitor.shared.muted) }
+    }
     HotKeys.shared.register(.translate) { [weak self] in
       (self?.pointerIsland ?? self?.notchIsland)?.openTranslate()
     }
@@ -297,6 +299,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       case "hotkey": if island.model.expanded { island.collapse() } else { island.expandByKey() }
       case "focuson": island.model.showFocus(FocusMonitor.mode("com.apple.donotdisturb.mode.default"), on: true)
       case "focuswork": island.model.showFocus(FocusMonitor.mode("com.apple.focus.work"), on: true)
+      // Only the banner, the microphone isn't touched.
+      case "micoff": island.model.showMicrophone(on: false)
+      case "micon": island.model.showMicrophone(on: true)
       case "focusoff": island.model.showFocus(FocusMonitor.mode("com.apple.donotdisturb.mode.default"), on: false)
       case "iphonetext": island.model.apply(T.morphOpen) { $0.lineBanner = LineBannerEvent(kind: .iphoneText) }
       case "iphonelink": if let u = URL(string: "https://www.figma.com/community/file/komori") { island.model.apply(T.morphOpen) { $0.photo = IPhoneResult(url: u, pages: 0, link: u) } }
