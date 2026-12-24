@@ -178,7 +178,7 @@ struct HotKeyRecorder: View {
           .frame(minWidth: 110)
       }
       .buttonStyle(.bordered)
-      Button { keys.set(name, nil); clash = nil } label: { Image(systemName: "arrow.counterclockwise") }
+      Button { clash = keys.set(name, nil).map { L("уже у «%@»", $0.title) } } label: { Image(systemName: "arrow.counterclockwise") }
         .buttonStyle(.borderless)
         .help(L("По умолчанию: %@", name.defaultCombo.label))
         .opacity(c == name.defaultCombo ? 0 : 1)

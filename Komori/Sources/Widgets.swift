@@ -1,5 +1,6 @@
 import AppKit
 import Observation
+import KomoriCore
 import SwiftUI
 
 // MARK: - Model
@@ -308,7 +309,9 @@ final class WidgetStore {
       case .rate:
           // The player chip shows all three currencies even for a small tile.
         for p in WRate.pairs(c, max: c.strip ? 3 : WRate.count(c)) { curs.insert(p) }
-      case .weather, .sun: if let k = WeatherFeed.key(c) { places.insert(k) }
+      case .weather, .sun:
+        // No home city yet: Komori started offline, or the Mac moved to another time zone.
+        if let k = WeatherFeed.key(c) { places.insert(k) } else if visible { Geo.warm() }
       case .pr: if let k = GitHubFeed.key(c) { prs.insert(k) }
       case .calendar: if visible { CalendarFeed.shared.want() }
       default: break
@@ -415,8 +418,11 @@ final class WidgetStore {
 
   func undoRemove() {
     guard let r = removed else { return }
+    var cfg = r.cfg
+    // Another widget may have taken its place in the player strip meanwhile.
+    if cfg.strip && stripFull { cfg.strip = false }
     changed {
-      items.insert(r.cfg, at: min(r.index, items.count))
+      items.insert(cfg, at: min(r.index, items.count))
       removed = nil
     }
     save()
@@ -814,23 +820,13 @@ enum WFmt {
     }
   }
 
-  /// A date from the field: 25.01.2027, 2027-01-25, 25/01/2027.
-  static func parseDate(_ s: String) -> Date? {
-    let t = s.trimmingCharacters(in: .whitespaces)
-    for fmt in ["yyyy-MM-dd", "dd.MM.yyyy", "d.M.yyyy", "dd/MM/yyyy", "dd.MM.yy"] {
-      let f = DateFormatter()
-      f.calendar = Calendar(identifier: .gregorian)
-      f.locale = Locale(identifier: "en_US_POSIX")
-      f.dateFormat = fmt
-      f.isLenient = false
-      if let d = f.date(from: t) { return d }
-    }
-    return nil
-  }
+  /// A date from the field: 25.01.2027, 25.01.27, 2027-01-25, 25/01/2027.
+  static func parseDate(_ s: String) -> Date? { CopyText.date(s) }
 
   static func fieldDate(_ iso: String) -> String {
     guard let d = WFmt.iso.date(from: iso) else { return iso }
     let f = DateFormatter()
+    f.calendar = Calendar(identifier: .gregorian)
     f.dateFormat = "dd.MM.yyyy"
     return f.string(from: d)
   }

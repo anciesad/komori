@@ -81,7 +81,7 @@ final class TimerStore {
   /// Label under the time: "5 min" grows with "+1 min"; "Focus" after adding becomes "Focus · 26 min".
   var caption: String {
     let m = Int((total / 60).rounded())
-    if label == "Фокус" { return m == 25 ? L("Фокус") : L("Фокус · %d мин", m) }
+    if label == "Фокус" || label == L("Фокус") { return m == 25 ? L("Фокус") : L("Фокус · %d мин", m) }
     if sleep { return L("Сон · %d мин", m) }
     return L("%d мин", m)
   }
@@ -142,6 +142,11 @@ final class TimerStore {
   func tick() {
     if let e = end, e.timeIntervalSinceNow <= 0 {
       end = nil
+      // The Mac was asleep when it ran out: opening the lid must not pause the music and send it back to sleep.
+      if sleep, e.timeIntervalSinceNow < -60 {
+        komoriLog("timer: a sleep timer ran out while the Mac slept, skipped")
+        return
+      }
       doneAt = Date()
       // A Sleep timer has no sound: a quiet fade and sleep (Alex, Dec 17).
       if !sleep, !Prefs.shared.timerSound.isEmpty { NSSound(named: Prefs.shared.timerSound)?.play() }
@@ -917,7 +922,8 @@ final class CalendarStore {
     let s = cal.startOfDay(for: day)
     let firstDay = cal.startOfDay(for: e.startDate)
     // Inclusive end: an event until 00:00 of the next day ends on this day.
-    let lastDay = cal.startOfDay(for: e.endDate.addingTimeInterval(-1))
+    // An event with no length at midnight still belongs to its own day.
+    let lastDay = max(firstDay, cal.startOfDay(for: e.endDate.addingTimeInterval(-1)))
     let span = (cal.dateComponents([.day], from: firstDay, to: lastDay).day ?? 0) + 1
     if e.isAllDay {
       guard span > 1 else { return L("весь день") }
@@ -1386,10 +1392,10 @@ struct DayList: View {
         ScrollViewReader { proxy in
           ScrollView(.vertical) {
             VStack(spacing: 2) {
-              ForEach(Array(evs.enumerated()), id: \.element.eventIdentifier) { i, e in
-                row(e, day: day, near: e.eventIdentifier == nearest?.eventIdentifier,
+              ForEach(Array(evs.enumerated()), id: \.element.dayKey) { i, e in
+                row(e, day: day, near: e.dayKey == nearest?.dayKey,
                     past: today && !e.isAllDay && e.endDate <= now, last: i == total - 1)
-                  .id(e.eventIdentifier)
+                  .id(e.dayKey)
               }
               // Reminders go under the day's events, with a checkmark circle.
               ForEach(Array(rems.enumerated()), id: \.element.calendarItemIdentifier) { i, r in
@@ -1400,9 +1406,9 @@ struct DayList: View {
           }
           .scrollIndicators(total > 3 ? .automatic : .never)
           .frame(height: Self.height(total))
-          .onAppear { if let n = nearest { proxy.scrollTo(n.eventIdentifier, anchor: .top) } }
+          .onAppear { if let n = nearest { proxy.scrollTo(n.dayKey, anchor: .top) } }
           .onChange(of: st.selected) { _, _ in
-            if let n = nearest { proxy.scrollTo(n.eventIdentifier, anchor: .top) } else if let f = evs.first { proxy.scrollTo(f.eventIdentifier, anchor: .top) }
+            if let n = nearest { proxy.scrollTo(n.dayKey, anchor: .top) } else if let f = evs.first { proxy.scrollTo(f.dayKey, anchor: .top) }
           }
         }
       }
@@ -1594,4 +1600,9 @@ struct CalendarCompactView: View {
     .padding(.horizontal, T.compactInset)
     .frame(width: width, height: T.notch.height)
   }
+}
+
+extension EKEvent {
+  /// Occurrences of one repeating event share an identifier, and two can fall on the same day.
+  var dayKey: String { "\(eventIdentifier ?? title ?? "")@\(startDate.timeIntervalSince1970)" }
 }

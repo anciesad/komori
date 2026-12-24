@@ -109,7 +109,7 @@ final class DropContainer: NSView {
 final class IslandController {
   static let panelSize = CGSize(width: 680, height: 540)
 
-  let screen: NSScreen
+  private(set) var screen: NSScreen
   let model: IslandModel
   let panel: IslandPanel
   private var timer: Timer?
@@ -169,9 +169,8 @@ final class IslandController {
     if hasNotch, ph.heightNotch > 0 { notch.height = CGFloat(ph.heightNotch) }
     if !hasNotch { notch.height = CGFloat(max(24, min(40, ph.heightPlain))) }
     model = IslandModel(notch: notch, hasNotch: hasNotch)
-    let f = screen.frame
     let s = Self.panelSize
-    panel = IslandPanel(frame: NSRect(x: f.midX - s.width / 2, y: f.maxY - s.height, width: s.width, height: s.height))
+    panel = IslandPanel(frame: Self.panelFrame(on: screen))
     let host = FirstMouseHostingView(rootView: IslandRoot(model: model, controller: self))
     host.sizingOptions = []
     host.frame = NSRect(origin: .zero, size: s)
@@ -218,6 +217,18 @@ final class IslandController {
     }
   }
 
+  private static func panelFrame(on screen: NSScreen) -> NSRect {
+    let f = screen.frame, s = panelSize
+    return NSRect(x: f.midX - s.width / 2, y: f.maxY - s.height, width: s.width, height: s.height)
+  }
+
+  /// The same display after macOS re-read the screens: a fresh NSScreen, and the panel back in place if it was moved.
+  func place(on s: NSScreen) {
+    screen = s
+    let f = Self.panelFrame(on: s)
+    if panel.frame != f { panel.setFrame(f, display: true) }
+  }
+
   /// Hiding from screen recording and the lock screen: from settings.
   func applyWindowPrefs() {
     panel.sharingType = Prefs.shared.hideFromCapture ? .none : .readOnly
@@ -225,6 +236,7 @@ final class IslandController {
   }
 
   func close() {
+    model.stop()
     LockScreenSpace.shared.apply([panel], on: false)
     timer?.invalidate()
     if let g = globalClick { NSEvent.removeMonitor(g) }

@@ -12,14 +12,20 @@ final class Loupe {
   private var window: LoupeWindow?
   private var done: ((NSColor?) -> Void)?
   private var keyMonitor: Any?
+  /// Counts picks: a screenshot asked for by an earlier one must not open a second loupe.
+  private var pickID = 0
 
   func pick(on screen: NSScreen, _ completion: @escaping (NSColor?) -> Void) {
     finish(nil)
     done = completion
+    pickID += 1
+    let id = pickID
     // Not a single permission call (CGPreflight/CGRequest/capture) on the main thread: SkyLight waits for tccd
     // with no timeout, and on the main thread this froze the whole island.
     Task { @MainActor in
-      guard let image = await Self.capture(screen) else {
+      let image = await Self.capture(screen)
+      guard id == pickID else { return }
+      guard let image else {
         komoriLog("eyedropper: no screenshot, closing")
         finish(nil)
         return
@@ -49,15 +55,16 @@ final class Loupe {
       // Capture through the system screencapture tool: for Komori on macOS 27 both the CG calls and the in-process
       // ScreenCaptureKit replies never return, while the tool finishes in a fraction of a second.
       DispatchQueue.global(qos: .userInteractive).async {
-        let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("komori-loupe.png")
-        try? FileManager.default.removeItem(at: url)
+        let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("komori-loupe-\(UUID().uuidString).png")
+        // A picture of the whole screen doesn't stay on disk.
+        defer { try? FileManager.default.removeItem(at: url) }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
         let n = (NSScreen.screens.firstIndex(where: { ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID) == id }) ?? 0) + 1
         p.arguments = ["-x", "-D", "\(n)", url.path]
         do { try p.run() } catch { komoriLog("eyedropper: screencapture didn't start"); resume(nil); return }
         p.waitUntilExit()
-        let img = CGImageSourceCreateWithURL(url as CFURL, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
+        let img = (try? Data(contentsOf: url)).flatMap { CGImageSourceCreateWithData($0 as CFData, nil) }.flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
         if img == nil { komoriLog("eyedropper: no screenshot, code \(p.terminationStatus)") }
         resume(img)
       }
@@ -162,7 +169,9 @@ final class LoupeView: NSView {
     follow?.invalidate()
     guard window != nil else { return }
     // A background app's window doesn't always get mouseMoved, so we track the pointer ourselves at 120 Hz.
-    let t = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] _ in self?.trackCursor() }
+    let t = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] t in
+      if let self { self.trackCursor() } else { t.invalidate() }
+    }
     RunLoop.main.add(t, forMode: .common)
     follow = t
     trackCursor()

@@ -79,6 +79,8 @@ final class AirPodsMonitor {
   static let shared = AirPodsMonitor()
 
   var connected = false
+  /// The first list of outputs has arrived. AirPods already in it were connected before Komori started: no banner.
+  @ObservationIgnored private var known = false
   var name = "AirPods"
   var address: String?
   var left: Double?
@@ -95,11 +97,12 @@ final class AirPodsMonitor {
       let out = Pipe()
       p.standardOutput = out
       p.standardError = FileHandle.nullDevice
-      try? p.run()
+      // Waiting for a process that didn't start is an exception.
+      guard (try? p.run()) != nil else { DispatchQueue.main.async { done?() }; return }
       let data = out.fileHandleForReading.readDataToEndOfFile()
       p.waitUntilExit()
       guard let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-            let arr = j["SPBluetoothDataType"] as? [[String: Any]], let root = arr.first else { return }
+            let arr = j["SPBluetoothDataType"] as? [[String: Any]], let root = arr.first else { DispatchQueue.main.async { done?() }; return }
       var found: (String, [String: Any], Bool)?
       for (key, isOn) in [("device_connected", true), ("device_not_connected", false)] {
         for entry in root[key] as? [[String: Any]] ?? [] {
@@ -131,11 +134,13 @@ final class AirPodsMonitor {
   func audioDevicesChanged(_ devices: [AudioOutputs.Device], current: AudioDeviceID) {
     let pods = devices.first { $0.kind == .airpods }
     let now = pods != nil
+    let first = !known
+    known = true
     if now != connected {
       connected = now
       if now {
         if let pods { name = pods.name }
-        refreshBattery { self.onConnect?(true) }
+        refreshBattery { if !first { self.onConnect?(true) } }
       }
     }
   }
@@ -179,15 +184,10 @@ final class BrightnessMonitor {
   static let shared = BrightnessMonitor()
   var onChange: ((Double) -> Void)?
 
-  private typealias GetFn = @convention(c) (UInt32, UnsafeMutablePointer<Float>) -> Int32
-  private var get: GetFn?
-  private var last: Float?
+  private var last: (display: CGDirectDisplayID, value: Float)?
   private var timer: Timer?
 
   func start() {
-    guard let h = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_NOW),
-          let sym = dlsym(h, "DisplayServicesGetBrightness") else { return }
-    get = unsafeBitCast(sym, to: GetFn.self)
     timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in self?.poll() }
     RunLoop.main.add(timer!, forMode: .common)
   }
@@ -195,12 +195,11 @@ final class BrightnessMonitor {
   private var lastShown: CFTimeInterval = 0
 
   private func poll() {
-    guard let get else { return }
-    var v: Float = 0
-    guard get(CGMainDisplayID(), &v) == 0 else { return }
-    defer { last = v }
-    guard let l = last else { return }
-    let d = abs(v - l)
+    guard let level = Brightness.level else { return }
+    defer { last = level }
+    // Another display became the main one: its level is not a change.
+    guard let l = last, l.display == level.display else { return }
+    let v = level.value, d = abs(v - l.value)
     let now = CACurrentMediaTime()
     // The brightness key changes the level in a jump (step 1/16), auto-brightness changes it slowly and in small steps.
     if d >= 0.012 || (now - lastShown < 1.6 && d > 0.0005) {

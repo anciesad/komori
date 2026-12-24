@@ -2,6 +2,7 @@ import AppKit
 import Darwin
 import EventKit
 import Observation
+import KomoriCore
 import SwiftUI
 
 /// Widget data sources. All are public and keyless; requests go straight from the Mac:
@@ -100,7 +101,8 @@ final class CryptoFeed {
       // Freshness: with a live stream once every 10 minutes is enough (chart); without it every 15 s while widgets are on screen.
       let age = now.timeIntervalSince(restAt[k] ?? .distantPast)
       let wsOK = now.timeIntervalSince(wsAlive) < 20
-      if quotes[k] == nil || age > (wsOK ? 600 : (live ? 15 : 300)) { rest(k) }
+      // No price yet: again in 15 s, not on every call (offline, or an exchange that doesn't know the pair).
+      if age > (quotes[k] == nil ? 15 : wsOK ? 600 : (live ? 15 : 300)) { rest(k) }
     }
     if self.live {
       if wsKeys != keys || now.timeIntervalSince(wsAlive) > 25 {
@@ -352,9 +354,13 @@ enum Geo {
     return Place(name: WFmt.city(tz), region: "", lat: "", lon: "")
   }
 
+  nonisolated(unsafe) private static var warmedAt = Date.distantPast
+
+  /// Asked again while there is no answer, at most every 30 s.
   static func warm() {
     let tz = TimeZone.current.identifier
-    guard home.lat.isEmpty else { return }
+    guard home.lat.isEmpty, Date().timeIntervalSince(warmedAt) > 30 else { return }
+    warmedAt = Date()
     Task { @MainActor in
       let en = tz.split(separator: "/").last.map { $0.replacingOccurrences(of: "_", with: " ") } ?? tz
       let found = await search(en, zone: tz)
@@ -366,13 +372,13 @@ enum Geo {
   }
 
   static func search(_ q: String, zone: String? = nil) async -> [Place] {
-    guard let enc = q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+    guard let enc = q.addingPercentEncoding(withAllowedCharacters: .alphanumerics),
           let j = await WNet.json("https://geocoding-api.open-meteo.com/v1/search?name=\(enc)&count=8&language=\(Lang.ru ? "ru" : "en")") as? [String: Any],
           let rows = j["results"] as? [[String: Any]] else { return [] }
     var out: [Place] = []
     for r in rows {
       guard let n = r["name"] as? String, let la = WNet.num(r["latitude"]), let lo = WNet.num(r["longitude"]) else { continue }
-      if let zone, r["timezone"] as? String != zone { continue }
+      if let zone, !ZoneRule.same(r["timezone"] as? String ?? "", zone) { continue }
       let region = [r["admin1"] as? String, r["country"] as? String].compactMap { $0 }.filter { $0 != n }
       out.append(Place(name: n, region: region.joined(separator: ", "), lat: String(format: "%.3f", la), lon: String(format: "%.3f", lo)))
     }
@@ -638,7 +644,7 @@ final class SystemLoad {
       p.environment = ["LC_ALL": "C"]
       let pipe = Pipe()
       p.standardOutput = pipe
-      p.standardError = Pipe()
+      p.standardError = FileHandle.nullDevice
       guard (try? p.run()) != nil else { return }
       let d = pipe.fileHandleForReading.readDataToEndOfFile()
       p.waitUntilExit()
@@ -646,7 +652,7 @@ final class SystemLoad {
       let cores = Double(ProcessInfo.processInfo.activeProcessorCount)
       struct Row { var pid: Int32; var ppid: Int32; var cpu: Double; var rss: Double; var comm: String }
       var rows: [Int32: Row] = [:]
-      for line in String(data: d, encoding: .utf8)?.split(separator: "\n") ?? [] {
+      for line in String(decoding: d, as: UTF8.self).split(separator: "\n") {
         let f = line.split(separator: " ", maxSplits: 4, omittingEmptySubsequences: true)
         guard f.count == 5, let pid = Int32(f[0]), let ppid = Int32(f[1]), let cpu = Double(f[2]), let rss = Double(f[3]) else { continue }
         rows[pid] = Row(pid: pid, ppid: ppid, cpu: cpu, rss: rss, comm: String(f[4]).trimmingCharacters(in: .whitespaces))
@@ -753,7 +759,7 @@ final class ShortcutFeed {
     p.arguments = args
     let pipe = Pipe()
     p.standardOutput = pipe
-    p.standardError = Pipe()
+    p.standardError = FileHandle.nullDevice
     guard (try? p.run()) != nil else { return nil }
     let kill = DispatchWorkItem { if p.isRunning { p.terminate() } }
     DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: kill)
@@ -835,7 +841,7 @@ final class GitHubFeed {
       p.arguments = ["api", path]
       let pipe = Pipe()
       p.standardOutput = pipe
-      p.standardError = Pipe()
+      p.standardError = FileHandle.nullDevice
       if (try? p.run()) != nil {
         let d = pipe.fileHandleForReading.readDataToEndOfFile()
         p.waitUntilExit()

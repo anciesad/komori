@@ -23,6 +23,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       // Leaving the lock-screen space: fresh windows go back to the normal spaces.
       if !Prefs.shared.lockScreen && LockScreenSpace.shared.active { self?.buildIslands() } else { self?.islands.forEach { $0.applyWindowPrefs() } }
     }
+    // "Reduce motion" switched in System Settings while Komori runs.
+    NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main) { _ in
+      Prefs.shared.applyMotion()
+    }
     NowPlaying.shared.start()
     AudioOutputs.shared.refresh()
     PowerMonitor.shared.start()
@@ -33,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     CallMonitor.shared.onMicStart = { [weak self] a in self?.notchIsland?.model.showListening(a) }
     CallMonitor.shared.start()
     FocusMonitor.shared.onChange = { [weak self] m, on in self?.notchIsland?.model.showFocus(m, on: on) }
+    FocusMonitor.stopLeftovers()
     FocusMonitor.shared.start()
     IPhoneImport.shared.modelProvider = { [weak self] in self?.notchIsland?.model }
     // ⌃⌥M: global microphone mute (Figma, flow 13). ⌘⇧I: open or close the island.
@@ -66,7 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     _ = Updater.shared
     hookSystemEvents()
     NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
-      self?.buildIslands()
+      self?.screensChanged()
     }
     setupStatusItem()
     // First launch: the island grows out of the notch by itself.
@@ -360,6 +365,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   /// One island per screen: on the notched screen it hides in the notch, on an external one it appears when needed.
   private func buildIslands() {
+    let old = notchIsland?.model.s
     islands.forEach { $0.close() }
     let draw = Prefs.shared.noNotchScreens != "Не показывать"
     // The notch is a different size in points on different MacBooks and display scalings
@@ -371,6 +377,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     komoriLog("notch: \(Int(T.notch.width))×\(Int(T.notch.height)) pt")
     islands = NSScreen.screens.filter { draw || $0.safeAreaInsets.top > 0 }.map { IslandController(screen: $0) }
+    builtFor = Self.layout()
+    // New islands start empty. What was going on moves over: first launch, a call, an update.
+    guard let old, let m = notchIsland?.model else { return }
+    if old.onboard != nil { m.startOnboarding(resume: true) }
+    if CallMonitor.shared.inCall { m.syncCall() }
+    MainActor.assumeIsolated {
+      // The card was on screen and the user hadn't answered: it comes back once more.
+      if old.update == .offer { UpdateCenter.shared.shownThisSession = false }
+      if UpdateCenter.shared.stage != .none { m.syncUpdate() }
+    }
+  }
+
+  /// The screens the islands were built for.
+  private var builtFor: [ScreenLayout] = []
+  private struct ScreenLayout: Equatable { let id: CGDirectDisplayID; let frame: CGRect; let top: CGFloat; let left: CGRect?; let right: CGRect? }
+  private static func layout() -> [ScreenLayout] {
+    NSScreen.screens.map { ScreenLayout(id: $0.displayID, frame: $0.frame, top: $0.safeAreaInsets.top, left: $0.auxiliaryTopLeftArea, right: $0.auxiliaryTopRightArea) }
+  }
+
+  /// macOS also reports changes that move nothing (the Dock, a colour profile, waking up): the islands stay as they are then,
+  /// so an open tab or a running banner isn't lost.
+  private func screensChanged() {
+    guard Self.layout() != builtFor else {
+      for i in islands { if let s = NSScreen.screens.first(where: { $0.displayID == i.screen.displayID }) { i.place(on: s) } }
+      return
+    }
+    buildIslands()
   }
 
   /// The island on the built-in (notched) screen: for device events.

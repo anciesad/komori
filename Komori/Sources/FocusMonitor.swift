@@ -1,4 +1,5 @@
 import AppKit
+import KomoriCore
 
 /// Focus mode (Flow 14). Officially an app can only see "focus on/off", and only with an Apple entitlement,
 /// so we listen to the donotdisturbd system log: "Inserted new assertion" (turned on) and "Assertion invalidated"
@@ -9,37 +10,79 @@ final class FocusMonitor {
 
   var onChange: ((Mode, Bool) -> Void)?
   private var proc: Process?
-  private var buffer = ""
+  private var buffer = Data()
   private var current: Mode?
   private var offWork: DispatchWorkItem?
+
+  private static let predicate =
+    #"process == "donotdisturbd" AND (eventMessage CONTAINS "Inserted new assertion" OR eventMessage CONTAINS "Assertion invalidated")"#
+  /// Open while Komori runs. When it closes (quit, crash or kill), the shell below stops the log stream:
+  /// on its own the stream outlived Komori and stayed in memory until a restart of the Mac.
+  private var lifeline: FileHandle?
 
   func start() {
     guard proc == nil else { return }
     let p = Process()
-    p.executableURL = URL(fileURLWithPath: "/usr/bin/log")
-    p.arguments = ["stream", "--style", "compact", "--predicate",
-                   #"process == "donotdisturbd" AND (eventMessage CONTAINS "Inserted new assertion" OR eventMessage CONTAINS "Assertion invalidated")"#]
-    let pipe = Pipe()
-    p.standardOutput = pipe
+    p.executableURL = URL(fileURLWithPath: "/bin/sh")
+    p.arguments = ["-c", #"/usr/bin/log stream --style compact --predicate "$1" & exec >/dev/null; read -r _; kill $!"#, "komori-focus", Self.predicate]
+    let out = Pipe(), life = Pipe()
+    p.standardOutput = out
+    p.standardInput = life
     p.standardError = FileHandle.nullDevice
-    pipe.fileHandleForReading.readabilityHandler = { [weak self] h in
+    out.fileHandleForReading.readabilityHandler = { [weak self] h in
       let d = h.availableData
-      guard !d.isEmpty, let s = String(data: d, encoding: .utf8) else { return }
-      DispatchQueue.main.async { self?.feed(s) }
+      guard !d.isEmpty else {
+        // The log stream closed (service restart): start it again.
+        h.readabilityHandler = nil
+        DispatchQueue.main.async { self?.closed(p) }
+        return
+      }
+      DispatchQueue.main.async { self?.feed(d) }
     }
-    // The log stream closed (service restart): start it again.
-    p.terminationHandler = { [weak self] _ in
-      DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self?.proc = nil; self?.start() }
-    }
-    do { try p.run(); proc = p; komoriLog("focus: listening to the log") } catch { komoriLog("focus: the log didn't open \(error.localizedDescription)") }
+    do {
+      try p.run()
+      proc = p
+      lifeline = life.fileHandleForWriting
+      komoriLog("focus: listening to the log")
+    } catch { komoriLog("focus: the log didn't open \(error.localizedDescription)") }
   }
 
-  func stop() { proc?.terminationHandler = nil; proc?.terminate(); proc = nil }
+  func stop() {
+    proc = nil
+    try? lifeline?.close()
+    lifeline = nil
+  }
 
-  private func feed(_ s: String) {
-    buffer += s
-    while let nl = buffer.firstIndex(of: "\n") {
-      let line = String(buffer[..<nl])
+  private func closed(_ p: Process) {
+    guard p === proc else { return }
+    stop()
+    buffer = Data()
+    DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.start() }
+  }
+
+  /// Versions up to 0.1.3 left a log stream behind every time they were killed or crashed. Stops those: only streams
+  /// with Komori's own predicate and no parent left.
+  static func stopLeftovers() {
+    DispatchQueue.global(qos: .utility).async {
+      let p = Process()
+      p.executableURL = URL(fileURLWithPath: "/bin/ps")
+      p.arguments = ["-xww", "-o", "pid=,ppid=,command="]
+      let out = Pipe()
+      p.standardOutput = out
+      p.standardError = FileHandle.nullDevice
+      guard (try? p.run()) != nil else { return }
+      let list = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+      p.waitUntilExit()
+      let pids = OrphanRule.pids(ps: list, command: "/usr/bin/log stream --style compact --predicate " + predicate)
+      pids.forEach { kill($0, SIGTERM) }
+      if !pids.isEmpty { komoriLog("focus: stopped \(pids.count) leftover log streams") }
+    }
+  }
+
+  private func feed(_ d: Data) {
+    buffer.append(d)
+    while let nl = buffer.firstIndex(of: 0x0A) {
+      let line = String(decoding: buffer[buffer.startIndex..<nl], as: UTF8.self)
       buffer.removeSubrange(...nl)
       handle(line)
     }

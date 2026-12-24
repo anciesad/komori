@@ -89,7 +89,7 @@ final class IslandUserDriver: NSObject, SPUUserDriver {
   func showUpdateReleaseNotesFailedToDownloadWithError(_ error: Error) {}
 
   func showUpdateNotFoundWithError(_ error: Error, acknowledgement: @escaping () -> Void) {
-    center { $0.checking = false; $0.checkNote = L("Это последняя версия") }
+    center { $0.upToDate() }
     acknowledgement()
   }
 
@@ -159,6 +159,8 @@ final class UpdateCenter {
   /// The island listens: shows the card when it's free, the compact steps after Update.
   @ObservationIgnored var onChange: (() -> Void)?
 
+  /// "Retry" was pressed in the island: a second failure is shown there too.
+  @ObservationIgnored private var retrying = false
   @ObservationIgnored private var reply: ((SPUUserUpdateChoice) -> Void)?
   @ObservationIgnored private var installNow: (() -> Void)?
   @ObservationIgnored private var cancelDownload: (() -> Void)?
@@ -177,6 +179,7 @@ final class UpdateCenter {
 
   func offer(_ item: SUAppcastItem, userInitiated: Bool, reply: @escaping (SPUUserUpdateChoice) -> Void) {
     checking = false
+    retrying = false
     take(item)
     self.reply = reply
     installNow = nil
@@ -217,12 +220,22 @@ final class UpdateCenter {
   }
 
   func failed(_ error: Error) {
+    let asked = checking, again = retrying
     checking = false
-    if [.downloading, .installing, .restarting, .afterTimer].contains(stage) {
+    retrying = false
+    // Whatever was started didn't happen: no "Updated to" after an ordinary restart.
+    d.removeObject(forKey: Keys.updatingTo)
+    if again || [.downloading, .installing, .restarting, .afterTimer].contains(stage) {
       set(.failed)
-    } else if forced {
+    } else if asked {
       checkNote = L("Не удалось проверить")
     }
+  }
+
+  func upToDate() {
+    checking = false
+    retrying = false
+    checkNote = L("Это последняя версия")
   }
 
   func dismissed() {
@@ -281,6 +294,7 @@ final class UpdateCenter {
   }
 
   func retry() {
+    retrying = true
     set(.none)
     Updater.shared.check()
   }

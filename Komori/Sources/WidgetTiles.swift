@@ -613,6 +613,11 @@ enum WSun {
     guard let sr0 = w.sunrise.first, let ss0 = w.sunset.first else { return nil }
     let sr1 = w.sunrise.count > 1 ? w.sunrise[1] : sr0.addingTimeInterval(86400)
     let ss1 = w.sunset.count > 1 ? w.sunset[1] : ss0.addingTimeInterval(86400)
+    // Offline since yesterday: the "tomorrow" in the data has become today.
+    if now >= sr1 {
+      guard now < ss1 else { return nil }
+      return Info(day: true, sunrise: sr1, sunset: ss1, progress: now.timeIntervalSince(sr1) / ss1.timeIntervalSince(sr1), passed: now.timeIntervalSince(sr1), left: ss1.timeIntervalSince(now))
+    }
     if now < sr0 {
       // Before dawn: the night began with yesterday's sunset (roughly a day before today's).
       let start = ss0.addingTimeInterval(-86400)

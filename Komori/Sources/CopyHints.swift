@@ -174,13 +174,7 @@ enum CopyHints {
     }
     // rgb(255 106 0) / rgb(255, 106, 0) / hsl(25 100% 50%) → HEX.
     let low = s.lowercased()
-    var rgb: (Double, Double, Double)?
-    if let m = match(low, #"^rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})(?:[\s,/]+[\d.]+%?)?\s*\)$"#) {
-      rgb = (Double(m[1])!, Double(m[2])!, Double(m[3])!)
-    } else if let m = match(low, #"^hsla?\(\s*([\d.]+)(?:deg)?[\s,]+([\d.]+)%[\s,]+([\d.]+)%(?:[\s,/]+[\d.]+%?)?\s*\)$"#) {
-      rgb = hslToRGB(Double(m[1])!, Double(m[2])! / 100, Double(m[3])! / 100)
-    }
-    guard let (r, g, b) = rgb, r <= 255, g <= 255, b <= 255 else { return nil }
+    guard let (r, g, b) = CopyText.rgb(s) else { return nil }
     let hex = String(format: "#%02X%02X%02X", Int(r.rounded()), Int(g.rounded()), Int(b.rounded()))
     let c = NSColor(srgbRed: r / 255, green: g / 255, blue: b / 255, alpha: 1)
     let label = low.hasPrefix("hsl") ? "HSL" : "RGB"
@@ -226,16 +220,6 @@ enum CopyHints {
     ]
     let first = all.filter { $0.0 == selected }, rest = all.filter { $0.0 != selected && !($0.0 == "HEX" && selected == "RGB") }
     return (first + rest).map { CopyHint.Row(icon: .badge($0.0), text: $0.1, output: $0.1, selected: $0.0 == selected) }
-  }
-
-  static func hslToRGB(_ h: Double, _ s: Double, _ l: Double) -> (Double, Double, Double) {
-    let c = (1 - abs(2 * l - 1)) * s
-    let hp = (h.truncatingRemainder(dividingBy: 360)) / 60
-    let x = c * (1 - abs(hp.truncatingRemainder(dividingBy: 2) - 1))
-    let (r1, g1, b1): (Double, Double, Double) =
-      hp < 1 ? (c, x, 0) : hp < 2 ? (x, c, 0) : hp < 3 ? (0, c, x) : hp < 4 ? (0, x, c) : hp < 5 ? (x, 0, c) : (c, 0, x)
-    let m = l - c / 2
-    return ((r1 + m) * 255, (g1 + m) * 255, (b1 + m) * 255)
   }
 
   // MARK: Links
@@ -421,7 +405,7 @@ enum CopyHints {
   }
 
   static func units(_ s: String) -> CopyHint? {
-    let t = s.replacingOccurrences(of: ",", with: ".")
+    let t = CopyText.withoutThousands(s).replacingOccurrences(of: ",", with: ".")
     let num = #"(-?\d+(?:\.\d+)?)"#
     func fmt(_ v: Double, _ digits: Int = 1) -> String {
       let f = NumberFormatter()
@@ -484,35 +468,12 @@ enum CopyHints {
 
   // MARK: Dates
 
-  static let ruMonths = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"]
-  static let ruMonthsAlt = ["январ", "феврал", "март", "апрел", "ма", "июн", "июл", "август", "сентябр", "октябр", "ноябр", "декабр"]
-  static let enMonths = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
-
-  static func monthIndex(_ w: String) -> Int? {
-    let l = w.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
-    guard l.count >= 3 else { return nil }
-    if let i = enMonths.firstIndex(where: { l.hasPrefix($0) }) { return i + 1 }
-    if let i = ruMonths.firstIndex(where: { l.hasPrefix($0) }) { return i + 1 }
-    if let i = ruMonthsAlt.firstIndex(where: { l.hasPrefix($0) && l.count >= 3 }) { return i + 1 }
-    return nil
-  }
-
   static func date(_ s: String) -> CopyHint? {
-    var d: Int?, mo: Int?, y: Int?
-    if let m = match(s, #"^(\d{4})-(\d{2})-(\d{2})$"#) { y = Int(m[1]); mo = Int(m[2]); d = Int(m[3]) }
-    else if let m = match(s, #"^(\d{1,2})\.(\d{1,2})(?:\.(\d{2}|\d{4}))?$"#) { d = Int(m[1]); mo = Int(m[2]); y = Int(m[3]) }
-    else if let m = match(s, #"^(\d{1,2})/(\d{1,2})(?:/(\d{2}|\d{4}))?$"#) {
-      // Slashes: month first in the US, day first elsewhere.
-      let us = Locale.current.region?.identifier == "US"
-      d = Int(us ? m[2] : m[1]); mo = Int(us ? m[1] : m[2]); y = Int(m[3])
-    }
-    else if let m = match(s, #"^(\d{1,2})\s+([A-Za-zА-Яа-яё]{3,9})\.?,?(?:\s+(\d{4}))?(?:\s*г\.?)?$"#), let i = monthIndex(m[2]) { d = Int(m[1]); mo = i; y = Int(m[3]) }
-    else if let m = match(s, #"^([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?(?:\s+(\d{4}))?$"#), let i = monthIndex(m[1]) { d = Int(m[2]); mo = i; y = Int(m[3]) }
-    guard let day = d, let month = mo, (1...12).contains(month), (1...31).contains(day) else { return nil }
+    // Slashes: month first in the US, day first elsewhere.
+    guard let (y, month, day) = CopyText.day(s, monthFirst: Locale.current.region?.identifier == "US") else { return nil }
     let cal = Calendar.current
     let today = cal.startOfDay(for: Date())
-    var year = y ?? cal.component(.year, from: today)
-    if year < 100 { year += 2000 }
+    let year = y ?? cal.component(.year, from: today)
     guard var when = cal.date(from: DateComponents(year: year, month: month, day: day)),
           cal.component(.day, from: when) == day else { return nil }
     // Without a year: the nearest such date (Dec 24 copied in January is last month's).
@@ -550,17 +511,7 @@ enum CopyHints {
   // MARK: Arithmetic
 
   static func math(_ s: String) -> CopyHint? {
-    guard s.count <= 60, s.range(of: #"^[\d\s.,+\-*/×÷x^()%−]+$"#, options: .regularExpression) != nil else { return nil }
-    let t = s.replacingOccurrences(of: "×", with: "*").replacingOccurrences(of: "x", with: "*").replacingOccurrences(of: "÷", with: "/")
-      .replacingOccurrences(of: "−", with: "-")
-    // Phone numbers, dates and ranges look like sums: "+7 999 123-45-67", "12/24", "10-20".
-    if t.hasPrefix("+") { return nil }
-    let ops = t.filter { "+-*/^%".contains($0) }
-    guard !ops.isEmpty, t.contains(where: \.isNumber) else { return nil }
-    if ops.allSatisfy({ "-/".contains($0) }) && !t.contains(" ") { return nil }
-    if t.range(of: #"\d{2,}-\d{2}-\d{2}"#, options: .regularExpression) != nil { return nil }
-    var p = MathParser(Array(t.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: ",", with: ".")))
-    guard let v = p.parse(), v.isFinite, abs(v) < 1e15 else { return nil }
+    guard let v = CopyText.sum(s) else { return nil }
     let f = NumberFormatter()
     f.locale = Lang.locale
     f.numberStyle = .decimal
@@ -581,25 +532,6 @@ enum CopyHints {
                                           "₺": "TRY", "₹": "INR", "₴": "UAH", "֏": "AMD", "zł": "PLN", "руб": "RUB", "руб.": "RUB", "р.": "RUB",
                                           "драм": "AMD", "dram": "AMD", "евро": "EUR", "долл.": "USD", "доллар": "USD", "долларов": "USD", "доллара": "USD"]
 
-  /// "1 500", "1,500.25", "12,50", "1.500,25".
-  static func number(_ raw: String) -> Double? {
-    var s = raw.replacingOccurrences(of: " ", with: "")
-    guard !s.isEmpty, s.range(of: #"^\d[\d.,]*$"#, options: .regularExpression) != nil else { return nil }
-    let lastDot = s.lastIndex(of: "."), lastComma = s.lastIndex(of: ",")
-    if let d = lastDot, let c = lastComma {
-      let dec = max(d, c)
-      let decChar = s[dec]
-      s = s.replacingOccurrences(of: decChar == "." ? "," : ".", with: "")
-      s = s.replacingOccurrences(of: String(decChar), with: ".")
-    } else if let sep = lastDot ?? lastComma {
-      let after = s.distance(from: sep, to: s.endIndex) - 1
-      let ch = s[sep]
-      if after == 3 && s.filter({ $0 == ch }).count >= 1 && s.first != "0" { s = s.replacingOccurrences(of: String(ch), with: "") }
-      else { s = s.replacingOccurrences(of: String(ch), with: ".") }
-    }
-    return Double(s)
-  }
-
   @MainActor static var mainCurrency: String {
     if !Prefs.shared.hintCurrency.isEmpty { return Prefs.shared.hintCurrency }
     return Locale.current.currency?.identifier ?? "USD"
@@ -616,8 +548,8 @@ enum CopyHints {
     let n = #"(\d[\d\s.,]*)"#
     let sym = #"(US\$|[$€£¥₽₸₾₺₹₴֏]|zł|руб\.?|р\.|драм|dram|евро|долл\.?|доллар(?:ов|а)?|[A-Z]{3})"#
     var code: String?, value: Double?
-    if let m = match(s, "^" + sym + #"\s?"# + n + "$") { code = symbols[m[1].lowercased()] ?? symbols[m[1]] ?? m[1]; value = number(m[2]) }
-    else if let m = match(s, "^" + n + #"\s?"# + sym + "$") { code = symbols[m[2].lowercased()] ?? symbols[m[2]] ?? m[2]; value = number(m[1]) }
+    if let m = match(s, "^" + sym + #"\s?"# + n + "$") { code = symbols[m[1].lowercased()] ?? symbols[m[1]] ?? m[1]; value = CopyText.number(m[2]) }
+    else if let m = match(s, "^" + n + #"\s?"# + sym + "$") { code = symbols[m[2].lowercased()] ?? symbols[m[2]] ?? m[2]; value = CopyText.number(m[1]) }
     guard let from = code, let v = value, v > 0, Locale.commonISOCurrencyCodes.contains(from) else { return nil }
     let to = mainCurrency
     guard from != to else { return nil }
@@ -689,71 +621,7 @@ enum CopyHints {
 
   // MARK: Helpers
 
-  /// Whole-string regex match: [whole, group1, …]; a missing group is "".
-  static func match(_ s: String, _ pattern: String) -> [String]? {
-    guard let re = try? NSRegularExpression(pattern: pattern),
-          let m = re.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) else { return nil }
-    return (0..<m.numberOfRanges).map { i in Range(m.range(at: i), in: s).map { String(s[$0]) } ?? "" }
-  }
-}
-
-/// + − × ÷ ^ % and brackets, without NSExpression (it throws Objective-C exceptions on bad input).
-struct MathParser {
-  var c: [Character]
-  var i = 0
-  init(_ c: [Character]) { self.c = c }
-
-  mutating func parse() -> Double? {
-    guard let v = expr(), i == c.count else { return nil }
-    return v
-  }
-  private mutating func expr() -> Double? {
-    guard var v = term() else { return nil }
-    while i < c.count, c[i] == "+" || c[i] == "-" {
-      let op = c[i]; i += 1
-      guard let r = term() else { return nil }
-      v = op == "+" ? v + r : v - r
-    }
-    return v
-  }
-  private mutating func term() -> Double? {
-    guard var v = power() else { return nil }
-    while i < c.count, c[i] == "*" || c[i] == "/" {
-      let op = c[i]; i += 1
-      guard let r = power() else { return nil }
-      if op == "/" && r == 0 { return nil }
-      v = op == "*" ? v * r : v / r
-    }
-    return v
-  }
-  private mutating func power() -> Double? {
-    guard let b = unary() else { return nil }
-    if i < c.count, c[i] == "^" {
-      i += 1
-      guard let e = power() else { return nil }
-      return pow(b, e)
-    }
-    return b
-  }
-  private mutating func unary() -> Double? {
-    if i < c.count, c[i] == "-" { i += 1; return unary().map { -$0 } }
-    guard var v = atom() else { return nil }
-    if i < c.count, c[i] == "%" { i += 1; v /= 100 }
-    return v
-  }
-  private mutating func atom() -> Double? {
-    guard i < c.count else { return nil }
-    if c[i] == "(" {
-      i += 1
-      guard let v = expr(), i < c.count, c[i] == ")" else { return nil }
-      i += 1
-      return v
-    }
-    let start = i
-    while i < c.count, c[i].isNumber || c[i] == "." { i += 1 }
-    guard i > start else { return nil }
-    return Double(String(c[start..<i]))
-  }
+  static func match(_ s: String, _ pattern: String) -> [String]? { CopyText.match(s, pattern) }
 }
 
 // MARK: - View

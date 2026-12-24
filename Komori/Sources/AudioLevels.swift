@@ -24,6 +24,7 @@ final class AudioLevels {
   private var sampleRate: Double = 48000
   private var wanted = false
   private var stopWork: DispatchWorkItem?
+  private var followsOutput = false
 
   // FFT over 1024 samples.
   private let n = 1024
@@ -61,7 +62,21 @@ final class AudioLevels {
 
   // MARK: - Tap
 
+  /// The tap is built on one output. Another one was chosen (AirPods connected): build it again there,
+  /// otherwise the bars freeze or keep the old device awake.
+  private func followOutput() {
+    guard !followsOutput else { return }
+    followsOutput = true
+    var a = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &a, queue) { [weak self] _, _ in
+      guard let self, self.procID != nil else { return }
+      self.stop()
+      if self.wanted { self.start() }
+    }
+  }
+
   private func start() {
+    followOutput()
     if setup == nil {
       setup = vDSP_create_fftsetup(log2n, FFTRadix(kFFTRadix2))
       vDSP_hann_window(&window, vDSP_Length(n), Int32(vDSP_HANN_NORM))

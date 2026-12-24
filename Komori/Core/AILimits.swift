@@ -38,7 +38,8 @@ public enum CodexLimits {
     // when a snapshot leaves window_minutes out.
     for (key, fallback) in [("primary", 300), ("secondary", 10080)] {
       guard let w = rl[key] as? [String: Any], let used = number(w["used_percent"]) else { continue }
-      let mins = number(w["window_minutes"]).map { Int($0) } ?? fallback
+      // A year at most: a broken number would not fit into Int.
+      let mins = number(w["window_minutes"]).map { $0 > 0 && $0 < 527_040 ? Int($0) : 0 } ?? fallback
       guard mins > 0 else { continue }
       var reset = number(w["resets_at"]).map { Date(timeIntervalSince1970: $0 > 1e12 ? $0 / 1000 : $0) }
       var rem = clamp(1 - used / 100)

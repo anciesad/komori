@@ -113,6 +113,20 @@ final class TabTranslator {
     }
   }
 
+  /// Runs `f` once the translation belongs to the text in the field. Return pressed right after typing used to copy the previous one.
+  func whenCurrent(_ f: @escaping () -> Void) {
+    if state == .done && translated == input { f(); return }
+    debounce?.cancel()
+    run()
+    let t = task, asked = input
+    Task { @MainActor in
+      await t?.value
+      if self.state == .done && self.input == asked { f() }
+    }
+  }
+  /// The text the shown translation was made from.
+  @ObservationIgnored private var translated: String?
+
   func run() {
     task?.cancel()
     let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -134,6 +148,7 @@ final class TabTranslator {
           self.output = res.targetText
           self.senses = WordSenses.lookup(text, target: target, main: res.targetText)
           self.updateHint(src: src, target: target)
+          self.translated = self.input.trimmingCharacters(in: .whitespacesAndNewlines) == text ? self.input : nil
           self.state = .done
         } catch {
           if Task.isCancelled { return }
@@ -459,9 +474,11 @@ struct TranslatorTab: View {
   }
 
   private func copyAndClose() {
-    guard !tr.output.isEmpty else { return }
-    tr.copy()
-    model.translatedCopied()
+    tr.whenCurrent {
+      guard !tr.output.isEmpty else { return }
+      tr.copy()
+      model.translatedCopied()
+    }
   }
 }
 

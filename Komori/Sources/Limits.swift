@@ -123,13 +123,20 @@ final class LimitsStore {
   var claudeConnected = true
 
   private func apply(_ list: [LimitAgent]) {
+    // A window that has just run out comes back from disk already full: catch the reset before the old value is gone.
+    checkResets()
     // Order: whoever has the least left comes first.
     let sorted = list.sorted { $0.lowest < $1.lowest }
     if sorted != agents { withAnimation(T.spring(T.contentIn)) { agents = sorted } }
     for a in sorted {
-      for w in a.windows where w.low {
+      for w in a.windows {
         let key = "\(a.id)-\(w.minutes)-\(Int(w.resetsAt?.timeIntervalSince1970 ?? 0))"
-        if !warned.contains(key) { warned.insert(key); onLow?(a, w) }
+        if w.low {
+          if warned.insert(key).inserted { onLow?(a, w) }
+        } else if w.resetsAt == nil && w.remaining > 0.3 {
+          // No reset time in the data (the Claude app's file), so the key never changes: a refilled window warns again next time.
+          warned.remove(key)
+        }
       }
     }
   }
@@ -178,8 +185,9 @@ final class LimitsStore {
       defer { try? h.close() }
       let size = (try? h.seekToEnd()) ?? 0
       try? h.seek(toOffset: size > 400_000 ? size - 400_000 : 0)
-      guard let data = try? h.readToEnd(), let text = String(data: data, encoding: .utf8),
-            let parsed = CodexLimits.newest(in: text) else { continue }
+      guard let data = try? h.readToEnd(),
+            // Lossy on purpose: the cut can land inside a multi-byte character, and strict decoding then threw the whole file away.
+            let parsed = CodexLimits.newest(in: String(decoding: data, as: UTF8.self)) else { continue }
       return LimitAgent(id: "chatgpt", name: "ChatGPT", logo: "openai-icon", brand: NSColor(hex: "#10A37F") ?? .systemGreen,
                         windows: parsed.map { LimitWindow(minutes: $0.minutes, remaining: $0.remaining, resetsAt: $0.resetsAt) },
                         url: URL(string: "https://chatgpt.com/codex/settings/usage"))

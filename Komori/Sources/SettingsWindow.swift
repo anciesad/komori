@@ -503,11 +503,12 @@ struct SettingsView: View {
     return names.filter { $0.hasSuffix(".aiff") }.map { String($0.dropLast(5)) }.sorted()
   }()
 
-  static let keys: [(String, String)] = [
+  /// Computed, not stored: the language can change while Komori runs.
+  static var keys: [(String, String)] { [
     ("1 – 4", L("Плеер, полка, таймер, календарь")), ("5 – 7", L("Виджеты, лимиты, перевод")), ("[ ]", L("Соседняя вкладка")), ("Space", L("Пауза или быстрый просмотр")),
     ("⌘C", L("Скопировать строку")), ("⇧⌘C", L("Скопировать текст")), ("⌫", L("Удалить строку")),
     ("⌘A", L("Выделить всю полку")), ("⌘Z", L("Вернуть удалённое")), ("⌘,", L("Настройки")), ("Esc", L("Снять выделение / закрыть")),
-  ]
+  ] }
 }
 
 
@@ -551,7 +552,7 @@ private struct CalendarRows: View {
     SwiftUI.Section {
       if cals.isEmpty {
         LabeledContent {
-          Button(L("Разрешить")) { store.allow(); DispatchQueue.main.asyncAfter(deadline: .now() + 1) { cals = store.eventCalendars() } }
+          Button(L("Разрешить")) { store.allow() }
         } label: {
           Text(L("Нет доступа к календарям")); Text(L("разрешите, чтобы выбрать календари"))
         }
@@ -570,6 +571,9 @@ private struct CalendarRows: View {
       }
     } header: { Text(L("Показывать календари")) }
     .onAppear { cals = store.eventCalendars() }
+    // The answer to the macOS prompt can take any time.
+    .onChange(of: store.access) { _, _ in cals = store.eventCalendars() }
+    .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in cals = store.eventCalendars() }
   }
 }
 

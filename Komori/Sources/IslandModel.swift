@@ -842,6 +842,9 @@ final class IslandModel {
     syncOnboard(T.contentIn)
   }
 
+  /// The island is going away (the screens changed): another one takes over.
+  func stop() { onboardTimer?.invalidate(); onboardTimer = nil }
+
   private func onboardTick() {
     guard s.onboard != nil else { onboardTimer?.invalidate(); onboardTimer = nil; return }
     Permissions.shared.refresh()
@@ -1069,6 +1072,8 @@ final class IslandModel {
       guard updateFree, !c.once || c.forced else { want = s.update == .offer ? .offer : .none; if s.update != want { apply { $0.update = want } }; return }
       MainActor.assumeIsolated { UpdateCenter.shared.shownThisSession = true }
       updateShownAt = CACurrentMediaTime()
+      // "Later" is pressed with the pointer on the card: without this the next card would think it is still there and never leave.
+      updateHold = false
       updateLeftAt = nil
       komoriLog("updates: card \(c.version)")
     }

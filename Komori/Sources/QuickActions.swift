@@ -104,7 +104,7 @@ extension ShelfStore {
           var detail = "\(fmt.string(fromByteCount: Int64(inSize))) → \(fmt.string(fromByteCount: Int64(outSize)))"
           if inSize > 0 {
             let pct = Int((Double(outSize) / Double(inSize) - 1) * 100)
-            detail += pct <= 0 ? " · −\(-pct)%" : " · +\(pct)%"
+            detail += pct == 0 ? " · 0%" : pct < 0 ? " · −\(-pct)%" : " · +\(pct)%"
           }
           let kind: ShelfItem.Kind = switch ImageFormat.of(out) {
           case .png: .png

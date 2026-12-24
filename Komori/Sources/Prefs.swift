@@ -33,7 +33,13 @@ final class Prefs {
   @ObservationIgnored var onWindowsChange: (() -> Void)?
 
   /// Interface language: "en" (default) or "ru".
-  var language: String { didSet { d.set(language, forKey: "p.language"); onLanguageChange?() } }
+  var language: String {
+    didSet {
+      d.set(language, forKey: "p.language")
+      Lang.current.withLock { [language] in $0 = language }
+      onLanguageChange?()
+    }
+  }
   @ObservationIgnored var onLanguageChange: (() -> Void)?
 
   // Shelf

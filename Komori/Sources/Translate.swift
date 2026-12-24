@@ -304,8 +304,9 @@ final class PackWindow: NSObject, NSWindowDelegate {
   private var done: ((Bool) -> Void)?
 
   func show(_ config: TranslationSession.Configuration, done: @escaping (Bool) -> Void) {
-    self.done = done
+    // The old window reports "closed" to whoever opened it, so it goes before the new callback is in place.
     window?.close()
+    self.done = done
     let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 180), styleMask: [.titled, .closable], backing: .buffered, defer: false)
     w.title = L("Языковой пакет")
     w.isReleasedWhenClosed = false

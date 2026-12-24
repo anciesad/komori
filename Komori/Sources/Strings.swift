@@ -1,9 +1,13 @@
 import Foundation
+import os
 
 /// Язык интерфейса (Alex, 17.12): английский по умолчанию, русский — в настройках.
 /// Ключи — русские строки из кода; английский — из таблицы ниже. Нет перевода — показываем ключ.
 enum Lang {
-  static var ru: Bool { Prefs.shared.language == "ru" }
+  /// Views follow the setting itself. Background work (image actions, limits) reads a copy under a lock:
+  /// the setting can be changed at that very moment.
+  static var ru: Bool { Thread.isMainThread ? Prefs.shared.language == "ru" : current.withLock { $0 } == "ru" }
+  static let current = OSAllocatedUnfairLock(initialState: UserDefaults.standard.string(forKey: "p.language") ?? systemDefault)
   static var locale: Locale { Locale(identifier: ru ? "ru_RU" : "en_US") }
   /// Defaults come from the Mac's region, not from anyone's personal setup (Alex, Dec 21).
   /// 24-hour time as set on the Mac (System Settings → General → Date & Time).

@@ -57,6 +57,13 @@ final class AudioOutputs {
     }
   }
 
+  /// The current output has a level macOS can change.
+  var adjustable: Bool {
+    var a = AudioObjectPropertyAddress(mSelector: kAudioHardwareServiceDeviceProperty_VirtualMainVolume, mScope: kAudioDevicePropertyScopeOutput, mElement: kAudioObjectPropertyElementMain)
+    var settable = DarwinBoolean(false)
+    return AudioObjectHasProperty(current, &a) && AudioObjectIsPropertySettable(current, &a, &settable) == noErr && settable.boolValue
+  }
+
   func setMuted(_ on: Bool) {
     selfChangeUntil = Date().addingTimeInterval(0.6)
     var m: UInt32 = on ? 1 : 0

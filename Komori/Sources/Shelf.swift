@@ -193,7 +193,11 @@ final class ShelfStore {
   @ObservationIgnored var onChange: (() -> Void)?
   /// A row is being dragged out of the shelf: don't show the drop zone.
   @ObservationIgnored var draggingOut = false
-  @ObservationIgnored private var origins: Set<String> = []
+  /// Files the folder watchers have already caught: a deleted row must not come back with the next change in the folder.
+  @ObservationIgnored private var caught: Set<String> = []
+  /// Where a row's file came from, and files still being copied: the same file isn't added twice while it is on the shelf.
+  @ObservationIgnored private var originOf: [UUID: String] = [:]
+  @ObservationIgnored private var arriving: Set<String> = []
   var lastPicked: NSColor?
 
   @ObservationIgnored private var pbCount = NSPasteboard.general.changeCount
@@ -250,7 +254,9 @@ final class ShelfStore {
     let n = url.lastPathComponent.lowercased()
     let ext = url.pathExtension.lowercased()
     guard ["png", "jpg", "jpeg", "heic"].contains(ext) else { return false }
-    return n.hasPrefix("снимок экрана") || n.hasPrefix("screenshot") || n.hasPrefix("screen shot")
+    if n.hasPrefix("снимок экрана") || n.hasPrefix("screenshot") || n.hasPrefix("screen shot") { return true }
+    // Other languages and a name of one's own: macOS marks its screenshots with an attribute.
+    return getxattr(url.path, "com.apple.metadata:kMDItemIsScreenCapture", nil, 0, 0, 0) > 0
   }
 
   // MARK: - Clipboard
@@ -407,8 +413,11 @@ final class ShelfStore {
     // In Downloads we only catch image exports (png, jpg, svg, pdf).
     if source == .downloads && ![.png, .jpg, .svg, .pdf].contains(kind) { return }
     let key = url.standardizedFileURL.path
-    guard !origins.contains(key) else { return }
-    origins.insert(key)
+    let watched = source == .downloads || source == .screenshot
+    if watched && !caught.insert(key).inserted { return }
+    // Dropped or copied by hand: again after it was deleted is fine.
+    if arriving.contains(key) || items.contains(where: { originOf[$0.id] == key }) { return }
+    arriving.insert(key)
     let name = url.deletingPathExtension().lastPathComponent
     let dir = self.dir
     // Images are copied into our folder: the original can be moved and deleted, and the shelf doesn't need folder access again.
@@ -426,7 +435,10 @@ final class ShelfStore {
       }
       let detail = Self.fileDetail(local)
       await MainActor.run {
-        self.add(ShelfItem(kind: kind, source: source, name: name, detail: detail, fileURL: local))
+        let item = ShelfItem(kind: kind, source: source, name: name, detail: detail, fileURL: local)
+        self.arriving.remove(key)
+        self.originOf[item.id] = key
+        self.add(item)
       }
     }
   }
@@ -642,11 +654,16 @@ final class ShelfStore {
   private var indexURL: URL { dir.appendingPathComponent("shelf.json") }
 
   func save() {
-    let data = try? JSONEncoder().encode(items.map(\.stored))
-    try? data?.write(to: indexURL)
+    // Atomic: a crash or a full disk in the middle must not leave half a list, which would read as an empty shelf.
+    do { try JSONEncoder().encode(items.map(\.stored)).write(to: indexURL, options: .atomic) }
+    catch { komoriLog("shelf: not saved, \(error.localizedDescription)") }
   }
 
   private func load() {
+    // Copy cleanup (Alex, Dec 17): at launch and every 10 minutes, also when the shelf starts out empty.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.sweep() }
+    let t = Timer(timeInterval: 600, repeats: true) { [weak self] _ in self?.sweep() }
+    RunLoop.main.add(t, forMode: .common)
     guard let data = try? Data(contentsOf: indexURL), let list = try? JSONDecoder().decode([ShelfItem.Stored].self, from: data) else { return }
     let keep = Double(Prefs.shared.keepHours) * 3600
     let fresh = list.filter { Date().timeIntervalSince($0.created) < keep }
@@ -659,10 +676,6 @@ final class ShelfStore {
       malloc_zone_pressure_relief(nil, 0)
     }
     if fresh.count != list.count { save() }
-    // Copy cleanup (Alex, Dec 17): at launch and every 10 minutes.
-    DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.sweep() }
-    let t = Timer(timeInterval: 600, repeats: true) { [weak self] _ in self?.sweep() }
-    RunLoop.main.add(t, forMode: .common)
   }
 
   /// Rows older than the retention period leave the shelf, and Komori's copies no longer referenced by any row
@@ -1157,12 +1170,23 @@ extension NSImage {
 /// Debug log: ~/Library/Application Support/Komori/log.txt
 func komoriLog(_ s: String) {
   let url = ShelfStore.shared.dir.deletingLastPathComponent().appendingPathComponent("log.txt")
-  let line = "\(Date()) \(s)\n"
-  if let h = try? FileHandle(forWritingTo: url) {
-    h.seekToEndOfFile()
-    h.write(line.data(using: .utf8)!)
+  let line = Data("\(Date()) \(s)\n".utf8)
+  // Called from background queues too: one line at a time.
+  logLock.lock(); defer { logLock.unlock() }
+  if let h = try? FileHandle(forUpdating: url) {
+    let size = (try? h.seekToEnd()) ?? 0
+    // It used to grow for as long as Komori was installed. Only the end is ever read (diagnostics).
+    if size > 1_000_000 {
+      try? h.seek(toOffset: size - 300_000)
+      if let tail = try? h.readToEnd() {
+        try? h.truncate(atOffset: 0)
+        try? h.write(contentsOf: tail.drop { $0 != 0x0A }.dropFirst())
+      }
+    }
+    try? h.write(contentsOf: line)
     try? h.close()
   } else {
-    try? line.write(to: url, atomically: true, encoding: .utf8)
+    try? line.write(to: url, options: .atomic)
   }
 }
+private let logLock = NSLock()

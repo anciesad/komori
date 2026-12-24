@@ -53,14 +53,17 @@ final class StatusLineHook {
   }
 
   private func readSettings() -> [String: Any]? {
-    guard let d = try? Data(contentsOf: settingsURL) else { return [:] }  // no file yet: start from an empty one
+    // No file yet: start from an empty one. A file that is there but doesn't open is an error, not an empty file: it would be overwritten.
+    guard fm.fileExists(atPath: settingsURL.path) else { return [:] }
+    guard let d = try? Data(contentsOf: settingsURL) else { return nil }
     return try? JSONSerialization.jsonObject(with: d) as? [String: Any]
   }
 
   private func writeSettings(_ j: [String: Any]) throws {
     try fm.createDirectory(at: settingsURL.deletingLastPathComponent(), withIntermediateDirectories: true)
     let d = try JSONSerialization.data(withJSONObject: j, options: [.prettyPrinted, .withoutEscapingSlashes])
-    try d.write(to: settingsURL, options: .atomic)
+    // Through a symlink (dotfiles kept in a repository): an atomic write would replace the link with a file.
+    try d.write(to: settingsURL.resolvingSymlinksInPath(), options: .atomic)
   }
 
   private var readError: String { L("Не получилось прочитать настройки %@", tool) }
@@ -75,7 +78,10 @@ final class StatusLineHook {
         try? fm.removeItem(at: backup)
         try fm.copyItem(at: settingsURL, to: backup)
       }
-      let prev = j["statusLine"] as? [String: Any]
+      // Our own line is already there (the settings came from a backup or another Mac): what was saved before it stays.
+      let current = j["statusLine"] as? [String: Any]
+      let ours = Self.readConnected(settingsURL, scriptURL)
+      let prev = ours ? (try? Data(contentsOf: prevURL)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } : current
       // A switched-off status line (agy: enabled false) is restored on disconnect but not run.
       let prevOn = (prev?["enabled"] as? Bool) ?? true
       let prevCmd = (prev?["type"] as? String ?? "command") == "command" && prevOn ? prev?["command"] as? String : nil
@@ -122,12 +128,16 @@ final class StatusLineHook {
   /// Disconnect: restore the previous status line (or remove ours) and delete the saved data.
   func disconnect() -> String? {
     guard var j = readSettings() else { return readError }
-    if let d = try? Data(contentsOf: prevURL), let prev = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
+    if !Self.readConnected(settingsURL, scriptURL) {
+      // The user has set another status line since: it stays as it is.
+    } else if let d = try? Data(contentsOf: prevURL), let prev = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
       j["statusLine"] = prev
     } else {
       j.removeValue(forKey: "statusLine")
     }
-    do { try writeSettings(j) } catch { return error.localizedDescription }
+    if Self.readConnected(settingsURL, scriptURL) {
+      do { try writeSettings(j) } catch { return error.localizedDescription }
+    }
     for u in [scriptURL, dataURL, prevURL, prevScriptURL] { try? fm.removeItem(at: u) }
     connected = false
     komoriLog("limits: \(tool) status line disconnected")

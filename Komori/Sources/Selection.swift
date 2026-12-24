@@ -31,9 +31,11 @@ final class Selection {
     let before = pb.changeCount
     ShelfStore.shared.ignoreClipboard(for: 1.2)
     Self.key(8, .maskCommand) // C
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
-      let text = pb.changeCount != before ? pb.string(forType: .string) : nil
-      Self.restore(pb, saved)
+    // Browsers and Electron can take a few tenths of a second to copy.
+    Self.wait(tries: 12, every: 0.04) { pb.changeCount != before } done: { copied in
+      let text = copied ? pb.string(forType: .string) : nil
+      // Nothing was selected: the clipboard is as it was, so leave it alone.
+      if copied { Self.restore(pb, saved) }
       done(text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false ? text : nil)
     }
   }

@@ -44,8 +44,6 @@ final class CallMonitor {
   @ObservationIgnored var onChange: (() -> Void)?
 
   @ObservationIgnored private var timer: Timer?
-  @ObservationIgnored private var savedVolume: Float32?
-  @ObservationIgnored private var mutedDevice: AudioObjectID = 0
   @ObservationIgnored private var lastIDs: Set<String> = []
   /// Debug: fake app in a call (komorictl callfake).
   @ObservationIgnored var fake: App?
@@ -127,21 +125,20 @@ final class CallMonitor {
   func setMuted(_ on: Bool) {
     let dev = Self.defaultInput()
     guard dev != 0 else { return }
-    if Self.setMute(dev, on) {
-      muted = on
-    } else {
+    if !Self.setMute(dev, on) {
       // The device can't mute: set input volume to 0 and remember the old value.
+      let uid = Self.string(dev, kAudioDevicePropertyDeviceUID) ?? "?"
       if on {
-        savedVolume = Self.inputVolume(dev) ?? 1
+        if let v = Self.inputVolume(dev), v > 0 { Self.silenced[uid] = v }
         Self.setInputVolume(dev, 0)
       } else {
-        Self.setInputVolume(dev, savedVolume ?? 1)
-        savedVolume = nil
+        Self.setInputVolume(dev, Self.silenced[uid] ?? 1)
+        Self.silenced[uid] = nil
       }
-      muted = on
     }
-    mutedDevice = on ? dev : 0
-    komoriLog("call: microphone \(on ? "muted" : "unmuted") everywhere")
+    // What the device says, not what was asked: "muted" over a live microphone would be the worst mistake here.
+    muted = Self.isMuted()
+    komoriLog("call: microphone \(muted ? "muted" : "unmuted") everywhere\(muted == on ? "" : ", the device refused")")
     onChange?()
   }
 
@@ -153,8 +150,17 @@ final class CallMonitor {
       var v: UInt32 = 0, size = UInt32(MemoryLayout<UInt32>.size)
       if AudioObjectGetPropertyData(dev, &addr, 0, nil, &size, &v) == noErr { return v != 0 }
     }
-    if shared.savedVolume != nil { return true }
+    guard let uid = string(dev, kAudioDevicePropertyDeviceUID), silenced[uid] != nil else { return false }
+    if let v = inputVolume(dev), v <= 0.001 { return true }
+    // The level was raised somewhere else: the microphone is live again.
+    silenced[uid] = nil
     return false
+  }
+
+  /// Input levels from before the mute, by device: kept on disk, so a restart while muted doesn't lose them.
+  private static var silenced: [String: Float] {
+    get { UserDefaults.standard.dictionary(forKey: "silencedInputs") as? [String: Float] ?? [:] }
+    set { UserDefaults.standard.set(newValue, forKey: "silencedInputs") }
   }
 
   private static func setMute(_ dev: AudioObjectID, _ on: Bool) -> Bool {

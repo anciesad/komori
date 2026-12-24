@@ -19,6 +19,8 @@ final class Lyrics {
     let k = np.title + "\u{1}" + np.artist
     guard Prefs.shared.lyrics, !np.title.isEmpty, !np.isLive else { if !lines.isEmpty { lines = [] }; key = ""; return }
     guard k != key else { return }
+    // The length arrives a moment after the title, and without it nothing can be matched.
+    guard np.duration > 0 else { if !lines.isEmpty { lines = [] }; return }
     key = k
     lines = cache[k] ?? []
     guard cache[k] == nil else { return }
@@ -36,20 +38,37 @@ final class Lyrics {
     guard let exact = url("get", base + [("album_name", np.album), ("duration", String(Int(dur.rounded())))]),
           let search = url("search", base) else { return }
     // Exact match first; if it has no synced lyrics, search and take the closest duration (±6 s).
-    task = URLSession.shared.dataTask(with: exact) { [weak self] data, _, _ in
+    task = URLSession.shared.dataTask(with: exact) { [weak self] data, _, error in
+      if let error { self?.failed(k, error); return }
       let hit = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
         .flatMap { $0["syncedLyrics"] as? String }
       if let hit { self?.finish(k, Self.parse(hit)); return }
-      self?.task = URLSession.shared.dataTask(with: search) { data, _, _ in
+      let next = URLSession.shared.dataTask(with: search) { data, _, error in
+        if let error { self?.failed(k, error); return }
         let list = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [[String: Any]] } ?? []
         let best = list
           .filter { ($0["syncedLyrics"] as? String)?.isEmpty == false && abs(($0["duration"] as? Double ?? 0) - dur) <= 6 }
           .min { abs(($0["duration"] as? Double ?? 0) - dur) < abs(($1["duration"] as? Double ?? 0) - dur) }
         self?.finish(k, (best?["syncedLyrics"] as? String).map(Self.parse) ?? [])
       }
-      self?.task?.resume()
+      DispatchQueue.main.async {
+        // Another track started meanwhile.
+        guard let self, self.key == k else { return }
+        self.task = next
+        next.resume()
+      }
     }
     task?.resume()
+  }
+
+  /// No network is not "no lyrics": nothing is remembered, and the same track asks again in half a minute.
+  private func failed(_ k: String, _ error: Error) {
+    guard (error as? URLError)?.code != .cancelled else { return }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 30) {
+      guard self.key == k, self.cache[k] == nil else { return }
+      self.key = ""
+      self.sync(NowPlaying.shared)
+    }
   }
 
   private func finish(_ k: String, _ found: [Line]) {
@@ -93,7 +112,8 @@ final class Lyrics {
 
   static func parse(_ lrc: String) -> [Line] {
     var out: [Line] = []
-    for raw in lrc.split(separator: "\n") {
+    // "\r\n" is one character in Swift, so splitting by "\n" left such lyrics as a single line.
+    for raw in lrc.split(whereSeparator: \.isNewline) {
       var s = Substring(raw)
       var stamps: [Double] = []
       while s.hasPrefix("["), let close = s.firstIndex(of: "]") {
@@ -113,10 +133,11 @@ struct LyricOrArtist: View {
   let artist: String
   private var np: NowPlaying { NowPlaying.shared }
   private static let font = NSFont.systemFont(ofSize: 14, weight: .medium)
+  @Environment(\.still) private var still
 
   var body: some View {
     GeometryReader { geo in
-      TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
+      TimelineView(.animation(minimumInterval: 0.25, paused: still)) { ctx in
         let text = shown(at: np.position(at: ctx.date), width: geo.size.width)
         let isLyric = text != artist
         ZStack(alignment: .leading) {

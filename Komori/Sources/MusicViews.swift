@@ -86,6 +86,7 @@ struct MusicLayer: View {
       .blur(radius: model.trackToast && !ex || T.reducedMotion ? 0 : 4)
       .animation(T.spring(model.trackToast ? T.contentIn : T.contentOut), value: model.trackToast)
       .allowsHitTesting(false)
+      .environment(\.still, !model.trackToast || ex)
 
       // Title and artist
       // The title and the second line (artist or lyric line) are always single-line, centred on the artwork.
@@ -95,6 +96,7 @@ struct MusicLayer: View {
         .animation(fade) { $0.blur(radius: ex || T.reducedMotion ? 0 : 6).opacity(ex ? 1 : 0) }
         .offset(x: ex ? metaX : cl + 34, y: ex ? 53 + cap : 6)
         .allowsHitTesting(ex)
+        .environment(\.still, !ex)
 
       // Equalizer (in compact, a pause button on hover)
       Equalizer(playing: np.playing, mode: !ex && model.eqHover ? (np.playing ? .pause : .play) : .eq, barW: eqW, gap: eqGap, height: eqH)
@@ -122,6 +124,7 @@ struct MusicLayer: View {
       .animation(fade) { $0.blur(radius: ex || T.reducedMotion ? 0 : 6).opacity(ex ? 1 : 0) }
       .offset(x: pad, y: (ex || T.reducedMotion ? 116 : 98) + T.tabBarH)
       .allowsHitTesting(ex)
+      .environment(\.still, !ex)
 
       // Source app badge on the artwork, bottom right: circle 20, sticks out by 4 (Figma 172:10932).
       SourceBadge(np: np)
@@ -600,6 +603,7 @@ struct Marquee<Content: View>: View {
   @State private var textW: CGFloat = 0
   @State private var boxW: CGFloat = 0
   @State private var start = Date()
+  @Environment(\.still) private var still
 
   private let gap: CGFloat = 20
   private let speed: CGFloat = 30
@@ -649,7 +653,7 @@ struct Marquee<Content: View>: View {
       }
       .overlay(alignment: .leading) {
         if overflow && !T.reducedMotion {
-          TimelineView(.animation) { ctx in
+          TimelineView(.animation(paused: still)) { ctx in
             let x: CGFloat = {
               if once {
                 let plan = Self.oncePlan(textW: textW, gap: gap)
@@ -680,6 +684,8 @@ struct Marquee<Content: View>: View {
         }
       }
       .onChange(of: textW) { start = Date() }
+      // Back in view: from the beginning, not from the middle of a line nobody saw.
+      .onChange(of: still) { _, now in if !now { start = Date() } }
   }
 
   private func edgeMask(left: CGFloat) -> some View {
@@ -710,9 +716,10 @@ struct Scrubber: View {
   @State private var hover = false
   @State private var drag: Double?
   @State private var stretch: CGFloat = 0
+  @Environment(\.still) private var still
 
   var body: some View {
-    TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
+    TimelineView(.animation(minimumInterval: 0.25, paused: still)) { ctx in
       let dur = max(np.duration, 1)
       let pos = drag.map { $0 * dur } ?? np.position(at: ctx.date)
       let frac = CGFloat(min(1, max(0, pos / dur)))
@@ -771,7 +778,7 @@ struct Scrubber: View {
   }
 
   private func fmt(_ t: Double) -> String {
-    let s = Int(t.rounded(.down))
+    let s = t.isFinite ? Int(max(0, min(t, 359_999)).rounded(.down)) : 0
     if s >= 3600 { return "\(s / 3600):" + String(format: "%02d:%02d", s / 60 % 60, s % 60) }
     return "\(s / 60):" + String(format: "%02d", s % 60)
   }
@@ -912,6 +919,16 @@ struct IslandButtonStyle: ButtonStyle {
   }
 }
 
+/// The player stays in place while the island is closed, only invisible. What moves in it stands still then:
+/// a long title kept scrolling behind a closed island and took a fifth of a CPU core for as long as anything played.
+private struct StillKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+  var still: Bool {
+    get { self[StillKey.self] }
+    set { self[StillKey.self] = newValue }
+  }
+}
+
 // MARK: - Equalizer
 
 enum EqMode { case eq, pause, play }
@@ -926,56 +943,116 @@ struct Equalizer: View {
   let gap: CGFloat
   let height: CGFloat
 
-  @State private var sim = EqSim()
-  @State private var idle = false
-
   var body: some View {
-    TimelineView(.animation(minimumInterval: nil, paused: idle && mode == .eq)) { ctx in
-      let n = sim.step(ctx.date, playing: playing, mode: mode)
-      ZStack {
-        HStack(spacing: gap) {
-          ForEach(0..<5, id: \.self) { i in
-            let inner = i == 1 || i == 3
-            let m = morph(i, inner: inner)
-            Capsule()
-              .fill(Color.white)
-              .frame(width: m.w, height: barW + (height - barW) * n[i])
-              .offset(x: m.x)
-              .opacity(m.o)
-              .frame(width: barW)
-          }
-        }
-        // On hover the capsules shrink to the centre and Solar pause-bold / play-bold appears in their place.
-        Solar("pause-bold", size: 15)
-          .opacity(mode == .pause ? 1 : 0)
-          .scaleEffect(mode == .pause ? 1 : 0.4)
-        Solar("play-bold", size: 15)
-          .opacity(mode == .play ? 1 : 0)
-          .scaleEffect(mode == .play ? 1 : 0.4)
-      }
-      .animation(T.spring(T.press), value: mode)
+    ZStack {
+      // On hover the capsules shrink to the centre and Solar pause-bold / play-bold appears in their place.
+      EqBars(playing: playing, mode: mode, barW: barW, gap: gap)
+        .frame(width: barW * 5 + gap * 4, height: height)
+        .scaleEffect(x: mode == .eq ? 1 : 0.2)
+        .opacity(mode == .eq ? 1 : 0)
+      Solar("pause-bold", size: 15)
+        .opacity(mode == .pause ? 1 : 0)
+        .scaleEffect(mode == .pause ? 1 : 0.4)
+      Solar("play-bold", size: 15)
+        .opacity(mode == .play ? 1 : 0)
+        .scaleEffect(mode == .play ? 1 : 0.4)
     }
-    .task(id: playing) {
-      idle = false
-      if !playing {
-        try? await Task.sleep(for: .milliseconds(900))
-        if !Task.isCancelled { idle = true }
-      }
+    .animation(T.spring(T.press), value: mode)
+  }
+}
+
+/// The bars are plain layers moved by a display link. As SwiftUI views they made the whole island
+/// go through layout on every frame, for as long as anything played.
+private struct EqBars: NSViewRepresentable {
+  let playing: Bool
+  let mode: EqMode
+  let barW: CGFloat
+  let gap: CGFloat
+
+  func makeNSView(context: Context) -> EqBarsView { EqBarsView() }
+  func updateNSView(_ v: EqBarsView, context: Context) { v.set(playing: playing, mode: mode, barW: barW, gap: gap) }
+}
+
+final class EqBarsView: NSView {
+  private let sim = EqSim()
+  private let bars = (0..<5).map { _ in CALayer() }
+  private var playing = false
+  private var mode = EqMode.eq
+  private var barW: CGFloat = 3
+  private var gap: CGFloat = 2
+  private var link: CADisplayLink?
+  /// Paused: the bars settle into dots, then the link stops.
+  private var stopAt: Date?
+
+  init() {
+    super.init(frame: .zero)
+    wantsLayer = true
+    for b in bars {
+      b.backgroundColor = .white
+      b.actions = ["bounds": NSNull(), "position": NSNull(), "cornerRadius": NSNull()]
+      layer?.addSublayer(b)
     }
   }
+  required init?(coder: NSCoder) { fatalError() }
 
-  private func morph(_ i: Int, inner: Bool) -> (w: CGFloat, x: CGFloat, o: Double) {
-    switch mode {
-    case .pause, .play:
-      return (barW, CGFloat(2 - i) * (barW + gap), 0)
-    case .eq:
-      return (barW, 0, 1)
+  override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+  func set(playing: Bool, mode: EqMode, barW: CGFloat, gap: CGFloat) {
+    let was = self.playing
+    self.playing = playing
+    self.mode = mode
+    self.barW = barW
+    self.gap = gap
+    if playing { stopAt = nil } else if was || link == nil { stopAt = Date().addingTimeInterval(0.9) }
+    run()
+  }
+
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    link?.invalidate()
+    link = nil
+    run()
+  }
+
+  override func layout() {
+    super.layout()
+    draw(sim.now)
+  }
+
+  private func run() {
+    guard window != nil else { return }
+    if link == nil {
+      // The view is held by the link until it leaves the window (viewDidMoveToWindow).
+      let l = displayLink(target: self, selector: #selector(frame(_:)))
+      // Bars this small look the same at 60.
+      l.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+      l.add(to: .main, forMode: .common)
+      link = l
+    }
+    link?.isPaused = false
+  }
+
+  @objc private func frame(_ l: CADisplayLink) {
+    draw(sim.step(Date(), playing: playing, mode: mode))
+    if let s = stopAt, Date() > s { l.isPaused = true }
+  }
+
+  private func draw(_ n: [CGFloat]) {
+    // The frame grows smoothly when the island opens; the bars take their width from it instead of jumping to the new one.
+    let k = bounds.width / max(1, barW * 5 + gap * 4)
+    let h = bounds.height, w = barW * k
+    for (i, b) in bars.enumerated() {
+      let bh = w + max(0, h - w) * n[i]
+      b.frame = CGRect(x: CGFloat(i) * (w + gap * k), y: (h - bh) / 2, width: w, height: bh)
+      b.cornerRadius = w / 2
     }
   }
 }
 
 final class EqSim {
   private var cur = [CGFloat](repeating: 0, count: 5)
+  /// The heights as they are, without a step.
+  var now: [CGFloat] { cur }
   private var last: Date?
   private var t: Double = 0
   private let ph: [[Double]] = (0..<5).map { i in [Double(i) * 1.7 + 0.3, Double(i) * 2.9 + 1.1] }

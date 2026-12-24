@@ -25,3 +25,7 @@ enum DisplaySpaces {
     return FullScreenRule.spaceType(in: list, display: uuid)
   }
 }
+
+extension NSScreen {
+  var displayID: CGDirectDisplayID { deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID ?? 0 }
+}

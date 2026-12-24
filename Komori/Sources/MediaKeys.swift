@@ -59,6 +59,9 @@ final class MediaKeys {
     // Its banner is off in Settings: hand the key to the system, so the macOS OSD shows instead of nothing.
     let pref: Prefs.Banner = [soundUp, soundDown, mute].contains(code) ? .volume : [brightUp, brightDown].contains(code) ? .brightness : .keyboard
     if !Prefs.shared.banner(pref) { return false }
+    // An external display or an output without its own level (HDMI, some docks): the system knows what to do with the key.
+    if pref == .brightness && Brightness.display == nil { return false }
+    if pref == .volume && !AudioOutputs.shared.adjustable { return false }
     guard down else { return true }
     // ⌥⇧: fine step, as in macOS.
     let fine = e.modifierFlags.contains(.option) && e.modifierFlags.contains(.shift)
@@ -104,12 +107,25 @@ enum Brightness {
   private static let get: GetFn? = dlsym(lib, "DisplayServicesGetBrightness").map { unsafeBitCast($0, to: GetFn.self) }
   private static let set: SetFn? = dlsym(lib, "DisplayServicesSetBrightness").map { unsafeBitCast($0, to: SetFn.self) }
 
-  static func change(_ d: Double) {
-    guard let get, let set else { return }
+  /// The display whose brightness macOS can change: the main one or, when that is an external monitor, the built-in one.
+  static var display: CGDirectDisplayID? { level?.display }
+
+  static var level: (display: CGDirectDisplayID, value: Float)? {
+    guard let get else { return nil }
     var v: Float = 0
-    guard get(CGMainDisplayID(), &v) == 0 else { return }
+    let main = CGMainDisplayID()
+    if get(main, &v) == 0 { return (main, v) }
+    var ids = [CGDirectDisplayID](repeating: 0, count: 8)
+    var n: UInt32 = 0
+    guard CGGetActiveDisplayList(8, &ids, &n) == .success,
+          let own = ids.prefix(Int(n)).first(where: { CGDisplayIsBuiltin($0) != 0 }), own != main, get(own, &v) == 0 else { return nil }
+    return (own, v)
+  }
+
+  static func change(_ d: Double) {
+    guard let set, let (id, v) = level else { return }
     let n = max(0, min(1, (Double(v) / abs(d)).rounded() * abs(d) + d))
-    _ = set(CGMainDisplayID(), Float(n))
+    _ = set(id, Float(n))
     BrightnessMonitor.shared.onChange?(n)
   }
 }

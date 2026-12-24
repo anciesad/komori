@@ -147,7 +147,8 @@ final class NowPlaying {
   }
 
   private func send(_ cmd: String) {
-    stdin?.write((cmd + "\n").data(using: .utf8)!)
+    // The bridge may have just died: a failed write is not a reason to crash, it restarts in 2 s.
+    try? stdin?.write(contentsOf: Data((cmd + "\n").utf8))
   }
 
   // MARK: - Bridge
@@ -195,16 +196,20 @@ final class NowPlaying {
     let out = Pipe(), inp = Pipe()
     p.standardOutput = out
     p.standardInput = inp
+    // The bridge can quit between two commands: writing to it then is an error here, not a signal that ends Komori.
+    _ = fcntl(inp.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
     p.standardError = FileHandle.nullDevice
     out.fileHandleForReading.readabilityHandler = { [weak self] h in
       let data = h.availableData
-      guard !data.isEmpty else { return }
+      guard !data.isEmpty else { h.readabilityHandler = nil; return }
       DispatchQueue.main.async { self?.consume(data) }
     }
     p.terminationHandler = { [weak self] _ in
       DispatchQueue.main.async {
         self?.process = nil
         self?.stdin = nil
+        // A line cut off by the bridge's end must not stick to the first line of the next one.
+        self?.buffer = Data()
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self?.start() }
       }
     }
@@ -212,6 +217,7 @@ final class NowPlaying {
       try p.run()
       process = p
       stdin = inp.fileHandleForWriting
+      bridgeFailed = false
     } catch {
       NSLog("Komori: the bridge didn't start: \(error)")
       bridgeFailed = true

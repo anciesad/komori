@@ -7,6 +7,21 @@ All notable changes to Komori. Versions follow [Semantic Versioning](https://sem
 - The island hides again while a video or an app is full screen. On macOS 27 it could stay visible.
 - The call view leaves when the call ends. It could stay in the island with a microphone on both sides, and a click on the right one muted the microphone.
 - Apps that only listen to the Mac's sound, such as an equalizer or a screen recorder, no longer look like a call.
+- About three times less CPU while something plays and the island is closed: a long title kept scrolling out of sight, and the equalizer laid out the whole island on every frame.
+- Komori no longer leaves a background `log` process behind when it's killed or crashes, and stops the ones earlier versions left.
+- Hints after copying: `1,240 miles`, `20%`, `2.5`, `1/2`, `1920x1080`, phone numbers and dates such as `31.02` are read correctly or left alone.
+- The microphone shows as muted only if the device really is muted. Microphones without a mute switch get their level back even if Komori was restarted in between.
+- A sleep timer that runs out while the Mac is already asleep no longer sends it back to sleep when the lid opens.
+- Changing the output device keeps the live equalizer going. Changes to the Dock or a colour profile no longer close an open island, and a new display doesn't interrupt the first launch, a call or an update.
+- Shelf: a file you removed can be added again by hand, screenshots are recognized in every system language, the list survives a crash while saving.
+- Translator: Return right after typing copies the new translation, not the previous one.
+- Limits: connecting a status line twice keeps your previous one, a settings file that can't be read is never overwritten, a linked `settings.json` stays a link. A line you changed yourself stays after disconnecting.
+- Calendar: events with no length at midnight and several repeats of one event on a day show correctly; the calendar list in Settings appears as soon as access is given.
+- Lyrics: a lost connection isn't remembered as “no lyrics”.
+- Widgets: a two-digit year in a countdown, sunrise and sunset with yesterday's data, the home city after an offline launch, undo when the player strip is already full.
+- Brightness and volume keys go to macOS when Komori can't change the display or the output.
+- Updates: the result of Check Now and of Retry is always shown, and a failed update no longer says “Updated” after a restart.
+- “Reduce motion” in System Settings applies at once. The eyedropper removes its screenshot from the disk. The log file no longer grows without limit.
 
 ## [0.1.3] - 2026-12-23
 
