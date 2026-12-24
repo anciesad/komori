@@ -391,21 +391,20 @@ struct MeetingRow: View {
 // MARK: - "In a call" compact view and "listening" banner
 
 struct CallCompactView: View {
+  let app: CallMonitor.App?
+  let muted: Bool
   let width: CGFloat
-  var mon = CallMonitor.shared
   var body: some View {
     HStack(spacing: 0) {
-      if let a = mon.leadApp {
-        AppLogo(app: a, size: 22).clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-      } else {
-        Solar("microphone-3-bold", size: 15, color: MicCamIcons.orange).frame(width: 22, height: 22)
+      if let app {
+        AppLogo(app: app, size: 22).clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
       }
       Spacer(minLength: 0)
       HStack(spacing: 6) {
-        if CallPage.cameraFeature && mon.camBusy { Solar("videocamera-bold", size: 15, color: MicCamIcons.green) }
+        if CallPage.cameraFeature && CallMonitor.shared.camBusy { Solar("videocamera-bold", size: 15, color: MicCamIcons.green) }
         // Clicking the microphone toggles global mute; clicking anything else opens the Call tab.
-        Button { mon.toggleMute() } label: {
-          Solar(mon.muted ? "microphone-3-off-bold" : "microphone-3-bold", size: 15, color: mon.muted ? LimitsStore.red : MicCamIcons.orange)
+        Button { CallMonitor.shared.toggleMute() } label: {
+          Solar(muted ? "microphone-3-off-bold" : "microphone-3-bold", size: 15, color: muted ? LimitsStore.red : MicCamIcons.orange)
             .frame(width: 22, height: 22)
             .contentShape(Rectangle())
         }

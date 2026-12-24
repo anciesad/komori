@@ -133,6 +133,9 @@ struct IslandState: Equatable {
   var limitLow: String?
   /// Some app holds the microphone: "in a call" compact view.
   var call = false
+  /// The app and the mute state the compact view shows. When the call ends the app stays here, so the leaving view keeps its icon.
+  var callApp: CallMonitor.App?
+  var callMuted = false
   var callTick = 0
   /// One-line banner: "listening" or "Waiting for photo".
   var lineBanner: LineBannerEvent?
@@ -200,10 +203,18 @@ final class IslandModel {
     apply(T.morphOpen) { $0.limitLow = a.id; $0.peeking = false }
   }
 
-  /// A call started or ended: "in a call" compact view and the Call tab height.
+  /// A call started or ended, or the microphone was muted: "in a call" compact view and the Call tab height.
+  /// The view reads all of it from here, not from CallMonitor: the monitor changes just before this call, and the redraw that
+  /// caused could swallow the state change. The view then stayed after the call, with a microphone on both sides.
   func syncCall() {
-    let c = CallMonitor.shared.inCall
-    apply(c ? T.morphOpen : T.morphClose) { $0.call = c; $0.callTick &+= 1 }
+    let mon = CallMonitor.shared
+    let c = mon.inCall
+    apply(c ? T.morphOpen : T.morphClose) {
+      $0.call = c
+      if let a = mon.leadApp { $0.callApp = a }
+      $0.callMuted = mon.muted
+      $0.callTick &+= 1
+    }
   }
 
   /// An app started listening to the microphone: "listening" banner for 2 s (not over the "in a call" compact view).

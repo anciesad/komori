@@ -1,6 +1,7 @@
 import AppKit
 import CoreAudio
 import CoreMediaIO
+import KomoriCore
 import Observation
 
 /// Who holds the microphone and camera, plus global mute (Figma, flow 13, Dec 18).
@@ -68,7 +69,10 @@ final class CallMonitor {
     let own = Bundle.main.bundleIdentifier ?? ""
     var apps: [App] = []
     var any = false
-    for p in Self.processObjects() where Self.bool(p, kAudioProcessPropertyIsRunningInput) {
+    let running = Self.processObjects().filter { Self.bool($0, kAudioProcessPropertyIsRunningInput) }
+    // Listening to system audio (an equalizer, a screen recorder, another copy of Komori) counts as input too, with no microphone involved.
+    let real = running.isEmpty ? [] : MicrophoneRule.listeners(inputDevices: running.map(Self.inputDeviceCount), anyInputDeviceRunning: Self.inputDeviceRunning)
+    for (i, p) in running.enumerated() where real.contains(i) {
       guard let bid = Self.string(p, kAudioProcessPropertyBundleID), bid != own, !Self.ignored.contains(bid) else { continue }
       // System services without an app ("Hey Siri", dictation) are not calls.
       if NSRunningApplication(processIdentifier: Self.pid(p)) == nil && NSWorkspace.shared.urlForApplication(withBundleIdentifier: bid) == nil { continue }
@@ -183,19 +187,34 @@ final class CallMonitor {
   }
 
   private static func processObjects() -> [AudioObjectID] {
-    var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    objects(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyProcessObjectList)
+  }
+
+  private static func objects(_ obj: AudioObjectID, _ sel: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> [AudioObjectID] {
+    var addr = AudioObjectPropertyAddress(mSelector: sel, mScope: scope, mElement: kAudioObjectPropertyElementMain)
     var size: UInt32 = 0
-    let sys = AudioObjectID(kAudioObjectSystemObject)
-    guard AudioObjectGetPropertyDataSize(sys, &addr, 0, nil, &size) == noErr, size > 0 else { return [] }
+    guard AudioObjectGetPropertyDataSize(obj, &addr, 0, nil, &size) == noErr, size > 0 else { return [] }
     var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
-    guard AudioObjectGetPropertyData(sys, &addr, 0, nil, &size, &ids) == noErr else { return [] }
-    return ids
+    guard AudioObjectGetPropertyData(obj, &addr, 0, nil, &size, &ids) == noErr else { return [] }
+    return Array(ids.prefix(Int(size) / MemoryLayout<AudioObjectID>.size))
   }
 
   private static func bool(_ obj: AudioObjectID, _ sel: AudioObjectPropertySelector) -> Bool {
     var addr = AudioObjectPropertyAddress(mSelector: sel, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
     var v: UInt32 = 0, size = UInt32(MemoryLayout<UInt32>.size)
     return AudioObjectGetPropertyData(obj, &addr, 0, nil, &size, &v) == noErr && v != 0
+  }
+
+  /// How many devices the process records from. Zero for one that only taps system audio.
+  private static func inputDeviceCount(_ process: AudioObjectID) -> Int {
+    objects(process, kAudioProcessPropertyDevices, kAudioObjectPropertyScopeInput).count
+  }
+
+  /// Some device with a microphone or line in is recording for anyone.
+  private static func inputDeviceRunning() -> Bool {
+    objects(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDevices).contains {
+      bool($0, kAudioDevicePropertyDeviceIsRunningSomewhere) && !objects($0, kAudioDevicePropertyStreams, kAudioObjectPropertyScopeInput).isEmpty
+    }
   }
 
   private static func pid(_ obj: AudioObjectID) -> pid_t {

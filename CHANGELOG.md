@@ -5,6 +5,8 @@ All notable changes to Komori. Versions follow [Semantic Versioning](https://sem
 ## [0.1.4] - unreleased
 
 - The island hides again while a video or an app is full screen. On macOS 27 it could stay visible.
+- The call view leaves when the call ends. It could stay in the island with a microphone on both sides, and a click on the right one muted the microphone.
+- Apps that only listen to the Mac's sound, such as an equalizer or a screen recorder, no longer look like a call.
 
 ## [0.1.3] - 2026-12-23
 

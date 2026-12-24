@@ -188,7 +188,7 @@ struct IslandRoot: View {
         TranslatePage(model: model)
           .transition(.islandContent)
       } else if key == "call" {
-        CallCompactView(width: model.baseSize.width)
+        CallCompactView(app: model.s.callApp, muted: model.s.callMuted, width: model.baseSize.width)
           .transition(.islandContent)
       } else if key.hasPrefix("line-"), let e = model.s.lineBanner {
         LineBannerView(e: e)
