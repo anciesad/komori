@@ -56,7 +56,10 @@ final class Translator {
     run()
   }
 
+  @ObservationIgnored private var timeout: Task<Void, Never>?
+
   func run() {
+    timeout?.cancel()
     task?.cancel()
     let text = source
     let detected = LangDetect.detect(text, supported: targets)
@@ -65,7 +68,15 @@ final class Translator {
     let target = detected.map { TabTranslator.shared.target(for: $0) } ?? to
     actual = target
     state = .working
-    task = Task { @MainActor in
+    timeout = Task { @MainActor [weak self] in
+      do { try await Task.sleep(for: .seconds(20)) } catch { return }
+      guard let self, self.state == .working else { return }
+      self.task?.cancel()
+      self.state = .failed(L("Перевод занял слишком много времени"))
+    }
+    task = Task { @MainActor [timeout] in
+      defer { timeout?.cancel() }
+      guard !Task.isCancelled else { return }
       guard let src = detected else { self.state = .failed(L("Не понял язык")); return }
       let status = await LanguageAvailability().status(from: src, to: target)
       if Task.isCancelled { return }
@@ -80,6 +91,7 @@ final class Translator {
           self.senses = WordSenses.lookup(text, target: target, main: res.targetText)
           self.state = .done
         } catch {
+          guard !Task.isCancelled else { return }
           komoriLog("translate: \(error.localizedDescription)")
           self.state = .failed(L("Не получилось перевести"))
         }
@@ -174,7 +186,10 @@ struct TranslatePage: View {
       .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DS.Fill.card))
       TrButton(icon: "download-minimalistic-linear", title: L("Скачать"), primary: true, corner: .both) { tr.requestDownload { model.collapse() } }
     case .failed(let msg):
-      Text(msg).font(DS.Typo.body).foregroundStyle(.white.opacity(0.55))
+      HStack {
+        Text(msg).font(DS.Typo.body).foregroundStyle(DS.Ink.secondary)
+        Button(L("Повторить попытку")) { tr.run() }.buttonStyle(.plain)
+      }
         .frame(maxWidth: .infinity, minHeight: 60)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DS.Fill.card))
     default:

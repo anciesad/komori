@@ -122,6 +122,8 @@ struct IslandState: Equatable {
   var session = false
   /// Live stream without seeking: no progress bar, the player is lower by its height.
   var live = false
+  var sourceDots = false
+  var liveDotGap: CGFloat { live && sourceDots ? 12 : 0 }
   var page: Page = .music
   var routeOpen = false
   /// Sleep timer sheet under the player (Figma "Flow 2", Dec 17).
@@ -349,6 +351,10 @@ final class IslandModel {
     return .idle
   }
 
+  var privatePanel: Bool {
+    let p = Prefs.shared
+    return InteractionPolicy.privatePanel(manual: p.presentationMode, automatic: p.mirrorPrivacy, mirrored: p.mirrored)
+  }
   var phase: Phase { phase(s) }
 
   func baseSize(_ st: IslandState) -> CGSize {
@@ -411,7 +417,7 @@ final class IslandModel {
     case .music:
       // Tab bar at the bottom: +48 (padding 8 + tabs 40); the island's bottom padding stays 12.
       if !st.session { return T.emptyMusicHeight + T.tabBarH }
-      return (st.routeOpen ? routeHeight : T.musicHeight + (st.sleepOpen ? SleepSheet.h : 0)) - (st.live ? Self.liveCut : 0) + T.tabBarH
+      return (st.routeOpen ? routeHeight : T.musicHeight + (st.sleepOpen ? SleepSheet.h : 0)) - (st.live ? Self.liveCut : 0) + st.liveDotGap + T.tabBarH
         + (Self.stripShown(st) ? Self.stripH + (st.stripSheet > 0 ? 8 + st.stripSheet : 0) : 0)
     case .shelf:
       return ShelfPage.height(count: st.shelfCount, selected: st.shelfSelected)
@@ -537,6 +543,7 @@ final class IslandModel {
   }
 
   func expand(byPointer: Bool = true, page: Page? = nil) {
+    guard !privatePanel else { return }
     // First launch isn't finished: the notch brings onboarding back, not the regular island.
     if s.onboard != nil { onboardResume(); return }
     openedByPointer = byPointer
@@ -736,11 +743,13 @@ final class IslandModel {
     let active = np.showsCompact
     let has = np.hasSession
     let live = np.isLive
-    guard active != s.musicActive || has != s.session || live != s.live else { return }
+    let dots = np.sources.ids.count > 1
+    guard active != s.musicActive || has != s.session || live != s.live || dots != s.sourceDots else { return }
     apply {
       $0.musicActive = active
       $0.session = has
       $0.live = live
+      $0.sourceDots = dots
       if !has { $0.routeOpen = false; $0.sleepOpen = false }
     }
   }
@@ -790,7 +799,7 @@ final class IslandModel {
 
   /// Every decision about steps lives in `OnboardFlow` (KomoriCore, covered by `swift test`); here it only meets macOS and the island.
   @ObservationIgnored private var flow = OnboardFlow(answers: Permissions.Kind.onboarding.map {
-    [.bluetooth, .folders, .calendar].contains($0) ? .prompt : .settings
+    $0.target != nil || [.bluetooth, .folders, .calendar, .camera, .audio].contains($0) ? .prompt : .settings
   })
   /// Asks macOS twice a second while first launch is open, on every page, also while the island waits in the notch.
   @ObservationIgnored private var onboardTimer: Timer?
@@ -801,7 +810,7 @@ final class IslandModel {
 
   private func onboardState(_ i: Int) -> PermState {
     if let f = onboardFake { return f[i] ?? .notAsked }
-    guard let k = Permissions.Kind(rawValue: i) else { return .notAsked }
+    guard let k = Permissions.Kind.step(i) else { return .notAsked }
     switch Permissions.shared.onboardState(k) {
     case .granted: return .granted
     case .notAsked: return .notAsked

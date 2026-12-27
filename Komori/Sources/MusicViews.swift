@@ -54,7 +54,7 @@ struct MusicLayer: View {
         .allowsHitTesting(ex)
 
       // Artwork
-      Cover(image: np.artwork, id: np.title + "\u{1}" + np.artist, size: coverSize, width: coverW, radius: ex ? 14 : 7, dir: model.trackDir)
+      Cover(image: np.artwork, id: (np.sources.selected ?? "") + "\u{1}" + np.title + "\u{1}" + np.artist, size: coverSize, width: coverW, radius: ex ? 14 : 7, dir: model.trackDir)
         // Press: sinks from its own centre (before offsets, otherwise the anchor moves to the island's centre) and springs back.
         // Hover lifts it slightly (×1.04) from its centre; press sinks it (×0.94).
         .scaleEffect(T.reducedMotion || !ex ? 1 : coverPressed ? 0.94 : coverHover ? 1.04 : 1, anchor: .center)
@@ -99,12 +99,18 @@ struct MusicLayer: View {
         .environment(\.still, !ex)
 
       // Equalizer (in compact, a pause button on hover)
-      Equalizer(playing: np.playing, mode: !ex && model.eqHover ? (np.playing ? .pause : .play) : .eq, barW: eqW, gap: eqGap, height: eqH)
+      Equalizer(playing: np.playing, mode: !ex && Prefs.shared.compactPause && model.eqHover ? (np.playing ? .pause : .play) : .eq, barW: eqW, gap: eqGap, height: eqH)
         .frame(width: eqTotal, height: eqH)
         .offset(x: eqX, y: eqY)
         .allowsHitTesting(false)
 
-      if !ex {
+      if !ex && Prefs.shared.compactSource {
+        Color.clear.frame(width: T.compactSide, height: model.notch.height)
+          .contentShape(Rectangle())
+          .onTapGesture { np.openSource() }
+          .offset(x: cl)
+      }
+      if !ex && Prefs.shared.compactPause {
         // 44×32 zone on the right: hover shows pause, click pauses without expanding.
         Color.clear
           .frame(width: 44, height: model.notch.height)
@@ -114,15 +120,28 @@ struct MusicLayer: View {
           .offset(x: cl + Wc - 44)
       }
 
+      if ex, np.sources.ids.count > 1 {
+        HStack(spacing: 5) {
+          ForEach(np.sources.ids, id: \.self) { id in
+            Circle().fill(id == np.sources.selected ? Color.white : DS.Ink.quiet)
+              .frame(width: 4, height: 4)
+          }
+        }
+        .frame(width: W, height: 8)
+        .offset(y: 108 + cap + model.s.liveDotGap / 2)
+        .animation(DS.Motion.state, value: np.sources.selected)
+        .allowsHitTesting(false).accessibilityHidden(true)
+      }
+
       // Bottom block: progress bar and buttons
       VStack(spacing: 8) {
-        if !model.s.live { Scrubber(np: np) }
+        if !model.s.live { Scrubber(np: np).opacity(np.tabWithoutTiming ? 0 : 1).allowsHitTesting(!np.tabWithoutTiming) }
         Controls(model: model)
       }
       .frame(width: W - 2 * pad)
       .scaleEffect(ex || T.reducedMotion ? 1 : 0.94, anchor: .top)
       .animation(fade) { $0.blur(radius: ex || T.reducedMotion ? 0 : 6).opacity(ex ? 1 : 0) }
-      .offset(x: pad, y: (ex || T.reducedMotion ? 116 : 98) + T.tabBarH)
+      .offset(x: pad, y: (ex || T.reducedMotion ? 116 : 98) + T.tabBarH + model.s.liveDotGap)
       .allowsHitTesting(ex)
       .environment(\.still, !ex)
 
@@ -136,7 +155,7 @@ struct MusicLayer: View {
       // Widget strip: chips under the player buttons, a sheet under an open chip (Figma, flow 15).
       if ex && IslandModel.stripShown(model.s) {
         WidgetStrip(model: model)
-          .offset(x: pad, y: 202 + T.tabBarH - (model.s.live ? IslandModel.liveCut : 0))
+          .offset(x: pad, y: 202 + T.tabBarH - (model.s.live ? IslandModel.liveCut : 0) + model.s.liveDotGap)
           .transition(.asymmetric(
             insertion: .modifier(active: ContentFX(on: false), identity: ContentFX(on: true)).animation(T.spring(T.contentIn).delay(0.05)),
             removal: .modifier(active: ContentFX(on: false), identity: ContentFX(on: true)).animation(T.spring(T.contentOut))))
@@ -148,7 +167,7 @@ struct MusicLayer: View {
         .animation(T.spring(ex && model.s.sleepOpen ? T.contentIn : T.contentOut)) {
           $0.blur(radius: ex && model.s.sleepOpen || T.reducedMotion ? 0 : 4).opacity(ex && model.s.sleepOpen ? 1 : 0)
         }
-        .offset(y: (ex && model.s.sleepOpen || T.reducedMotion ? 198 : 184) + T.tabBarH - (model.s.live ? IslandModel.liveCut : 0))
+        .offset(y: (ex && model.s.sleepOpen || T.reducedMotion ? 198 : 184) + T.tabBarH - (model.s.live ? IslandModel.liveCut : 0) + model.s.liveDotGap)
         .allowsHitTesting(ex && model.s.sleepOpen)
 
       // Playing on + volume: the island stretches down
@@ -157,7 +176,7 @@ struct MusicLayer: View {
         .animation(T.spring(ex && model.routeOpen ? T.contentIn : T.contentOut)) {
           $0.blur(radius: ex && model.routeOpen || T.reducedMotion ? 0 : 4).opacity(ex && model.routeOpen ? 1 : 0)
         }
-        .offset(y: (ex && model.routeOpen || T.reducedMotion ? 198 : 184) + T.tabBarH - (model.s.live ? IslandModel.liveCut : 0))
+        .offset(y: (ex && model.routeOpen || T.reducedMotion ? 198 : 184) + T.tabBarH - (model.s.live ? IslandModel.liveCut : 0) + model.s.liveDotGap)
         .allowsHitTesting(ex && model.routeOpen)
     }
     .frame(width: W, height: max(T.musicRouteHeight, model.routeHeight), alignment: .topLeading)
@@ -426,6 +445,7 @@ struct Cover: View {
   /// The freshest image. The card swap happens on the next frame and the image often arrives in between:
   /// previously the new card took the stale (empty) one and stayed with the placeholder.
   @State private var latest: NSImage?
+  @State private var pendingKey = ""
 
   var body: some View {
     let big = size > 40
@@ -439,9 +459,12 @@ struct Cover: View {
     .frame(width: width ?? size, height: size)
     .onAppear { latest = image; cards = [Card(id: key, image: image)] }
     .onChange(of: key) { _, k in
+      pendingKey = k
+      latest = image
       swapDir = dir
       // Fix the direction first, swap the card on the next frame, so the leaving card takes the right transition.
       DispatchQueue.main.async {
+        guard pendingKey == k else { return }
         withAnimation(T.spring(T.trackSwap)) { cards = [Card(id: k, image: latest)] }
       }
     }
@@ -809,14 +832,28 @@ struct Controls: View {
             .scaleEffect(np.shuffle ? 1 : 0.2)
         }
       }
+      .disabled(np.isBrowserTab).opacity(np.isBrowserTab ? 0.35 : 1)
       Spacer(minLength: 0)
       IslandButton(tint: false, tip: L("Назад")) { prevTaps += 1; model.prev() } label: {
         SkipIcon(name: "rewind-back-bold-duotone", dir: -1, taps: prevTaps)
       }
+      .disabled(np.isBrowserTab).opacity(np.isBrowserTab ? 0.35 : 1)
       Spacer(minLength: 0)
-      IslandButton(tint: true, tip: np.playing ? L("Пауза") : L("Играть")) { np.toggle() } label: {
+      let tip = np.loadingPlayback ? L("Загрузка…")
+        : np.needsAccessibility ? L("Универсальный доступ")
+        : (np.focusOnly ? L("Открыть вкладку") : np.playing ? L("Пауза") : L("Играть"))
+      IslandButton(tint: true, tip: tip) {
+        guard !np.loadingPlayback else { return }
+        if np.needsAccessibility { Permissions.shared.request(.accessibility) }
+        else if np.focusOnly { np.openSource() }
+        else { np.toggle() }
+      } label: {
         ZStack {
-          if np.playing {
+          if np.loadingPlayback {
+            ProgressView().controlSize(.small).frame(width: 20, height: 20).accessibilityLabel(Text(tip))
+          } else if np.needsAccessibility {
+            Image(systemName: "lock.fill").font(.system(size: 18))
+          } else if np.focusOnly { Image(systemName: "arrow.up.forward.app.fill").font(.system(size: 18)) } else if np.playing {
             Solar("pause-bold", size: 20).transition(.spin)
           } else {
             Solar("play-bold", size: 20).transition(.spin)
@@ -824,10 +861,12 @@ struct Controls: View {
         }
         .animation(T.spring(T.press), value: np.playing)
       }
+      .disabled(np.loadingPlayback)
       Spacer(minLength: 0)
       IslandButton(tint: false, tip: L("Дальше")) { nextTaps += 1; model.next() } label: {
         SkipIcon(name: "rewind-forward-bold-duotone", dir: 1, taps: nextTaps)
       }
+      .disabled(np.isBrowserTab).opacity(np.isBrowserTab ? 0.35 : 1)
       Spacer(minLength: 0)
       IslandButton(edge: model.routeOpen || model.s.sleepOpen || IslandModel.stripShown(model.s) ? .none : .right, tint: true, active: model.routeOpen, tip: L("Где играет")) {
         model.toggleRoute()
@@ -1069,7 +1108,7 @@ final class EqSim {
     last = date
     t += dt
     let rm = T.reducedMotion
-    let live = playing ? AudioLevels.shared.bands : nil
+    let live = playing && !rm && Prefs.shared.liveEq ? AudioLevels.shared.bands : nil
     // Up fast, down slower: this way the wave "hits" the beat instead of trembling.
     for i in 0..<5 {
       var target: CGFloat

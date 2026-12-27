@@ -1,3 +1,4 @@
+import KomoriCore
 import EventKit
 import AppKit
 import SwiftUI
@@ -58,7 +59,7 @@ struct SettingsRoot: View {
   @State private var hit: String?
 
   /// Grouped like System Settings: the app, the island's tabs in the island's order, then keys and permissions.
-  private static let groups: [[SettingsView.Section]] = [[.general, .banners], [.music, .shelf, .afterCopy, .timer, .calendar, .limits, .translate], [.keys, .permissions]]
+  private static let groups: [[SettingsView.Section]] = [[.general, .appearance, .banners], [.music, .shelf, .afterCopy, .tools], [.keys, .permissions, .about]]
   private static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
 
   var body: some View {
@@ -67,7 +68,9 @@ struct SettingsRoot: View {
       // by an empty gap, and a tall search field with air below the traffic lights and above the list.
       Group {
         if query.trimmingCharacters(in: .whitespaces).isEmpty {
-          List(selection: $nav.section) {
+          List(selection: Binding<SettingsView.Section?>(get: {
+            nav.section?.sidebar
+          }, set: { if let section = $0 { nav.section = section == .tools ? .timer : section } })) {
             ForEach(Array(Self.groups.enumerated()), id: \.offset) { _, g in
               SwiftUI.Section {
                 ForEach(g) { s in
@@ -83,18 +86,19 @@ struct SettingsRoot: View {
             HStack(alignment: .top, spacing: 8) {
               SettingsIcon(section: h.section, size: 22)
               VStack(alignment: .leading, spacing: 1) {
-                Text(h.title).fixedSize(horizontal: false, vertical: true)
-                Text(h.path).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(h.title).lineLimit(4).fixedSize(horizontal: false, vertical: true)
+                Text(h.path).font(.caption).lineLimit(3).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
               }
             }
             .padding(.vertical, 3)
+            .help(h.title + "\n" + h.path)
             .tag(h.id)
           }
           .overlay {
             if hits.isEmpty { Text(L("Ничего не найдено")).foregroundStyle(.secondary) }
           }
           .onChange(of: hit) { _, id in
-            if let h = hits.first(where: { $0.id == id }) { nav.section = h.section }
+            if let h = hits.first(where: { $0.id == id }) { nav.section = h.section == .tools ? .timer : h.section }
           }
         }
       }
@@ -112,10 +116,17 @@ struct SettingsRoot: View {
       .toolbar(removing: .sidebarToggle)
     } detail: {
       let s = nav.section ?? .general
-      SettingsView(section: s)
-        .id(s)
+      VStack(spacing: 0) {
+        if s.sidebar == .tools {
+          Picker(L("Выбери раздел"), selection: Binding(get: { nav.section ?? .timer }, set: { nav.section = $0 })) {
+            ForEach(SettingsView.Section.toolPages) { page in Text(L(page.rawValue)).tag(page) }
+          }.labelsHidden().pickerStyle(.segmented).padding([.horizontal, .top])
+        }
+        SettingsView(section: s).id(s)
+      }
         .navigationTitle(L(s.rawValue))
     }
+    .onChange(of: query) { hit = nil }
     .onChange(of: nav.section) { SettingsWindow.shared.relabel() }
   }
 }
@@ -131,8 +142,8 @@ struct SettingHit: Identifiable {
     let q = query.trimmingCharacters(in: .whitespaces).lowercased()
     var out: [SettingHit] = []
     for s in SettingsView.Section.allCases {
-      if L(s.rawValue).lowercased().contains(q) { out.append(SettingHit(section: s, title: L(s.rawValue), path: L("Раздел настроек"))) }
-      for (t, g) in s.index where L(t).lowercased().contains(q) {
+      if L(s.rawValue).localizedStandardContains(q) || s.rawValue.localizedStandardContains(q) { out.append(SettingHit(section: s, title: L(s.rawValue), path: L("Раздел настроек"))) }
+      for (t, g) in s.index where [t, L(t), g.map { L($0) } ?? ""].contains(where: { $0.localizedStandardContains(q) }) {
         out.append(SettingHit(section: s, title: L(t), path: L(s.rawValue) + (g.map { " → " + L($0) } ?? "")))
       }
     }
@@ -198,13 +209,19 @@ struct SettingsIcon: View {
 /// The top of a pane, like General in System Settings: an icon tile, the title and what lives here.
 struct SectionHero: View {
   let section: SettingsView.Section
+  let banner: Prefs.Banner
   var body: some View {
     VStack(spacing: 8) {
-      SettingsIcon(section: section, size: 58)
-        .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
+      if [.appearance, .music, .shelf, .banners].contains(section) {
+        SettingsPreview(section: section, banner: banner)
+      } else {
+        SettingsIcon(section: section, size: 40)
+      }
       Text(L(section.rawValue)).font(.system(size: 17, weight: .bold))
-      Text(L(section.blurb)).font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
-        .fixedSize(horizontal: false, vertical: true)
+      if section == .about {
+        Text("Komori " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""))
+          .foregroundStyle(.secondary)
+      }
     }
     .frame(maxWidth: .infinity)
     .padding(.vertical, 10)
@@ -214,10 +231,16 @@ struct SectionHero: View {
 struct SettingsView: View {
   enum Section: String, CaseIterable, Identifiable {
     case general = "Основные", banners = "Баннеры", shelf = "Полка", music = "Плеер", timer = "Таймер", calendar = "Календарь"
-    case limits = "Лимиты", translate = "Перевод", keys = "Клавиши", permissions = "Разрешения", afterCopy = "После копирования"
+    case limits = "Лимиты", translate = "Перевод", keys = "Сочетания клавиш", permissions = "Разрешения", afterCopy = "После копирования"
+    case appearance = "Внешний вид", about = "О Komori", tools = "Инструменты"
+    static let toolPages: [Self] = [.timer, .calendar, .limits, .translate]
+    var sidebar: Self { Self.toolPages.contains(self) ? .tools : self }
     var id: String { rawValue }
     var symbol: String {
       switch self {
+      case .appearance: "paintbrush.fill"
+      case .tools: "square.grid.2x2.fill"
+      case .about: "info.circle.fill"
       case .general: "gearshape.fill"
       case .banners: "bell.badge.fill"
       case .timer: "timer"
@@ -233,6 +256,9 @@ struct SettingsView: View {
     }
     var tint: Color {
       switch self {
+      case .appearance: .purple
+      case .tools: .orange
+      case .about: .gray
       case .general: .gray
       case .banners: .red
       case .timer: .orange
@@ -246,28 +272,17 @@ struct SettingsView: View {
       case .permissions: .blue
       }
     }
-    var blurb: String {
-      switch self {
-      case .general: "Язык, запуск, обновления и то, как ведёт себя остров."
-      case .banners: "Какие события показывать в вырезе. Выключенное не появится."
-      case .timer: "С чего начинается таймер, чем он заканчивается и что делает таймер сна."
-      case .calendar: "Какие календари показывать в острове и с какого дня начинается неделя."
-      case .translate: "Перевод выделенного по ⌃⌥T: на какой язык и что показывать под переводом."
-      case .afterCopy: "Скопируй #FF6A00, чтобы проверить. Всё считается на Mac, скопированное нигде не сохраняется."
-      case .shelf: "Что попадает на полку и сколько там лежит."
-      case .music: "Плеер в вырезе: эквалайзер и текст песни."
-      case .limits: "Сколько осталось у Claude и ChatGPT, прямо в острове."
-      case .keys: "Сочетания клавиш для острова, перевода и микрофона."
-      case .permissions: "Что Komori может видеть на этом Mac. Всё остаётся на нём."
-      }
-    }
     /// The settings in this section for the sidebar search: (row title, group header). Russian keys, shown through L().
     var index: [(String, String?)] {
       switch self {
       case .general:
-        [("Язык", nil), ("Запускать при входе", nil), ("Экран без выреза", nil),
-         ("Проверять обновления автоматически", "Обновления"), ("Версия", "Обновления"),
-         ("Сообщить об ошибке…", "Ошибка или идея"), ("Скопировать диагностику", "Ошибка или идея"),
+        [("Язык", nil), ("Запускать при входе", nil), ("Проверять обновления автоматически", "Обновления"), ("Версия", "Обновления")]
+      case .tools: []
+      case .about:
+        [
+         ("Сообщить об ошибке…", "Ошибка или идея"), ("Скопировать диагностику", "Ошибка или идея")]
+      case .appearance:
+        [("Экран без выреза", nil), ("Скрывать личные данные", "Режим презентации"), ("Автоматически при повторе экрана", "Режим презентации"),
          ("На экране с вырезом", "Высота острова"), ("На экране без выреза", "Высота острова"),
          ("Скрывать на скриншотах и записи экрана", "Видимость"), ("Показывать на экране блокировки", "Видимость"),
          ("Прятать в полноэкранном режиме", "Видимость"),
@@ -278,7 +293,8 @@ struct SettingsView: View {
          ("Цвет и текст из буфера", "Что ловить"), ("Буфер с iPhone на полку", "Что ловить"),
          ("Хранить", nil), ("Файлы", nil), ("Придумывать имена скриншотам", nil)]
       case .music:
-        [("Живой эквалайзер", nil), ("Текст песни в плеере", nil)]
+        (!MediaBrowser.installed.isEmpty ? [("Вкладки браузера", "вкладки YouTube и Twitch")] : [])
+          + [("Открывать источник нажатием на обложку", nil), ("Менять громкость прокруткой по обложке", nil), ("Переключать источники смахиванием", nil), ("Пауза по нажатию на волну", nil), ("Живой эквалайзер", "Эквалайзер"), ("Текст песни в плеере", "LRCLIB")]
       case .banners:
         BannerRow.all.map { ($0.title, $0.group) }
       case .timer:
@@ -297,17 +313,20 @@ struct SettingsView: View {
         HotKeys.Name.allCases.map { ($0.title, "Везде") } + [("Свайп двумя пальцами по острову", "Везде")]
           + SettingsView.keys.map { ($0.1, "Над раскрытым островом") }
       case .permissions:
-        Permissions.Kind.allCases.map { ($0.title, nil) }
+        Permissions.Kind.onboarding.filter { $0 != .browser }.map { ($0.title, nil) }
+          + MediaBrowser.installed.map { ($0.displayName, "Доступ к браузерам") }
       }
     }
   }
   let section: Section
+  @State private var showBrowserAccess = false
+  @State private var previewBanner: Prefs.Banner = .volume
   @Bindable private var p = Prefs.shared
   private let perms = Permissions.shared
 
   var body: some View {
     Form {
-      SwiftUI.Section { SectionHero(section: section) }
+      SwiftUI.Section { SectionHero(section: section, banner: previewBanner) }
       detail
     }
       .formStyle(.grouped)
@@ -324,14 +343,13 @@ struct SettingsView: View {
           Text("Русский").tag("ru")
         }
         Toggle(L("Запускать при входе"), isOn: Binding(get: { _ = p.loginTick; return p.launchAtLogin }, set: { p.launchAtLogin = $0 }))
-        Picker(L("Экран без выреза"), selection: $p.noNotchScreens) {
-          Text(L("Рисовать вырез 185×32")).tag("Рисовать нотч 185×32")
-          Text(L("Не показывать")).tag("Не показывать")
-        }
+
       }
       SwiftUI.Section(L("Обновления")) {
         UpdatesRows()
       }
+    case .tools: EmptyView()
+    case .about:
       SwiftUI.Section {
         BugReportRow()
       } header: {
@@ -341,7 +359,12 @@ struct SettingsView: View {
           .multilineTextAlignment(.leading).padding(.horizontal, 10).frame(maxWidth: .infinity, alignment: .leading)
           .font(.caption).foregroundStyle(.secondary)
       }
+    case .appearance:
       SwiftUI.Section(L("Высота острова")) {
+        Picker(L("Экран без выреза"), selection: $p.noNotchScreens) {
+          Text(L("Рисовать вырез 185×32")).tag("Рисовать нотч 185×32")
+          Text(L("Не показывать")).tag("Не показывать")
+        }
         Picker(L("На экране с вырезом"), selection: $p.heightNotch) {
           Text(L("Как вырез")).tag(0)
           ForEach([30, 32, 34, 36, 38], id: \.self) { Text(L("%d pt", $0)).tag($0) }
@@ -350,6 +373,12 @@ struct SettingsView: View {
           ForEach([24, 26, 28, 30, 32, 34, 36, 38, 40], id: \.self) { Text(L("%d pt", $0)).tag($0) }
         }
         .disabled(p.noNotchScreens == "Не показывать")
+      }
+      SwiftUI.Section {
+        Toggle(L("Скрывать личные данные"), isOn: $p.presentationMode)
+        Toggle(L("Автоматически при повторе экрана"), isOn: $p.mirrorPrivacy)
+      } header: { Text(L("Режим презентации")) } footer: {
+        Text(L("В панели останутся только системные индикаторы. Перед демонстрацией отдельного окна включи режим вручную."))
       }
       SwiftUI.Section(L("Видимость")) {
         Toggle(isOn: $p.hideFromCapture) { Text(L("Скрывать на скриншотах и записи экрана")); Text(L("остров виден только вам")) }
@@ -363,7 +392,7 @@ struct SettingsView: View {
         }
         .disabled(!p.hoverOpen)
         Picker(selection: $p.openTab) {
-          ForEach(["Последнюю", "Самую живую", "Музыку", "Полку"], id: \.self) { Text(L($0)).tag($0) }
+          ForEach(["Последнюю", "Самую живую", "Музыку", "Полку"], id: \.self) { Text(L($0 == "Самую живую" ? "Автоматически" : $0 == "Музыку" ? "Плеер" : $0)).tag($0) }
         } label: { Text(L("Какую вкладку открывать")); Text(L("«Последнюю» — всегда ту, что была открыта перед закрытием")) }
       }
       SwiftUI.Section {
@@ -379,7 +408,9 @@ struct SettingsView: View {
         // Both need the Downloads and Desktop folders: say so here instead of silently catching nothing.
         if perms.state(.folders) != .granted, p.catchDownloads || p.catchScreens {
           LabeledContent {
-            Button(perms.state(.folders) == .denied ? L("Открыть Настройки") : L("Разрешить")) { perms.request(.folders) }
+            Button(perms.state(.folders) == .denied ? L("Открыть Настройки") : L("Разрешить")) {
+              if perms.state(.folders) == .denied { perms.openSettings(.folders) } else { perms.request(.folders) }
+            }
           } label: {
             Text(L("Нет доступа к папкам")); Text(L("экспорт и скриншоты не попадут на полку"))
           }
@@ -392,7 +423,7 @@ struct SettingsView: View {
           Text(L("1 час")).tag(1); Text(L("24 часа")).tag(24); Text(L("7 дней")).tag(168)
         }
         Picker(selection: $p.arrivalBanner) {
-          ForEach(["Полный баннер", "Только компакт"], id: \.self) { Text(L($0)).tag($0) }
+          ForEach(["Полный баннер", "Только компакт"], id: \.self) { Text(L($0 == "Только компакт" ? "Компактный вид" : $0)).tag($0) }
         } label: { Text(L("Файлы")); Text(L("скриншоты, экспорт из Figma, Загрузки, перетащенное")) }
         Toggle(isOn: $p.aiNames) { Text(L("Придумывать имена скриншотам")); Text(L("на устройстве, по тексту на картинке")) }
       }
@@ -400,7 +431,7 @@ struct SettingsView: View {
       ForEach(BannerRow.groups, id: \.self) { g in
         SwiftUI.Section(L(g)) {
           ForEach(BannerRow.all.filter { $0.group == g }) { r in
-            Toggle(isOn: Binding(get: { p.banner(r.kind) }, set: { p.setBanner(r.kind, $0) })) {
+            Toggle(isOn: Binding(get: { p.banner(r.kind) }, set: { previewBanner = r.kind; p.setBanner(r.kind, $0) })) {
               Text(L(r.title))
               if let n = r.note { Text(L(n)) }
             }
@@ -429,7 +460,23 @@ struct SettingsView: View {
     case .afterCopy:
       HintRows(p: p)
     case .music:
+      SwiftUI.Section(L("Быстрые действия в плеере")) {
+        Toggle(L("Открывать источник нажатием на обложку"), isOn: $p.compactSource)
+        Toggle(L("Менять громкость прокруткой по обложке"), isOn: $p.compactVolume)
+        Toggle(L("Переключать источники смахиванием"), isOn: $p.compactSwipe)
+        Toggle(L("Пауза по нажатию на волну"), isOn: $p.compactPause)
+      }
       SwiftUI.Section {
+        if !MediaBrowser.installed.isEmpty {
+          Toggle(isOn: $p.browserTabs) {
+            Text(L("Вкладки браузера"))
+            Text(L("Вкладки YouTube и Twitch из поддерживаемых браузеров отображаются отдельно. Для загрузки обложек Komori передаёт YouTube идентификаторы видео."))
+          }
+          .onChange(of: p.browserTabs) { showBrowserAccess = p.browserTabs }
+          if p.browserTabs {
+            DisclosureGroup(L("Доступ к браузерам"), isExpanded: $showBrowserAccess) { BrowserAccessRows() }
+          }
+        }
         Toggle(isOn: $p.liveEq) { Text(L("Живой эквалайзер")); Text(L("волна в такт звуку, нужна запись звука")) }
         Toggle(isOn: $p.lyrics) { Text(L("Текст песни в плеере")); Text(L("строка под названием, из открытой базы LRCLIB")) }
       }
@@ -462,7 +509,7 @@ struct SettingsView: View {
       }
     case .permissions:
       SwiftUI.Section {
-        ForEach(Permissions.Kind.allCases) { k in
+        ForEach(Permissions.Kind.onboarding.filter { $0 != .browser }) { k in
           HStack(spacing: 10) {
             SettingsIcon(symbol: k.symbol, tint: k.tint, size: 22)
             VStack(alignment: .leading, spacing: 1) {
@@ -479,9 +526,12 @@ struct SettingsView: View {
               Button(L("Разрешить")) { perms.request(k) }
             case .denied:
               Text(L("Отказано")).foregroundStyle(.secondary)
-              Button(L("Открыть Настройки")) { perms.request(k) }
+              Button(L("Открыть Настройки")) { perms.openSettings(k) }
             }
           }
+        }
+        if !MediaBrowser.installed.isEmpty {
+          DisclosureGroup(L("Доступ к браузерам"), isExpanded: $showBrowserAccess) { BrowserAccessRows() }
         }
       } footer: {
         VStack(alignment: .leading, spacing: 6) {
@@ -521,16 +571,16 @@ struct BannerRow: Identifiable {
   var id: String { kind.rawValue }
   static let groups = ["Звук и экран", "Клавиатура", "Устройства", "Остальное"]
   static let all: [BannerRow] = [
-    BannerRow(kind: .volume, title: "Громкость", note: "выключено: снова системный индикатор", group: "Звук и экран"),
-    BannerRow(kind: .brightness, title: "Яркость", note: "выключено: снова системный индикатор", group: "Звук и экран"),
+    BannerRow(kind: .volume, title: "Громкость", note: "Если выключить, появится индикатор macOS.", group: "Звук и экран"),
+    BannerRow(kind: .brightness, title: "Яркость", note: "Если выключить, появится индикатор macOS.", group: "Звук и экран"),
     BannerRow(kind: .keyboard, title: "Подсветка клавиатуры", group: "Звук и экран"),
     BannerRow(kind: .layout, title: "Раскладка", group: "Клавиатура"),
     BannerRow(kind: .caps, title: "Caps Lock", group: "Клавиатура"),
-    BannerRow(kind: .charging, title: "Зарядка", note: "подключили или отключили питание", group: "Устройства"),
-    BannerRow(kind: .airpods, title: "AirPods", note: "подключились, с зарядом", group: "Устройства"),
+    BannerRow(kind: .charging, title: "Зарядка", note: "Подключение и отключение питания", group: "Устройства"),
+    BannerRow(kind: .airpods, title: "AirPods", note: "Уровень заряда при подключении", group: "Устройства"),
     BannerRow(kind: .airdrop, title: "AirDrop", note: "файл отправлен", group: "Устройства"),
     BannerRow(kind: .focus, title: "Фокусирование", note: "режим включился или выключился", group: "Остальное"),
-    BannerRow(kind: .microphone, title: "Микрофон", note: "какое приложение начало слушать, выключен или включён сочетанием клавиш", group: "Остальное"),
+    BannerRow(kind: .microphone, title: "Микрофон", note: "Использование микрофона и переключение звука с клавиатуры", group: "Остальное"),
     BannerRow(kind: .limits, title: "Лимиты", note: "заканчиваются или обновились", group: "Остальное"),
   ]
 }
@@ -542,7 +592,7 @@ private struct CalendarRows: View {
   private let store = CalendarStore.shared
   var body: some View {
     SwiftUI.Section {
-      Toggle(isOn: $p.reminders) { Text(L("Напоминания")); Text(L("в днях календаря, с галочкой")) }
+      Toggle(isOn: $p.reminders) { Text(L("Напоминания")); Text(L("Отмечать напоминания выполненными прямо в календаре")) }
       Picker(L("Первый день недели"), selection: $p.weekStart) {
         Text(L("Понедельник")).tag(2)
         Text(L("Воскресенье")).tag(1)
@@ -554,7 +604,7 @@ private struct CalendarRows: View {
         LabeledContent {
           Button(L("Разрешить")) { store.allow() }
         } label: {
-          Text(L("Нет доступа к календарям")); Text(L("разрешите, чтобы выбрать календари"))
+          Text(L("Нет доступа к календарям")); Text(L("Для выбора календарей нужен доступ."))
         }
       }
       ForEach(cals, id: \.calendarIdentifier) { c in
@@ -708,13 +758,184 @@ struct HintRows: View {
         Text(L("Американские")).tag("Американские")
       }
       Picker(selection: $p.hintLinks) {
-        ForEach(["Только предлагать", "Чистить сразу"], id: \.self) { Text(L($0)).tag($0) }
+        ForEach(["Только предлагать", "Чистить сразу"], id: \.self) { Text(L($0 == "Чистить сразу" ? "Очищать автоматически" : $0)).tag($0) }
       } label: { Text(L("Ссылки")); Text(L("utm, fbclid, si и другие хвосты")) }
     }
     .disabled(p.afterCopy == "Ничего")
     SwiftUI.Section {
       Text(L("Молчит на паролях (1Password, Bitwarden, Связка ключей), на тексте длиннее 500 символов и на том, что Komori копирует сам."))
         .foregroundStyle(.secondary)
+    }
+  }
+}
+
+/// A local sample only. No device changes, clipboard reads or real notifications.
+private struct SettingsPreview: View {
+  let section: SettingsView.Section
+  let banner: Prefs.Banner
+  private let p = Prefs.shared
+  @State private var replay = 0
+  @State private var open = false
+  @State private var plain = false
+  @Environment(\.accessibilityReduceMotion) private var reduced
+  private var height: CGFloat {
+    guard section == .appearance else { return T.notch.height }
+    return plain ? CGFloat(p.heightPlain) : (p.heightNotch == 0 ? (IslandController.measuredNotch()?.height ?? T.notch.height) : CGFloat(p.heightNotch))
+  }
+  private var hud: HudKind? {
+    switch banner {
+    case .volume: .volume
+    case .brightness: .brightness
+    case .keyboard: .keyboard
+    default: nil
+    }
+  }
+  private var device: DeviceEvent.Kind? {
+    switch banner {
+    case .charging: .charging
+    case .airpods: .airpods
+    case .airdrop: .airdrop
+    default: nil
+    }
+  }
+  private var sample: ShelfItem {
+    let item = ShelfItem(kind: .png, source: .dropped, name: example, detail: "1200 × 800")
+    item.thumbnail = NSImage(systemSymbolName: "photo.fill", accessibilityDescription: nil)
+    return item
+  }
+  private var example: String {
+    if section == .shelf { return L("Пример файла") + ".png" }
+    if section == .banners { return L(BannerRow.all.first { $0.kind == banner }?.title ?? "") }
+    return "Komori"
+  }
+  private var visible: Bool {
+    if section == .appearance && plain && p.noNotchScreens == "Не показывать" { return false }
+    return open && (section != .banners || p.banner(banner))
+  }
+  private var icon: String {
+    switch section {
+    case .shelf: return "photo.fill"
+    case .banners:
+      switch banner {
+      case .volume: return "speaker.wave.2.fill"
+      case .brightness: return "sun.max.fill"
+      case .charging: return "battery.100.bolt"
+      case .keyboard, .layout, .caps: return "keyboard.fill"
+      case .airpods: return "airpodspro"
+      case .airdrop: return "airplayaudio"
+      case .focus: return "moon.fill"
+      case .microphone: return "mic.fill"
+      case .limits: return "chart.bar.fill"
+      }
+    default: return "music.note"
+    }
+  }
+  var body: some View {
+    let large = visible && (section == .banners || (section == .shelf && p.arrivalBanner == "Полный баннер"))
+    Button { replay += 1 } label: {
+      ZStack(alignment: .top) {
+        LinearGradient(colors: [.indigo.opacity(0.64), .cyan.opacity(0.35)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        Group {
+          if visible && section == .banners, let hud {
+            HudView(hud: HudState(kind: hud, value: 0.68))
+          } else if visible && section == .banners, let device {
+            DeviceBannerView(event: DeviceEvent(kind: device), power: .shared, pods: .shared)
+              .id(replay).frame(width: IslandModel.lineBanner.width, height: IslandModel.lineBanner.height)
+          } else if visible && section == .shelf {
+            if large {
+              ShelfBannerView(item: sample).id(replay)
+                .scaleEffect(0.8, anchor: .top).frame(width: 320, height: 68, alignment: .top)
+            } else {
+              ShelfCompactView(item: sample, width: 250)
+                .transition(.offset(y: -24).combined(with: .opacity))
+            }
+          } else {
+            compact(large: large)
+          }
+        }
+        .environment(\.colorScheme, .dark)
+        .background(IslandShape(radius: 14, shoulder: 5).fill(.black))
+        .opacity(plain && !visible ? 0 : 1)
+        .animation(reduced || T.reducedMotion ? nil : .spring(duration: 0.36), value: visible)
+        .animation(reduced || T.reducedMotion ? nil : .easeInOut(duration: 0.2), value: height)
+        .transaction { if reduced || T.reducedMotion { $0.disablesAnimations = true; $0.animation = nil } }
+      }.frame(height: 82).clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+    .buttonStyle(.plain).help(L("Нажми, чтобы повторить")).accessibilityLabel(L("Предпросмотр"))
+    .onChange(of: p.heightPlain) { plain = true }
+    .onChange(of: p.noNotchScreens) { plain = true }
+    .onChange(of: p.heightNotch) { plain = false }
+    .onChange(of: p.bannersOff) { replay += 1 }
+    .onChange(of: p.keepHours) { replay += 1 }
+    .onChange(of: p.catchDownloads) { replay += 1 }
+    .onChange(of: p.catchScreens) { replay += 1 }
+    .onChange(of: p.catchClipboard) { replay += 1 }
+    .onChange(of: p.iphoneClipboard) { replay += 1 }
+    .onChange(of: p.aiNames) { replay += 1 }
+    .onChange(of: p.catchFigma) { replay += 1 }
+    .onChange(of: p.arrivalBanner) { replay += 1 }
+    .task(id: replay) {
+      guard !reduced && !T.reducedMotion else { open = true; return }
+      open = false
+      do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+      open = true
+    }
+  }
+
+  private func compact(large: Bool) -> some View {
+    VStack(spacing: 0) {
+      HStack {
+        Image(systemName: icon)
+        Spacer()
+        if section == .music {
+          if p.liveEq && (reduced || T.reducedMotion) {
+            Image(systemName: "waveform")
+          } else if p.liveEq {
+            Equalizer(playing: true, mode: .eq, barW: 2, gap: 2, height: 16)
+          } else {
+            Image(systemName: "play.fill")
+          }
+        } else {
+          Image(systemName: "checkmark")
+        }
+      }.padding(.horizontal, 12).frame(height: height).opacity(visible ? 1 : 0)
+      if large { Text(example).font(.system(size: 12, weight: .medium)).padding(.bottom, 9) }
+    }
+    .foregroundStyle(.white)
+    .frame(width: visible ? 250 : 180)
+  }
+}
+
+private struct BrowserAccessRows: View {
+  private let permissions = Permissions.shared
+  private let player = NowPlaying.shared
+
+  var body: some View {
+    Text(L("Для каждого браузера macOS запрашивает доступ отдельно. Если браузер закрыт, Komori откроет его для запроса."))
+      .font(.caption).foregroundStyle(.secondary)
+    ForEach(MediaBrowser.installed) { browser in
+      HStack {
+        VStack(alignment: .leading, spacing: 2) {
+          Text(browser.displayName)
+          if player.failedBrowsers.contains(browser) {
+            Text(L("Нет связи с браузером. Доступ можно проверить в разделе «Автоматизация» в настройках macOS."))
+              .font(.caption).foregroundStyle(.secondary)
+          } else if player.limitedBrowsers.contains(browser) {
+            Text(L("Стрелка в плеере открывает вкладку с видео."))
+              .font(.caption).foregroundStyle(.secondary)
+          }
+        }
+        Spacer()
+        if permissions.requesting.contains(browser) {
+          ProgressView().controlSize(.small)
+        } else if permissions.browserStates[browser] == .granted {
+          Label(L("Разрешено"), systemImage: "checkmark.circle.fill").foregroundStyle(.secondary)
+        } else {
+          Button(permissions.browserStates[browser] == .denied ? L("Открыть Настройки") : L("Разрешить")) {
+            permissions.requestBrowser(browser)
+          }
+        }
+      }
     }
   }
 }

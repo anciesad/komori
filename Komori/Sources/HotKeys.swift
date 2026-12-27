@@ -194,7 +194,7 @@ struct HotKeyRecorder: View {
     monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
       if e.keyCode == UInt16(kVK_Escape) { stop(); return nil }
       if e.keyCode == UInt16(kVK_Delete) && e.modifierFlags.intersection([.command, .control, .option]).isEmpty {
-        keys.set(name, .none); stop(); return nil
+        keys.set(name, Combo.none); stop(); return nil
       }
       guard let combo = Combo(event: e) else { NSSound.beep(); return nil }
       if let other = keys.set(name, combo) { clash = L("уже у «%@»", other.title) }

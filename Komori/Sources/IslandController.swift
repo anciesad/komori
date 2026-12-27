@@ -71,14 +71,16 @@ final class DropContainer: NSView {
 
   /// Drags from Komori itself (a shelf row) back onto the island are not accepted:
   /// draggingSource is non-nil only for drags inside our own app.
-  private func fromSelf(_ s: NSDraggingInfo) -> Bool { s.draggingSource != nil || ShelfStore.shared.draggingOut }
+  private func blocked(_ s: NSDraggingInfo) -> Bool {
+    controller?.model.privatePanel != false || s.draggingSource != nil || ShelfStore.shared.draggingOut
+  }
 
   override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-    fromSelf(sender) ? [] : .copy
+    blocked(sender) ? [] : .copy
   }
 
   override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-    fromSelf(sender) ? [] : .copy
+    blocked(sender) ? [] : .copy
   }
 
   /// AirDrop pocket: the right 80 pt of the drop zone (+4 gap); the island is at the centre of the panel.
@@ -90,7 +92,7 @@ final class DropContainer: NSView {
   }
 
   override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-    guard !fromSelf(sender) else { return false }
+    guard !blocked(sender) else { return false }
     // Released on the AirDrop pocket: show the system "Send to" window, don't put it on the shelf.
     // Decide by the release point, not by the zone state: by the time of the drop, mouse polling may have reset it.
     if let m = controller?.model, overPocket(sender),
@@ -123,6 +125,7 @@ final class IslandController {
   // Hover (SPEC §4)
   private var lastPoint: CGPoint?
   private var lastTime: CFTimeInterval = 0
+  private var crossingUntil: CFTimeInterval = 0
   private var openStart: CFTimeInterval?
   private var closeAt: CFTimeInterval?
   private var armed = false
@@ -208,6 +211,15 @@ final class IslandController {
     }
     localScroll = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] e in
       guard let self, e.window === self.panel else { return e }
+      if self.model.privatePanel { return e }
+      if e.phase.contains(.began) || e.phase.contains(.mayBegin) {
+        self.openSwipeDone = false
+        self.openSwipe = 0
+        self.sourceSwipeDone = false
+        self.sourceSwipeArmed = false
+      }
+      if self.handleCompactVolume(e) { return nil }
+      if self.handleSourceSwipe(e) { return nil }
       if self.handleOpenSwipe(e) { return nil }
       return self.handleSwipe(e) ? nil : e
     }
@@ -250,7 +262,7 @@ final class IslandController {
 
   /// A click on the closed island (compact, peek or banner).
   func tapIsland() {
-    guard model.phase != .expanded else { return }
+    guard !model.privatePanel, model.phase != .expanded else { return }
     // A hint after ⌘C: the click accepts it (or undoes a cleaned link) and doesn't open the island.
     if model.contentKey.hasPrefix("hint-"), model.tapHint() { model.setPeek(false); return }
     if model.contentKey.hasPrefix("update-") && model.contentKey != "update-card", model.tapUpdate() { model.setPeek(false); return }
@@ -270,6 +282,7 @@ final class IslandController {
   }
 
   func expand(page: Page? = nil) {
+    guard !model.privatePanel else { return }
     model.expand(byPointer: true, page: page)
     armed = true
     closeAt = nil
@@ -281,8 +294,9 @@ final class IslandController {
   var keyOpened = false
   /// ⌃⌥T: take the selection and open Translate. Nothing selected: no need for a short compact view, stay quiet.
   func openTranslate() {
+    guard !model.privatePanel else { return }
     Translator.shared.selection.grab { [weak self] text in
-      guard let self, let text else { komoriLog("translate: no selection"); return }
+      guard let self, !self.model.privatePanel, let text else { komoriLog("translate: no selection"); return }
       Translator.shared.start(text)
       self.expand(page: .translate)
       self.keyOpened = true
@@ -291,6 +305,7 @@ final class IslandController {
   }
 
   func expandByKey() {
+    guard !model.privatePanel else { return }
     expand()
     keyOpened = true
     armed = false
@@ -388,6 +403,80 @@ final class IslandController {
     return false
   }
 
+  private var sourceSwipeX: CGFloat = 0
+  private var sourceSwipeY: CGFloat = 0
+  private var sourceSwipeArmed = false
+  private var sourceSwipeDone = false
+
+  private var compactPlayer: Bool {
+    model.phase == .compact && model.contentKey == "music" && !menuOpen && !model.privatePanel
+  }
+
+  private var coverGesture: CoverScroll?
+
+  private func handleCompactVolume(_ event: NSEvent) -> Bool {
+    let precise = event.hasPreciseScrollingDeltas
+    let start = event.phase.contains(.began) || event.phase.contains(.mayBegin)
+    if start { coverGesture = nil }
+    guard event.momentumPhase.isEmpty else { return coverGesture?.axis == .vertical }
+    guard Prefs.shared.compactVolume, compactPlayer,
+          event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty else {
+      coverGesture = nil
+      return false
+    }
+    let x = event.locationInWindow.x - panel.frame.width / 2
+    let y = panel.frame.height - event.locationInWindow.y
+    let left = -model.notch.width / 2 - T.compactSide
+    let over = (left...(left + T.compactSide)).contains(x) && (0...model.notch.height).contains(y)
+    var dy = event.scrollingDeltaY
+    if precise && !event.phase.isEmpty {
+      if start && over { coverGesture = CoverScroll() }
+      guard let amount = coverGesture?.add(dx: event.scrollingDeltaX, dy: dy) else { return false }
+      if coverGesture?.axis == .horizontal { return false }
+      guard over, amount != 0 else { return coverGesture?.axis == .vertical }
+      dy = amount
+    } else if !over || abs(dy) <= 1.4 * abs(event.scrollingDeltaX) { return false }
+    let delta = dy * (event.isDirectionInvertedFromDevice ? -1 : 1)
+    let audio = AudioOutputs.shared
+    let step = InteractionPolicy.volumeStep(delta: delta, precise: event.hasPreciseScrollingDeltas)
+    if audio.muted && step < 0 { return true }
+    audio.setVolume((audio.muted ? 0 : audio.volume) + step)
+    return true
+  }
+
+  private func handleSourceSwipe(_ event: NSEvent) -> Bool {
+    let compact = compactPlayer && Prefs.shared.compactSwipe
+    guard event.hasPreciseScrollingDeltas, compact || (model.phase == .expanded && model.page == .music),
+          model.np.sources.ids.count > 1, !menuOpen else { return false }
+    if !event.momentumPhase.isEmpty { return sourceSwipeDone }
+    if event.phase.contains(.began) || event.phase.contains(.mayBegin) {
+      sourceSwipeX = 0
+      sourceSwipeY = 0
+      sourceSwipeDone = false
+      let point = event.locationInWindow
+      let y = panel.frame.height - point.y - T.tabBarH
+      sourceSwipeArmed = compact
+        ? (0...model.notch.height).contains(panel.frame.height - point.y) && abs(point.x - panel.frame.width / 2) < model.baseSize.width / 2
+        : (40...108).contains(y) && abs(point.x - panel.frame.width / 2) < T.expandedWidth / 2 - T.pad
+    }
+    if sourceSwipeDone { return true }
+    guard sourceSwipeArmed else { return false }
+    sourceSwipeX += event.isDirectionInvertedFromDevice ? event.scrollingDeltaX : -event.scrollingDeltaX
+    sourceSwipeY += event.scrollingDeltaY
+    if abs(sourceSwipeY) > 8 && abs(sourceSwipeY) > abs(sourceSwipeX) {
+      sourceSwipeArmed = false
+      return false
+    }
+    if abs(sourceSwipeX) >= 32, abs(sourceSwipeX) > 1.3 * abs(sourceSwipeY),
+       let id = model.np.sources.neighbor(sourceSwipeX < 0 ? 1 : -1) {
+      model.trackDir = sourceSwipeX < 0 ? 1 : -1
+      model.np.selectSource(id)
+      sourceSwipeDone = true
+      NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+    }
+    return abs(sourceSwipeX) > abs(sourceSwipeY)
+  }
+
   private var hoveredShelfItem: ShelfItem? {
     guard model.page == .shelf, let id = model.shelfHover else { return nil }
     return model.store.items.first { $0.id == id }
@@ -440,6 +529,7 @@ final class IslandController {
   }
 
   private func handleKey(_ e: NSEvent) -> Bool {
+    guard !model.privatePanel else { return false }
     // Translate tab: all keys go to the text field, except Esc (close the island) and ⌘, (settings).
     if model.page == .translator {
       if e.keyCode == 53 { collapse(); return true }
@@ -658,8 +748,10 @@ final class IslandController {
     model.syncMusic()
     model.syncTimer()
     SleepTimer.shared.tick()
-    // The calendar's month grid is rebuilt by each check; at 120 Hz that alone was a third of idle CPU.
-    if frame % 4 == 0 { model.syncCalendar() }
+    // The visible grid needs prompt layout updates. In the background only
+    // the upcoming-event indicator needs polling. Edits also sync directly.
+    let calendarVisible = model.expanded && model.page == .calendar
+    if frame == 1 || frame % (calendarVisible ? 4 : 120) == 0 { model.syncCalendar() }
     model.expireTimers()
     // Caps Lock (Figma, flow 1, Dec 18): global modifier state, no keyboard access needed.
     let caps = NSEvent.modifierFlags.contains(.capsLock)
@@ -690,12 +782,26 @@ final class IslandController {
     if let lp = lastPoint {
       let dt = max(1, (now - lastTime) * 1000)
       speed = hypot(p.x - lp.x, p.y - lp.y) / dt
+      if p.y <= model.notch.height && InteractionPolicy.passingAcross(dx: p.x - lp.x, dy: p.y - lp.y, milliseconds: dt) {
+        crossingUntil = now + 0.09
+      }
     }
     if lastPoint != p || lastPoint == nil {
       lastPoint = p
       lastTime = now
     }
 
+    if model.privatePanel {
+      if model.expanded || model.s.peeking { collapse() }
+      if model.drop != nil { model.setDrop(nil) }
+      if fullScreenHidden { setFullScreenHidden(false) }
+      if !panel.ignoresMouseEvents { panel.ignoresMouseEvents = true }
+      coverGesture = nil
+      sourceSwipeArmed = false
+      sourceSwipeDone = false
+      openStart = nil
+      return
+    }
     trackDrag(p, onScreen: onScreen, buttons: buttons)
     // Full screen: the window list twice a second is enough; hiding and revealing follow the pointer every frame.
     if frame % 60 == 0 { checkFullScreen() }
@@ -748,7 +854,10 @@ final class IslandController {
     case .idle, .compact:
       // The entry zone is the island itself. It needs a 150 ms pause and slow movement.
       // The equalizer area in the compact view is a pause button; it doesn't open peek.
-      let exempt = phase == .compact && !model.hasTemp && p.x >= size.width / 2 - 44
+      let exempt = compactPlayer && !model.hasTemp && (
+        (Prefs.shared.compactPause && p.x >= size.width / 2 - 44) ||
+        ((Prefs.shared.compactVolume || Prefs.shared.compactSource) && p.x <= -size.width / 2 + T.compactSide)
+      )
       let over = onScreen && inside(size, p)
       if !over { hoverBlocked = false }
       // The layout compact view appeared under the pointer: hover doesn't open the island until the pointer leaves and comes back.
@@ -766,7 +875,7 @@ final class IslandController {
       if let h = model.s.hint {
         // Resting on an offered hint opens it into its page with the variants.
         if over && !buttons && h.stage == .offer && !h.hint.rows.isEmpty {
-          if speed > T.maxIntentSpeed { openStart = now }
+          if speed > T.maxIntentSpeed || now < crossingUntil { openStart = now }
           if openStart == nil { openStart = now }
           if let s = openStart, (now - s) * 1000 >= T.hoverOpen { openStart = nil; model.setHintOpen(true) }
         } else {
@@ -776,7 +885,7 @@ final class IslandController {
         openStart = nil
         if !over || buttons { model.holdToast(false) }
       } else if musicHover && over && !exempt && !buttons && !hoverBlocked {
-        if speed > T.maxIntentSpeed { openStart = now }
+        if speed > T.maxIntentSpeed || now < crossingUntil { openStart = now }
         if openStart == nil { openStart = now }
         if let s = openStart, (now - s) * 1000 >= T.hoverOpen {
           openStart = nil
@@ -786,7 +895,7 @@ final class IslandController {
         // An update step under the pointer shows Cancel / Retry instead of opening peek.
         openStart = nil
       } else if over && !exempt && !buttons && Prefs.shared.hoverOpen && !hoverBlocked {
-        if speed > T.maxIntentSpeed { openStart = now }
+        if speed > T.maxIntentSpeed || now < crossingUntil { openStart = now }
         if openStart == nil { openStart = now }
         if let s = openStart, (now - s) * 1000 >= T.hoverOpen {
           openStart = nil

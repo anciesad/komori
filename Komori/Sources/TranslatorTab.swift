@@ -106,6 +106,8 @@ final class TabTranslator {
   // MARK: Translation
 
   private func schedule() {
+    task?.cancel()
+    timeout?.cancel()
     debounce?.cancel()
     debounce = Task { @MainActor in
       try? await Task.sleep(for: .milliseconds(300))
@@ -127,7 +129,10 @@ final class TabTranslator {
   /// The text the shown translation was made from.
   @ObservationIgnored private var translated: String?
 
+  @ObservationIgnored private var timeout: Task<Void, Never>?
+
   func run() {
+    timeout?.cancel()
     task?.cancel()
     let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !text.isEmpty else { output = ""; senses = []; dictHint = nil; state = .idle; detected = nil; return }
@@ -136,7 +141,15 @@ final class TabTranslator {
     let target = target(for: src)
     actualTo = target
     state = .working
-    task = Task { @MainActor in
+    timeout = Task { @MainActor [weak self] in
+      do { try await Task.sleep(for: .seconds(20)) } catch { return }
+      guard let self, self.state == .working else { return }
+      self.task?.cancel()
+      self.state = .failed(L("Перевод занял слишком много времени"))
+    }
+    task = Task { @MainActor [timeout] in
+      defer { timeout?.cancel() }
+      guard !Task.isCancelled else { return }
       let status = await LanguageAvailability().status(from: src, to: target)
       if Task.isCancelled { return }
       switch status {
@@ -407,7 +420,10 @@ struct TranslatorTab: View {
         }
         .padding(.bottom, 2)
       case .failed(let msg) where !tr.isEmpty:
-        Text(msg).font(DS.Typo.large).foregroundStyle(.white.opacity(0.3))
+        HStack {
+          Text(msg).font(DS.Typo.body).foregroundStyle(DS.Ink.secondary)
+          Button(L("Повторить попытку")) { tr.run() }.buttonStyle(.plain)
+        }
       default:
         if tr.isEmpty {
           Text(L("Перевод появится здесь")).font(DS.Typo.large).foregroundStyle(.white.opacity(0.25))

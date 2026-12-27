@@ -1,3 +1,4 @@
+import AppKit
 import AudioToolbox
 import CoreAudio
 import Foundation
@@ -78,6 +79,18 @@ final class AudioOutputs {
   private func startListening() {
     guard !listening else { return }
     listening = true
+    // Audio drivers may re-publish volume and mute during wake and unlock.
+    // MediaKeys reports actual key presses directly, even during this interval.
+    let workspace = NSWorkspace.shared.notificationCenter
+    for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification,
+                 NSWorkspace.sessionDidBecomeActiveNotification] {
+      observers.append(workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+        self?.suppressRestoredVolume()
+      })
+    }
+    observers.append(DistributedNotificationCenter.default().addObserver(
+      forName: .init("com.apple.screenIsUnlocked"), object: nil, queue: .main
+    ) { [weak self] _ in self?.suppressRestoredVolume() })
     var devAddr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
     AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &devAddr, .main) { [weak self] _, _ in
       self?.refreshCurrent()
@@ -91,12 +104,23 @@ final class AudioOutputs {
     attachVolumeListener(to: current)
   }
 
+  @ObservationIgnored private var observers: [NSObjectProtocol] = []
+  @ObservationIgnored private var restoreUntil = Date.distantPast
+
+  private func suppressRestoredVolume() {
+    restoreUntil = Date().addingTimeInterval(1.5)
+  }
+
   @ObservationIgnored private var volumeListenerDevice: AudioDeviceID = 0
   @ObservationIgnored private lazy var volumeBlock: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
     guard let self else { return }
-    self.volume = Double(Self.volume(of: self.current) ?? Float(self.volume))
-    self.muted = Self.isMuted(self.current)
-    if Date() > self.selfChangeUntil { self.onVolumeChange?(self.volume, self.muted) }
+    let level = Self.volume(of: self.current).map(Double.init) ?? self.volume
+    let muted = Self.isMuted(self.current)
+    guard abs(level - self.volume) > 0.00001 || muted != self.muted else { return }
+    self.volume = level
+    self.muted = muted
+    guard Date() > max(self.restoreUntil, self.selfChangeUntil) else { return }
+    self.onVolumeChange?(level, muted)
   }
 
   private func attachVolumeListener(to id: AudioDeviceID) {

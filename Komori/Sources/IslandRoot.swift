@@ -72,6 +72,23 @@ struct IslandRoot: View {
   let controller: IslandController
 
   var body: some View {
+    if model.privatePanel {
+      ZStack(alignment: .top) {
+        Color.clear
+        if let hud = model.hud {
+          HudView(hud: hud)
+            .frame(width: T.hud.width, height: T.hud.height)
+            .background(IslandShape(radius: model.radius, shoulder: model.shoulder).fill(.black))
+            .environment(\.colorScheme, .dark)
+        }
+      }.frame(width: IslandController.panelSize.width, height: IslandController.panelSize.height)
+        .allowsHitTesting(false)
+    } else {
+      panelContent
+    }
+  }
+
+  @ViewBuilder private var panelContent: some View {
     let size = model.size
     let shape = IslandShape(radius: model.radius, shoulder: model.shoulder)
     let expanded = model.phase == .expanded
@@ -286,9 +303,13 @@ struct TabBar: View {
     let shown = model.phase == .expanded && model.contentKey != "onboard"
     let tabs = Page.tabs
     ZStack(alignment: .topLeading) {
-      PageTitle(model: model)
-        .padding(.leading, T.pad)
-        .frame(height: 32)
+      if model.page == .music, model.session, model.np.sources.ids.count > 1 {
+        PlayerSwitcher(model: model).padding(.leading, T.pad)
+      } else {
+        PageTitle(model: model)
+          .padding(.leading, T.pad)
+          .frame(height: 32)
+      }
 
       if !T.tabsSatellite {
       HStack(spacing: 2) {

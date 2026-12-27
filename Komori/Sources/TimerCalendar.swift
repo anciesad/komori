@@ -978,7 +978,7 @@ final class CalendarStore {
   /// The calendar tab also wants reminders, the calendar widget doesn't.
   func allow(reminders: Bool = false) {
     if denied {
-      NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars")!)
+      Permissions.openPrivacy(.calendars)
       return
     }
     Permissions.shared.willPrompt?()
@@ -997,7 +997,7 @@ final class CalendarStore {
     let st = EKEventStore.authorizationStatus(for: .reminder)
     guard st != .fullAccess else { remindersAccess = true; return }
     guard st == .notDetermined else {
-      NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders")!)
+      Permissions.openPrivacy(.reminders)
       return
     }
     komoriLog("reminders: requesting access")
@@ -1560,9 +1560,12 @@ private struct EventCard: View {
         Solar("calendar-linear", size: 18).opacity(0.5)
         Text(st.denied ? L("Нет доступа к календарю") : L("Разреши доступ к календарю")).font(DS.Typo.body).foregroundStyle(.white.opacity(0.6))
         Spacer(minLength: 0)
-        if st.denied {
-          Button { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars")!) } label: {
-            Text(L("Открыть")).font(DS.Typo.bodyStrong).padding(.horizontal, 12).frame(height: 28)
+        Group {
+          Button {
+            if st.denied { Permissions.openPrivacy(.calendars) }
+            else { Permissions.shared.request(.calendar) }
+          } label: {
+            Text(st.denied ? L("Открыть") : L("Разрешить")).font(DS.Typo.bodyStrong).padding(.horizontal, 12).frame(height: 28)
               .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(DS.Fill.tonal))
           }
           .buttonStyle(PressStyle(scale: 0.94))

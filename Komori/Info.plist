@@ -23,7 +23,7 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>The timer can put the Mac to sleep when it ends. If the usual way is refused, Komori asks System Events to do it.</string>
+	<string>Komori controls playback in your music app or browser and can ask System Events to put your Mac to sleep when a timer ends.</string>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Komori listens to system audio so the wave in the notch moves with the music. Nothing is recorded.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>

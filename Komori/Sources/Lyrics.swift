@@ -17,14 +17,20 @@ final class Lyrics {
 
   func sync(_ np: NowPlaying) {
     let k = np.title + "\u{1}" + np.artist
-    guard Prefs.shared.lyrics, !np.title.isEmpty, !np.isLive else { if !lines.isEmpty { lines = [] }; key = ""; return }
+    guard Prefs.shared.lyrics, !np.isBrowserTab, !NowPlaying.isBrowser(np.bundleID), !np.title.isEmpty, !np.isLive else {
+      if task != nil { task?.cancel(); task = nil }
+      if !lines.isEmpty { lines = [] }
+      if !key.isEmpty { key = "" }
+      return
+    }
     guard k != key else { return }
     // The length arrives a moment after the title, and without it nothing can be matched.
     guard np.duration > 0 else { if !lines.isEmpty { lines = [] }; return }
+    task?.cancel()
+    task = nil
     key = k
     lines = cache[k] ?? []
     guard cache[k] == nil else { return }
-    task?.cancel()
     let dur = np.duration
     func url(_ path: String, _ items: [(String, String)]) -> URLRequest? {
       var c = URLComponents(string: "https://lrclib.net/api/" + path)!
@@ -53,7 +59,7 @@ final class Lyrics {
       }
       DispatchQueue.main.async {
         // Another track started meanwhile.
-        guard let self, self.key == k else { return }
+        guard let self, self.key == k else { next.cancel(); return }
         self.task = next
         next.resume()
       }
@@ -74,6 +80,8 @@ final class Lyrics {
   private func finish(_ k: String, _ found: [Line]) {
     DispatchQueue.main.async {
       guard self.key == k else { return }
+      self.task = nil
+      if self.cache.count >= 64, let victim = self.cache.keys.first { self.cache[victim] = nil }
       self.cache[k] = found
       self.lines = found
       komoriLog("lyrics: \(found.isEmpty ? "none" : "\(found.count) lines")")

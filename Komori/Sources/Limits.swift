@@ -430,11 +430,14 @@ struct LimitsPage: View {
       .padding(.bottom, T.tabBarH + 8)
 
       VStack(spacing: 0) {
-        if agents.isEmpty {
+        if agents.isEmpty && store.loading {
+          ProgressView(L("Загрузка…")).controlSize(.small).frame(maxWidth: .infinity, minHeight: 112)
+        } else if agents.isEmpty {
           VStack(spacing: 4) {
             Text(L("Нет данных о лимитах")).font(DS.Typo.row)
             Text(L("Лимиты появятся, когда поработаешь в Claude, Codex или Antigravity CLI."))
               .font(.system(size: 12)).foregroundStyle(DS.Ink.secondary).multilineTextAlignment(.center)
+            Button(L("Показать настройки")) { SettingsWindow.shared.show(.limits) }.buttonStyle(.plain)
           }
           .padding(.horizontal, 16)
           .frame(maxWidth: .infinity, minHeight: 112, maxHeight: 112)

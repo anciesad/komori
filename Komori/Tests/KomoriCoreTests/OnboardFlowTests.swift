@@ -186,3 +186,23 @@ struct OnboardFlowTests {
     #expect(f.position == 6)
   }
 }
+
+@Test func extendedPermissionsResumeAndSkip() {
+  var flow = OnboardFlow(answers: Array(repeating: .prompt, count: 11))
+  var states = Array(repeating: PermState.granted, count: 11)
+  states[5] = .notAsked
+  states[7] = .notAsked
+  states[10] = .denied
+  flow.start(saved: 6) { states[$0] }
+  #expect(flow.screen == .step(5))
+  flow.next { states[$0] }
+  #expect(flow.screen == .step(7))
+  flow.wait(now: Date()) { states[$0] }
+  states[7] = .denied
+  flow.tick(now: Date()) { states[$0] }
+  #expect(flow.screen == .denied(7))
+  flow.next { states[$0] }
+  #expect(flow.screen == .step(10))
+  flow.next { states[$0] }
+  #expect(flow.screen == .done)
+}

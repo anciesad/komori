@@ -1,13 +1,13 @@
 import SwiftUI
 
-/// First launch (Figma, section 08): the island grows out of the notch: hello, four permissions
+/// First launch (Figma, section 08): the island grows out of the notch: hello, permissions
 /// (each can be skipped), "not granted" with a link to System Settings, "done", and it collapses into the notch.
 struct OnboardView: View {
   @Bindable var model: IslandModel
   private let perms = Permissions.shared
 
   private var step: Int { model.s.onboard ?? 0 }
-  private var kind: Permissions.Kind? { (1...Permissions.Kind.count).contains(step) ? Permissions.Kind(rawValue: step - 1) : nil }
+  private var kind: Permissions.Kind? { (1...Permissions.Kind.count).contains(step) ? Permissions.Kind.step(step - 1) : nil }
 
   var body: some View {
     VStack(spacing: 0) {
@@ -41,7 +41,7 @@ struct OnboardView: View {
       } else if step == 0 {
         Text(L("Привет")).font(DS.Typo.label).foregroundStyle(DS.Ink.secondary)
       } else {
-        HStack(spacing: 4) {
+        HStack(spacing: 2) {
           ForEach(1...Permissions.Kind.count, id: \.self) { i in
             Capsule().fill(Color.white.opacity(i == step ? 1 : 0.3)).frame(width: i == step ? 12 : 4, height: 4)
           }
@@ -62,7 +62,7 @@ struct OnboardView: View {
         Card(h: 132, fill: DS.Fill.tonal) { GrowIllustration() }
         Title(L("Это Komori. Вырез с камерой вверху экрана теперь показывает музыку, заряд и ловит то, что ты копируешь"))
         Tiles([("music-note-bold", L("Плеер"), nil), ("inbox-bold", L("Полка"), nil), ("bolt-bold", L("Зарядка"), DS.Palette.green)])
-        Note(L("Дальше попросим пять разрешений. Любое можно пропустить и включить потом в настройках."))
+        Note(L("Выбери, какие функции включить. Любой шаг можно пропустить и вернуться к нему в настройках."))
         WideButton(L("Начать"), primary: true) { model.onboardNext() }
       }
     } else if let k = kind, model.s.onboardDenied {
@@ -100,14 +100,17 @@ struct OnboardView: View {
           }
         }
         Title(L("Наведи курсор на вырез с камерой вверху экрана, и Komori откроется"))
-        Tiles(Permissions.Kind.onboarding.map { ($0.icon, $0.short, nil) }, checks: Permissions.Kind.onboarding.map { perms.granted[$0] == true })
+        ForEach(Array(stride(from: 0, to: Permissions.Kind.count, by: 4)), id: \.self) { offset in
+          let row = Permissions.Kind.onboarding.dropFirst(offset).prefix(4)
+          Tiles(row.map { ($0.icon, $0.short, nil) }, checks: row.map { perms.granted[$0] == true })
+        }
         WideButton(L("Готово"), primary: true) { model.finishOnboarding() }
       }
     }
   }
 
   static var copy: [(title: String, tiles: [(String, String, Color?)], note: String)] { [
-    (L("Громкость, яркость и подсветка клавиатуры появятся у камеры вверху экрана, а не плашкой посреди экрана"),
+    (L("Разреши Komori управлять громкостью, яркостью и подсветкой с клавиатуры и ставить видео в браузере на паузу"),
      [("volume-loud-bold", L("Громкость"), nil), ("sun-2-bold", L("Яркость"), nil), ("keyboard-bold", L("Подсветка"), nil)],
      L("macOS откроет Настройки. Включи там Komori и вернись сюда, мы заметим сами.")),
     (L("Komori покажет заряд AirPods и переключит на них звук одним нажатием"),
@@ -116,25 +119,37 @@ struct OnboardView: View {
     (L("Полка будет ловить экспорт из Figma и свежие скриншоты"),
      [("download-minimalistic-linear", L("Загрузки"), nil), ("monitor-linear", L("Рабочий стол"), nil), ("camera-minimalistic-linear", "⌘⇧4", nil)],
      L("macOS спросит два раза: про Загрузки и про Рабочий стол.")),
-    (L("Пипетка увидит цвет под курсором, а эквалайзер поймает ритм музыки"),
-     [("pipette-linear", L("Пипетка"), nil), ("soundwave-linear", L("Эквалайзер"), nil), ("shield-check-linear", L("Без записи"), nil)],
-     L("Komori ничего не записывает и никуда не отправляет. Картинка и звук остаются на Mac.")),
+    (L("Пипетка покажет цвет под курсором и увеличит участок экрана"),
+     [("pipette-linear", L("Пипетка"), nil), ("shield-check-linear", L("Без записи"), nil)],
+     L("Включи Komori в разделе записи экрана. Изображение остаётся на Mac.")),
     (L("Календарь в острове покажет события дня и напоминания, их можно отмечать выполненными"),
      [("calendar-bold", L("События"), nil), ("checklist-minimalistic-linear", L("Напоминания"), nil), ("check-circle-bold", L("Галочки"), nil)],
      L("macOS спросит два раза: про календари и про напоминания.")),
+    (L("Эквалайзер будет двигаться в такт музыке"), [(Permissions.Kind.audio.icon, L("Звук системы"), nil)], L("Komori анализирует системный звук на Mac и не сохраняет запись.")),
+    (L("Проверь, как выглядишь перед звонком"), [(Permissions.Kind.camera.icon, L("Камера"), nil)], L("Проверь изображение с камеры. Komori не записывает видео.")),
+    (L("Переключайся между вкладками YouTube и Twitch прямо в плеере"), [(Permissions.Kind.browser.icon, L("Браузер"), nil)], L("Komori запросит доступ к браузеру по умолчанию. Другие браузеры можно подключить в настройках плеера.")),
+    (L("Управляй Spotify, даже когда играет другое приложение"), [(Permissions.Kind.spotify.icon, "Spotify", nil)], L("Komori откроет Spotify и запросит разрешение на управление.")),
+    (L("Управляй Apple Music из выреза"), [(Permissions.Kind.music.icon, "Apple Music", nil)], L("Komori откроет Музыку и запросит разрешение на управление.")),
+    (L("Таймер сможет перевести Mac в режим сна"), [(Permissions.Kind.sleep.icon, L("Таймер сна"), nil)], L("Разреши Komori управлять System Events. Mac уснёт только по выбранному таймеру.")),
   ] }
 
   static var denied: [(String, String)] { [
-    (L("Доступа пока нет. Громкость покажет системная плашка"),
+    (L("Без универсального доступа часть клавиш и управление видео в браузере могут не работать"),
      L("Настройки → Конфиденциальность и безопасность → Универсальный доступ → включи Komori.")),
     (L("Доступа пока нет. Заряд AirPods у камеры не появится"),
      L("Настройки → Конфиденциальность и безопасность → Bluetooth → включи Komori.")),
     (L("Доступа пока нет. Полка не увидит экспорт и скриншоты"),
      L("Настройки → Конфиденциальность и безопасность → Файлы и папки → Komori → Загрузки и Рабочий стол.")),
-    (L("Доступа пока нет. Пипетка и живой эквалайзер выключены"),
+    (L("Без записи экрана лупа пипетки недоступна"),
      L("Настройки → Конфиденциальность и безопасность → Запись экрана и системного звука → включи Komori.")),
     (L("Доступа пока нет. Календарь в острове будет пустым"),
      L("Настройки → Конфиденциальность и безопасность → Календари и Напоминания → включи Komori.")),
+    (L("Звук системы"), L("Включи Komori в разделе записи системного звука.")),
+    (L("Камера"), L("Включи Komori в разделе «Камера».")),
+    (L("Браузер"), L("Открой «Автоматизация» → Komori и включи нужное приложение.")),
+    ("Spotify", L("Открой «Автоматизация» → Komori и включи нужное приложение.")),
+    ("Apple Music", L("Открой «Автоматизация» → Komori и включи нужное приложение.")),
+    (L("Таймер сна"), L("Открой «Автоматизация» → Komori и включи нужное приложение.")),
   ] }
 }
 

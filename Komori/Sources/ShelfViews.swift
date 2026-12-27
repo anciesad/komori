@@ -252,7 +252,19 @@ struct ShelfCompactView: View {
 
   var body: some View {
     HStack(spacing: 0) {
-      ShelfThumb(item: item, w: T.compactSlot, h: T.compactSlot, r: .init(topLeading: 7, bottomLeading: 7, bottomTrailing: 7, topTrailing: 7), alwaysFill: true)
+      ZStack {
+        if count > 1 {
+          ForEach(Array(ShelfStore.shared.items.prefix(min(count, 3)).filter { $0.id != item.id }.prefix(2).reversed())) { other in
+            ShelfThumb(item: other, w: T.compactSlot - 3, h: T.compactSlot - 3,
+                       r: .init(topLeading: 5, bottomLeading: 5, bottomTrailing: 5, topTrailing: 5), alwaysFill: true)
+              .rotationEffect(.degrees(other.id == ShelfStore.shared.items.dropFirst().first?.id ? 10 : -10))
+              .offset(x: 4, y: -1)
+          }
+        }
+        ShelfThumb(item: item, w: T.compactSlot, h: T.compactSlot, r: .init(topLeading: 7, bottomLeading: 7, bottomTrailing: 7, topTrailing: 7), alwaysFill: true)
+          .scaleEffect(count > 1 ? 0.88 : 1)
+          .offset(x: count > 1 ? -2 : 0)
+      }
       Spacer(minLength: 0)
       // Batch: a counter on the right instead of the type icon.
       if count > 1 {
@@ -484,7 +496,7 @@ struct ShelfPage: View {
             model.holdOpen(); model.store.restoreRemoved()
           }
             .transition(.opacity)
-        } else if !items.isEmpty {
+        } else if items.contains(where: { !$0.pinned }) {
           IconTileButton(icon: "trash-bin-minimalistic-linear", size: 15, help: L("Очистить полку")) { model.holdOpen(); model.store.removeAll() }
             .transition(.opacity)
         }
@@ -503,8 +515,10 @@ struct ShelfPage: View {
       ZStack(alignment: .topTrailing) {
         if items.isEmpty {
           VStack(alignment: .center, spacing: 4) {
-            Text(L("Полка пустая")).font(DS.Typo.row)
-            Text(L("Скриншоты, экспорт из Figma и скопированное лягут сюда сами. Или перетащи файл к камере."))
+            Text(model.store.storageUnavailable ? L("Не удалось загрузить полку") : L("Полка пустая")).font(DS.Typo.row)
+            Text(model.store.storageUnavailable
+                 ? L("Файлы сохранены на Mac. Новые элементы доступны до перезапуска Komori.")
+                 : L("Перетащи файл на панель Komori. Автоматическое добавление можно включить в настройках полки."))
               .font(.system(size: 12))
               .foregroundStyle(DS.Ink.tertiary)
               .fixedSize(horizontal: false, vertical: true)
@@ -886,7 +900,18 @@ struct ShelfRow: View {
           }
           .transition(.opacity)
         } else {
-          KindLine(item: item)
+          HStack(spacing: 6) {
+            KindLine(item: item)
+            if item.pinned {
+              Image(systemName: "pin.fill").font(.system(size: 10)).accessibilityLabel(L("Закреплено"))
+            } else {
+              TimelineView(.periodic(from: .now, by: 60)) { context in
+                let minutes = max(1, Int(ceil((Double(Prefs.shared.keepHours) * 3600 - context.date.timeIntervalSince(item.created)) / 60)))
+                Text(minutes >= 60 ? L("Осталось %d ч", minutes / 60) : L("Осталось %d мин", minutes))
+                  .font(.system(size: 11).monospacedDigit()).foregroundStyle(DS.Ink.tertiary)
+              }.fixedSize()
+            }
+          }
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -991,6 +1016,10 @@ struct ShelfMenuItems: View {
   var body: some View {
     let store = ShelfStore.shared
     let hasText = !(item.lines ?? []).isEmpty
+    Button(item.pinned ? L("Открепить") : L("Закрепить на полке")) {
+      item.pinned.toggle()
+      store.save()
+    }
     Button(L("Быстрый просмотр")) { ShelfActions.quickLook(item) }
       .keyboardShortcut(.space, modifiers: [])
     Button(L("Скопировать")) {
@@ -1006,8 +1035,14 @@ struct ShelfMenuItems: View {
     Divider()
     let quick = ShelfStore.quickActions(for: item)
     if !quick.isEmpty {
+      Menu(L("Формат изображения")) {
+        ForEach([QuickAction.toPNG, .toJPG, .toWebP], id: \.self) { action in
+          Button(action.title) { controller.model.holdOpen(); store.run(action, on: item) }
+            .disabled(item.progress != nil || !quick.contains { $0.0 == action && $0.1 })
+        }
+      }
       Menu(L("Быстрые действия")) {
-        ForEach(Array(quick.enumerated()), id: \.offset) { i, q in
+        ForEach(Array(quick.filter { ![QuickAction.toPNG, .toJPG, .toWebP].contains($0.0) }.enumerated()), id: \.offset) { i, q in
           // Groups as in Figma: compression · format · size.
           if i > 0, [QuickAction.toWebP, .half].contains(q.0) { Divider() }
           Button(q.0.title) { controller.model.holdOpen(); store.run(q.0, on: item) }

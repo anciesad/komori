@@ -193,7 +193,7 @@ extension ShelfStore {
       dst = dir.appendingPathComponent("\(name) \(n).\(ext)")
       n += 1
     }
-    return (try? data.write(to: dst)) != nil ? dst : nil
+    return (try? data.write(to: dst, options: .withoutOverwriting)) != nil ? dst : nil
   }
 
   nonisolated static func decode(_ url: URL) -> CGImage? {

@@ -1,3 +1,4 @@
+import KomoriCore
 import AppKit
 import CoreImage
 import Observation
@@ -57,7 +58,7 @@ final class ShelfItem: Identifiable {
       case .downloads: L("Загрузки")
       case .screenshot: "⌘⇧4"
       case .clipboard: L("Буфер")
-      case .dropped: L("Нотч")
+      case .dropped: L("Вырез")
       case .eyedropper: L("Пипетка")
       case .komori: "Komori"
       case .iphone: "iPhone"
@@ -70,7 +71,7 @@ final class ShelfItem: Identifiable {
       case .downloads: L("экспорт в Загрузки")
       case .screenshot: L("снимок экрана")
       case .clipboard: L("из буфера")
-      case .dropped: L("перетащено к камере")
+      case .dropped: L("Добавлено вручную")
       case .eyedropper: L("пипетка")
       case .komori: L("сделано на полке")
       case .iphone: L("с iPhone")
@@ -100,6 +101,7 @@ final class ShelfItem: Identifiable {
   var text: String?
   var hex: String?
   var created: Date
+  var pinned = false
   /// The name was generated from the content (shown with ✦ next to it).
   var autoNamed = false
   var transparentBG = false
@@ -150,15 +152,16 @@ final class ShelfItem: Identifiable {
 
   struct Stored: Codable {
     var id: UUID, kind: Kind, source: Source, name: String, detail: String, fileURL: URL?, text: String?, hex: String?, created: Date, autoNamed: Bool, transparentBG: Bool?
-    var label: String?, tint: String?, clipURL: URL?
+    var label: String?, tint: String?, clipURL: URL?, pinned: Bool?
   }
 
   var stored: Stored {
-    Stored(id: id, kind: kind, source: source, name: name, detail: detail, fileURL: fileURL, text: text, hex: hex, created: created, autoNamed: autoNamed, transparentBG: transparentBG, label: label, tint: tint, clipURL: clipURL)
+    Stored(id: id, kind: kind, source: source, name: name, detail: detail, fileURL: fileURL, text: text, hex: hex, created: created, autoNamed: autoNamed, transparentBG: transparentBG, label: label, tint: tint, clipURL: clipURL, pinned: pinned)
   }
 
   convenience init(_ s: Stored) {
     self.init(id: s.id, kind: s.kind, source: s.source, name: s.name, detail: s.detail, fileURL: s.fileURL, text: s.text, hex: s.hex, created: s.created)
+    pinned = s.pinned ?? false
     autoNamed = s.autoNamed
     transparentBG = s.transparentBG ?? false
     label = s.label
@@ -548,6 +551,10 @@ final class ShelfStore {
   /// Clear the whole shelf: no confirmation, but with "Undo".
   func removeAll() {
     guard !items.isEmpty, vanish.isEmpty else { return }
+    if items.contains(where: { $0.pinned }) {
+      remove(items.filter { !$0.pinned })
+      return
+    }
     commitUndo()
     appear = [:]
     appearOrder = [:]
@@ -620,6 +627,7 @@ final class ShelfStore {
         undo = nil
       }
     }
+    if let first = u.items.first { flash(first, L("Восстановлено")) }
     save()
     onChange?()
   }
@@ -628,7 +636,11 @@ final class ShelfStore {
   private func commitUndo() {
     undoWork?.cancel()
     guard let u = undo else { return }
-    for it in u.items { if let f = it.fileURL, f.path.hasPrefix(dir.path) { try? FileManager.default.removeItem(at: f) } }
+    let used = Set(items.flatMap { [$0.fileURL, $0.clipURL].compactMap { $0?.standardizedFileURL.path } })
+    for file in u.items.compactMap(\.fileURL) where ShelfStorage.canDiscard(file, in: dir, referenced: used) {
+      guard (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }
+      try? FileManager.default.removeItem(at: file)
+    }
     withAnimation(T.spring(T.contentOut)) { undo = nil }
   }
 
@@ -645,7 +657,7 @@ final class ShelfStore {
       url = dir.appendingPathComponent("\(safe) \(n).\(ext)")
       n += 1
     }
-    do { try data.write(to: url) } catch { return nil }
+    do { try data.write(to: url, options: .withoutOverwriting) } catch { return nil }
     return url
   }
 
@@ -653,7 +665,10 @@ final class ShelfStore {
 
   private var indexURL: URL { dir.appendingPathComponent("shelf.json") }
 
+  private(set) var storageUnavailable = false
+
   func save() {
+    guard !storageUnavailable else { return }
     // Atomic: a crash or a full disk in the middle must not leave half a list, which would read as an empty shelf.
     do { try JSONEncoder().encode(items.map(\.stored)).write(to: indexURL, options: .atomic) }
     catch { komoriLog("shelf: not saved, \(error.localizedDescription)") }
@@ -664,9 +679,14 @@ final class ShelfStore {
     DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.sweep() }
     let t = Timer(timeInterval: 600, repeats: true) { [weak self] _ in self?.sweep() }
     RunLoop.main.add(t, forMode: .common)
-    guard let data = try? Data(contentsOf: indexURL), let list = try? JSONDecoder().decode([ShelfItem.Stored].self, from: data) else { return }
+    guard FileManager.default.fileExists(atPath: indexURL.path) else { return }
+    guard let data = try? Data(contentsOf: indexURL), let list = try? JSONDecoder().decode([ShelfItem.Stored].self, from: data) else {
+      storageUnavailable = true
+      komoriLog("shelf: unreadable index, preserving stored files")
+      return
+    }
     let keep = Double(Prefs.shared.keepHours) * 3600
-    let fresh = list.filter { Date().timeIntervalSince($0.created) < keep }
+    let fresh = list.filter { InteractionPolicy.keep(pinned: $0.pinned == true, age: Date().timeIntervalSince($0.created), lifetime: keep) }
     items = fresh.map(ShelfItem.init)
     // One image at a time: eleven Vision runs at once peaked at ~200 MB, and malloc kept those pages afterwards.
     let restored = items
@@ -682,10 +702,12 @@ final class ShelfStore {
   /// (and not waiting for "Undo") go to the Trash. Only files inside the Komori/Shelf folder are touched, never the originals.
   /// Files that entered the folder less than 10 minutes ago are left alone: a background task may still be copying them.
   func sweep() {
+    guard !storageUnavailable else { return }
     let keep = Double(Prefs.shared.keepHours) * 3600
-    let old = items.filter { Date().timeIntervalSince($0.created) >= keep }
+    let old = items.filter { !InteractionPolicy.keep(pinned: $0.pinned, age: Date().timeIntervalSince($0.created), lifetime: keep) }
     if !old.isEmpty, vanish.isEmpty {
-      items.removeAll { Date().timeIntervalSince($0.created) >= keep }
+      let expired = Set(old.map(\.id))
+      items.removeAll { expired.contains($0.id) }
       save()
       onChange?()
       komoriLog("shelf: \(old.count) expired, removed")

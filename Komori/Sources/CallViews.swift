@@ -185,7 +185,7 @@ struct CallPage: View {
                 .font(DS.Typo.label).foregroundStyle(DS.Ink.secondary)
               // Refused earlier: macOS won't ask again, so the way back is System Settings → Camera.
               if cam.denied {
-                Button { model.holdOpen(); Permissions.shared.request(.camera) } label: {
+                Button { model.holdOpen(); Permissions.shared.openSettings(.camera) } label: {
                   Text(L("Открыть Настройки")).font(DS.Typo.labelStrong).padding(.horizontal, 10).frame(height: 24)
                     .background(RoundedRectangle(cornerRadius: DS.Radius.small, style: .continuous).fill(DS.Fill.tonal))
                 }

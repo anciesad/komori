@@ -65,6 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     WCatalog.warm()
     WidgetStore.shared.start()
     Geo.warm()
+    Prefs.shared.updateMirroring()
     buildIslands()
     MainActor.assumeIsolated {
       UpdateCenter.shared.onChange = { [weak self] in self?.notchIsland?.model.syncUpdate() }
@@ -73,6 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     _ = Updater.shared
     hookSystemEvents()
     NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+      Prefs.shared.updateMirroring()
       self?.screensChanged()
     }
     setupStatusItem()
@@ -273,7 +275,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       case "onboard fake": island.model.onboardFake = [:]
       case "onboard real": island.model.onboardFake = nil
       case let c where c.hasPrefix("onboard fake "):
-        // onboard fake <step 0…4> granted|denied|notAsked
+        // onboard fake <step index> granted|denied|notAsked
         let p = c.split(separator: " ")
         if p.count == 4, let i = Int(p[2]) {
           var f = island.model.onboardFake ?? [:]
@@ -283,7 +285,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       case "onboard wait": island.model.onboardWait()
       case "onboard resume": island.model.onboardResume()
       case "onboard allow":
-        if let n = island.model.s.onboard, let k = Permissions.Kind(rawValue: n - 1) { Permissions.shared.request(k); island.model.onboardWait() }
+        if let n = island.model.s.onboard, let k = Permissions.Kind.step(n - 1) { Permissions.shared.request(k); island.model.onboardWait() }
       case let c where c.hasPrefix("onboard ") && Int(c.dropFirst(8)) != nil: island.model.onboardJump(Int(c.dropFirst(8))!)
       case "settings permissions": SettingsWindow.shared.show(.permissions)
       case "settings shelf": SettingsWindow.shared.show(.shelf)
@@ -465,6 +467,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let st = NSMenuItem(title: L("Настройки…"), action: #selector(openSettings), keyEquivalent: ",")
     st.target = self
     menu.addItem(st)
+    let privacy = NSMenuItem(title: L("Режим презентации"), action: #selector(togglePresentation), keyEquivalent: "")
+    privacy.tag = 61
+    privacy.target = self
+    menu.addItem(privacy)
     let ob = NSMenuItem(title: L("Показать первый запуск"), action: #selector(showOnboarding), keyEquivalent: "")
     ob.target = self
     menu.addItem(ob)
@@ -503,6 +509,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     return img
   }
 
+  @objc private func togglePresentation() { Prefs.shared.presentationMode.toggle() }
   @objc private func openSettings() { SettingsWindow.shared.show() }
   @objc private func reportBug() { BugReport.open() }
   @objc private func copyDiagnostics() { BugReport.copyDiagnostics() }
@@ -517,6 +524,7 @@ app.run()
 
 extension AppDelegate: NSMenuDelegate {
   func menuNeedsUpdate(_ menu: NSMenu) {
+    menu.item(withTag: 61)?.state = Prefs.shared.presentationMode ? .on : .off
     guard let item = menu.item(withTag: 19) else { return }
     let (pending, version) = MainActor.assumeIsolated { (UpdateCenter.shared.pending, UpdateCenter.shared.version) }
     item.isHidden = !pending

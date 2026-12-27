@@ -1,3 +1,4 @@
+import KomoriCore
 import AppKit
 import AVFoundation
 import CoreBluetooth
@@ -14,6 +15,19 @@ final class Prefs {
   private func b(_ k: String, _ def: Bool) -> Bool { d.object(forKey: k) as? Bool ?? def }
 
   // General
+  var compactPause: Bool { didSet { d.set(compactPause, forKey: "p.compactPause") } }
+  var compactSource: Bool { didSet { d.set(compactSource, forKey: "p.compactSource") } }
+  var compactVolume: Bool { didSet { d.set(compactVolume, forKey: "p.compactVolume") } }
+  var compactSwipe: Bool { didSet { d.set(compactSwipe, forKey: "p.compactSwipe") } }
+  private(set) var mirrored = false
+  func updateMirroring() {
+    var ids = [CGDirectDisplayID](repeating: 0, count: 32)
+    var count: UInt32 = 0
+    guard CGGetOnlineDisplayList(UInt32(ids.count), &ids, &count) == .success else { return }
+    mirrored = ids.prefix(Int(count)).contains { CGDisplayIsInMirrorSet($0) != 0 }
+  }
+  var mirrorPrivacy: Bool { didSet { d.set(mirrorPrivacy, forKey: "p.mirrorPrivacy") } }
+  var presentationMode: Bool { didSet { d.set(presentationMode, forKey: "p.presentationMode") } }
   var hoverOpen: Bool { didSet { d.set(hoverOpen, forKey: "p.hoverOpen") } }
   var hoverDelay: Int { didSet { d.set(hoverDelay, forKey: "p.hoverDelay"); T.hoverOpen = Double(hoverDelay) } }
   /// "As in system" / "Always" / "Never".
@@ -77,7 +91,13 @@ final class Prefs {
   var hintLinks: String { didSet { d.set(hintLinks, forKey: "p.hintLinks") } }
 
   // Music
-  var liveEq: Bool { didSet { d.set(liveEq, forKey: "p.liveEq") } }
+  var browserTabs: Bool { didSet { d.set(browserTabs, forKey: "p.diaTabs") } }
+  var liveEq: Bool {
+    didSet {
+      d.set(liveEq, forKey: "p.liveEq")
+      AudioLevels.shared.setActive(NowPlaying.shared.playing)
+    }
+  }
   /// Lyrics under the title (LRCLIB).
   var lyrics: Bool { didSet { d.set(lyrics, forKey: "p.lyrics"); Lyrics.shared.sync(NowPlaying.shared) } }
 
@@ -122,6 +142,12 @@ final class Prefs {
   private init() {
     let d = UserDefaults.standard
     func b(_ k: String, _ def: Bool) -> Bool { d.object(forKey: k) as? Bool ?? def }
+    compactPause = b("p.compactPause", true)
+    compactSource = b("p.compactSource", false)
+    compactVolume = b("p.compactVolume", false)
+    compactSwipe = b("p.compactSwipe", true)
+    mirrorPrivacy = b("p.mirrorPrivacy", false)
+    presentationMode = b("p.presentationMode", false)
     hoverOpen = b("p.hoverOpen", true)
     hoverDelay = d.object(forKey: "p.hoverDelay") as? Int ?? 150
     language = d.string(forKey: "p.language") ?? Lang.systemDefault
@@ -154,6 +180,7 @@ final class Prefs {
     hintCurrency = d.string(forKey: "p.hintCurrency") ?? ""
     hintUnits = d.string(forKey: "p.hintUnits") ?? ""
     hintLinks = d.string(forKey: "p.hintLinks") ?? "Только предлагать"
+    browserTabs = b("p.diaTabs", false)
     liveEq = b("p.liveEq", true)
     lyrics = b("p.lyrics", true)
     onboarded = b("p.onboarded", false)
@@ -186,10 +213,25 @@ final class Permissions: NSObject, CBCentralManagerDelegate {
   static let shared = Permissions()
   enum State { case granted, notAsked, denied }
   enum Kind: Int, CaseIterable, Identifiable {
-    // The first five are the onboarding steps, in this order; the rest are asked where they're needed.
-    case accessibility, bluetooth, folders, screen, calendar, audio, camera
-    static let onboarding: [Kind] = [.accessibility, .bluetooth, .folders, .screen, .calendar]
-    /// The number of onboarding steps (their raw values are 0..<count).
+    // Keep raw values stable for previously stored permission decisions.
+    case accessibility, bluetooth, folders, screen, calendar, audio, camera, browser, spotify, music, sleep
+    var target: String? {
+      switch self {
+      case .browser: MediaBrowser.preferred?.id
+      case .spotify: "com.spotify.client"
+      case .music: "com.apple.Music"
+      case .sleep: "com.apple.systemevents"
+      default: nil
+      }
+    }
+    static let onboarding = allCases.filter { kind in
+      if kind == .browser { return MediaBrowser.preferred != nil }
+      guard let id = kind.target else { return true }
+      return NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) != nil
+    }
+    static func step(_ index: Int) -> Kind? {
+      onboarding.indices.contains(index) ? onboarding[index] : nil
+    }
     static var count: Int { onboarding.count }
     var id: Int { rawValue }
     var title: String {
@@ -201,17 +243,24 @@ final class Permissions: NSObject, CBCentralManagerDelegate {
       case .calendar: L("Календари и напоминания")
       case .audio: L("Звук системы")
       case .camera: L("Камера")
+      case .browser: L("Браузер")
+      case .spotify: "Spotify"
+      case .music: "Apple Music"
+      case .sleep: L("Таймер сна")
       }
     }
     var note: String {
       switch self {
-      case .accessibility: L("громкость, яркость и подсветка клавиатуры")
+      case .accessibility: L("клавиши Mac и управление видео в браузере")
       case .bluetooth: L("заряд AirPods, переключение звука")
       case .folders: L("экспорт и скриншоты на полку")
       case .screen: L("лупа пипетки")
       case .calendar: L("события и напоминания дня в календаре")
       case .audio: L("живой эквалайзер в такт музыке")
       case .camera: L("превью перед звонком")
+      case .browser: L("вкладки YouTube и Twitch")
+      case .spotify, .music: L("управление воспроизведением")
+      case .sleep: L("переход Mac в режим сна")
       }
     }
     var short: String {
@@ -223,6 +272,8 @@ final class Permissions: NSObject, CBCentralManagerDelegate {
       case .calendar: L("Календарь")
       case .audio: L("Звук")
       case .camera: L("Камера")
+      case .browser, .spotify, .music: title
+      case .sleep: L("Сон Mac")
       }
     }
     var icon: String {
@@ -234,6 +285,8 @@ final class Permissions: NSObject, CBCentralManagerDelegate {
       case .calendar: "calendar-bold"
       case .audio: "soundwave-linear"
       case .camera: "videocamera-linear"
+      case .browser, .spotify, .music: "music-note-bold"
+      case .sleep: "monitor-linear"
       }
     }
     var symbol: String {
@@ -245,6 +298,9 @@ final class Permissions: NSObject, CBCentralManagerDelegate {
       case .calendar: "calendar"
       case .audio: "waveform"
       case .camera: "video.fill"
+      case .browser: "globe"
+      case .spotify, .music: "music.note"
+      case .sleep: "moon.fill"
       }
     }
     var tint: Color {
@@ -254,20 +310,22 @@ final class Permissions: NSObject, CBCentralManagerDelegate {
       case .screen, .audio: DS.Palette.purple
       case .calendar: DS.Palette.red
       case .camera: DS.Palette.green
+      case .browser, .sleep: DS.Palette.blue
+      case .spotify: DS.Palette.green
+      case .music: DS.Palette.red
       }
     }
-    var settingsURL: URL {
-      let pane: String
+    var pane: PrivacyPane {
       switch self {
-      case .accessibility: pane = "Privacy_Accessibility"
-      case .bluetooth: pane = "Privacy_Bluetooth"
-      case .folders: pane = "Privacy_FilesAndFolders"
-      // System audio lives on the same page as screen recording ("System Audio Recording Only").
-      case .screen, .audio: pane = "Privacy_ScreenCapture"
-      case .calendar: pane = EKEventStore.authorizationStatus(for: .event) == .fullAccess ? "Privacy_Reminders" : "Privacy_Calendars"
-      case .camera: pane = "Privacy_Camera"
+      case .accessibility: .accessibility
+      case .bluetooth: .bluetooth
+      case .folders: .folders
+      case .screen: .screen
+      case .audio: .audio
+      case .calendar: .calendar(eventsGranted: EKEventStore.authorizationStatus(for: .event) == .fullAccess)
+      case .camera: .camera
+      case .browser, .spotify, .music, .sleep: .automation
       }
-      return URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)")!
     }
   }
 
@@ -346,7 +404,7 @@ final class Permissions: NSObject, CBCentralManagerDelegate {
       // macOS answers this one exactly, so no need for our own "was it asked" note.
       if let s = Self.preflight("kTCCServiceAudioCapture") { return s }
       return Self.asked(k) ? .granted : .notAsked
-    case .folders, .screen: return states[k] ?? .notAsked
+    case .folders, .screen, .browser, .spotify, .music, .sleep: return states[k] ?? .notAsked
     }
   }
 
@@ -367,6 +425,50 @@ final class Permissions: NSObject, CBCentralManagerDelegate {
     }
   }
 
+  // Apple Events permissions are per target. Never launch an app during preflight.
+  static func automation(_ id: String, prompt: Bool) -> State? {
+    guard !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty else { return nil }
+    let target = NSAppleEventDescriptor(bundleIdentifier: id)
+    switch AEDeterminePermissionToAutomateTarget(target.aeDesc, typeWildCard, typeWildCard, prompt) {
+    case noErr: return .granted
+    case OSStatus(errAEEventNotPermitted): return .denied
+    case OSStatus(errAEEventWouldRequireUserConsent): return .notAsked
+    default: return nil
+    }
+  }
+
+  private(set) var browserStates: [MediaBrowser: State] = [:]
+  private(set) var requesting: Set<MediaBrowser> = []
+
+  func requestBrowser(_ browser: MediaBrowser) {
+    if browserStates[browser] == .denied { openSettings(.browser); return }
+    guard !requesting.contains(browser) else { return }
+    Self.markAsked(.browser)
+    willPrompt?()
+    requestAutomation(.browser, browser: browser)
+  }
+
+  private func requestAutomation(_ k: Kind, browser: MediaBrowser? = nil) {
+    guard let id = browser?.id ?? k.target, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return }
+    let target = MediaBrowser(rawValue: id)
+    if let target { requesting.insert(target) }
+    let config = NSWorkspace.OpenConfiguration()
+    config.activates = false
+    NSWorkspace.shared.openApplication(at: url, configuration: config) { app, _ in
+      DispatchQueue.global(qos: .userInitiated).async {
+        let answer = app == nil ? nil : Self.automation(id, prompt: true)
+        DispatchQueue.main.async {
+          if let target {
+            self.requesting.remove(target)
+            self.browserStates[target] = answer ?? .notAsked
+          }
+          if id == k.target { self.states[k] = answer ?? .denied }
+          self.refresh()
+        }
+      }
+    }
+  }
+
   func refresh() {
     for k in Kind.allCases where k != .folders && k != .screen {
       let s = quick(k)
@@ -374,7 +476,19 @@ final class Permissions: NSObject, CBCentralManagerDelegate {
     }
     queue.async { [self] in
       let f = slow(.folders), sc = slow(.screen)
+      let browsers = MediaBrowser.installed.compactMap { browser -> (MediaBrowser, State)? in
+        Self.automation(browser.id, prompt: false).map { (browser, $0) }
+      }
+      let checks = Kind.onboarding.compactMap { k -> (Kind, State)? in
+        guard k != .browser, let id = k.target, let state = Self.automation(id, prompt: false) else { return nil }
+        return (k, state)
+      }
       DispatchQueue.main.async {
+        for (browser, state) in browsers where !self.requesting.contains(browser) {
+          if self.browserStates[browser] != state { self.browserStates[browser] = state }
+          if browser == MediaBrowser.preferred && self.states[.browser] != state { self.states[.browser] = state }
+        }
+        for (k, state) in checks where self.states[k] != state { self.states[k] = state }
         if self.states[.folders] != f { self.states[.folders] = f }
         if self.states[.screen] != sc { self.states[.screen] = sc }
       }
@@ -383,12 +497,7 @@ final class Permissions: NSObject, CBCentralManagerDelegate {
 
   func state(_ k: Kind) -> State { states[k] ?? .notAsked }
 
-  /// What counts as "done" for an onboarding step. The calendar step is done once calendars are allowed:
-  /// reminders are a second prompt that may be refused, and the island calendar works without them.
-  func onboardState(_ k: Kind) -> State {
-    if k == .calendar, EKEventStore.authorizationStatus(for: .event) == .fullAccess { return .granted }
-    return state(k)
-  }
+  func onboardState(_ k: Kind) -> State { state(k) }
 
   /// For the debug command `perms`: what we think and what macOS says, side by side.
   func dump() {
@@ -436,18 +545,12 @@ final class Permissions: NSObject, CBCentralManagerDelegate {
           DispatchQueue.main.async { ShelfStore.shared.startWatching(); self.refresh() }
         }
       case .screen:
-        // The onboarding step promises both the eyedropper and the equalizer. One thing at a time:
-        // first the system-audio prompt, which is answered in place, then screen recording,
-        // which is only switched on in System Settings.
-        // The first request shows the macOS alert with its own "Open System Settings" button (checked 20.12),
-        // so we open Settings ourselves only if the request hangs and no alert comes.
-        let screen = {
-          self.registerScreen()
-          DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
-            if !self.screenAnswered, self.state(.screen) != .granted { NSWorkspace.shared.open(k.settingsURL) }
-          }
+        registerScreen()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+          if !self.screenAnswered, self.state(.screen) != .granted { Self.openPrivacy(k.pane) }
         }
-        if state(.audio) == .notAsked { Self.markAsked(.audio); askAudio(then: screen) } else { screen() }
+      case .browser, .spotify, .music, .sleep:
+        requestAutomation(k)
       case .audio:
         askAudio {}
       case .calendar:
@@ -499,42 +602,33 @@ final class Permissions: NSObject, CBCentralManagerDelegate {
     }
   }
 
-  /// System Settings on the right page, with Komori already in its list.
-  /// A privacy list only shows an app after the app has asked macOS for that access: after `tccutil reset`,
-  /// "Reset" in Settings or a new Mac user, the list is empty even though we remember asking (Alex, 20.12).
-  /// So ask once more right before opening: macOS adds the row (and may show its own alert with
-  /// the same "Open System Settings" button), and only then the page opens.
+  // Navigation must not wait for a permission probe or issue a second request.
   func openSettings(_ k: Kind) {
-    Self.markAsked(k)
     willPrompt?()
-    let open: () -> Void = { _ = NSWorkspace.shared.open(k.settingsURL) }
-    switch k {
-    case .accessibility:
-      // Without a row in the list this shows the macOS alert and adds Komori; with a row it does nothing visible.
-      AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: open)
-    case .screen:
-      registerScreen()
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: open)
-    case .folders:
-      // Files and Folders has no "+": a row appears only after macOS asked about the folder.
-      // Reading it asks if there is no answer yet (and waits for it); after that Settings only if still refused.
-      queue.async {
-        let fm = FileManager.default
-        let ok = [FileManager.SearchPathDirectory.downloadsDirectory, .desktopDirectory].map {
-          (try? fm.contentsOfDirectory(atPath: fm.urls(for: $0, in: .userDomainMask)[0].path)) != nil
-        }.allSatisfy { $0 }
-        DispatchQueue.main.async {
-          self.refresh()
-          if ok { ShelfStore.shared.startWatching() } else { open() }
+    Self.openPrivacy(k.pane)
+  }
+
+  static func openPrivacy(_ pane: PrivacyPane, attempt: Int = 0) {
+    let links = pane.links
+    guard links.indices.contains(attempt) else {
+      komoriLog("permissions: failed to open \(pane.rawValue)")
+      let alert = NSAlert()
+      alert.messageText = L("Не удалось открыть Системные настройки")
+      alert.informativeText = L("Открой Системные настройки → Конфиденциальность и безопасность.")
+      alert.runModal()
+      return
+    }
+    let config = NSWorkspace.OpenConfiguration()
+    config.activates = true
+    NSWorkspace.shared.open(links[attempt], configuration: config) { app, error in
+      DispatchQueue.main.async {
+        guard let app, error == nil else {
+          openPrivacy(pane, attempt: attempt + 1)
+          return
         }
+        app.activate(options: [])
+        komoriLog("permissions: opened \(pane.rawValue) attempt=\(attempt)")
       }
-    case .audio:
-      // macOS says exactly whether it was ever asked; if not, the prompt adds the row.
-      if Self.preflight("kTCCServiceAudioCapture") == .notAsked { askAudio(then: open) } else { open() }
-    case .bluetooth, .calendar, .camera:
-      // Here "refused" comes from macOS itself, so the row is already in the list.
-      open()
     }
   }
 
