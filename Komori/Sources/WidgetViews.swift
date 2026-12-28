@@ -1000,18 +1000,38 @@ struct WidgetDetail: View {
     let color: Color = diff.map { $0 >= 0 ? WFmt.green : WFmt.red } ?? .white.opacity(0.5)
     let since = period == "day" ? L("за сутки") : period == "week" ? L("за неделю") : period == "month" ? L("за месяц") : L("за год")
     let lo = period == "day" ? q?.low : hist?.min(), hi = period == "day" ? q?.high : hist?.max()
+    let failed = CryptoFeed.shared.failedKeys
+    let message = WNetState.message(failed: failed.contains(key) || failed.contains(key + "|" + period))
     VStack(alignment: .leading, spacing: 0) {
       HStack(alignment: .top) {
         VStack(alignment: .leading, spacing: 2) {
-          Text(price.map { WFmt.money($0, cur) } ?? "—").font(DS.Typo.display).wDigits().frame(height: 34)
-          Text(diff.map { WCrypto.change($0, cur, price: price ?? 0) + " " + since } ?? L("загружаю")).font(DS.Typo.label).foregroundStyle(color).wDigits().frame(height: 15)
+          if let price {
+            Text(WFmt.money(price, cur)).font(DS.Typo.display).wDigits().frame(height: 34)
+          } else if message == nil {
+            WSkeleton { WGhost(154, 24) }.frame(height: 34)
+          } else {
+            Text(WCoins.name(c["coin"])).wTitle().frame(height: 34)
+          }
+          if let diff, let price {
+            Text(WCrypto.change(diff, cur, price: price) + " " + since).font(DS.Typo.label).foregroundStyle(color).wDigits().frame(height: 15)
+          } else if message == nil {
+            WSkeleton { WGhost(98, 9) }.frame(height: 15)
+          } else {
+            Text(since).wSub().frame(height: 15)
+          }
         }
         Spacer(minLength: 4)
         if let pct { WPill(text: WFmt.pct(pct), color: color).padding(.top, 5) }
       }
-      WChart(values: hist ?? [], base: base, color: color)
-        .frame(height: 84)
-        .padding(.top, 10)
+      Group {
+        if let hist, !hist.isEmpty {
+          WChart(values: hist, base: base, color: color)
+        } else {
+          WSkeleton(message: message) { WGhost(nil, 84) }
+        }
+      }
+      .frame(height: 84)
+      .padding(.top, 10)
       WAxis(labels: WCrypto.axis(period, now: Date())).padding(.top, 5)
       HStack {
         Text(q?.source ?? "Coinbase")
@@ -1037,23 +1057,33 @@ struct WidgetDetail: View {
   @ViewBuilder private func weather(_ c: WidgetConfig) -> some View {
     let w = WWeather.data(c)
     let city = WWeather.city(c)
-    VStack(alignment: .leading, spacing: 0) {
-      HStack(alignment: .center, spacing: 10) {
-        Solar(w.map { WeatherFeed.icon($0.code, day: $0.isDay) } ?? "cloud-bold", size: 34)
+    let message = WWeather.message(c)
+    Group {
+      if let w {
         VStack(alignment: .leading, spacing: 0) {
-          Text(w.map { WFmt.temp($0.temp) } ?? "—").font(.system(size: 24, weight: .bold)).wDigits()
-          Text(w.map { city + ", " + WeatherFeed.text($0.code) } ?? city).font(.system(size: 11)).foregroundStyle(DS.Ink.secondary).lineLimit(1)
+          HStack(alignment: .center, spacing: 10) {
+            Solar(WeatherFeed.icon(w.code, day: w.isDay), size: 34)
+            VStack(alignment: .leading, spacing: 0) {
+              Text(WFmt.temp(w.temp)).font(.system(size: 24, weight: .bold)).wDigits()
+              Text(city + ", " + WeatherFeed.text(w.code)).font(.system(size: 11)).foregroundStyle(DS.Ink.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            Text("↑ " + WFmt.temp(w.hi) + "  ↓ " + WFmt.temp(w.lo)).font(DS.Typo.labelStrong).foregroundStyle(.white.opacity(0.7)).wDigits()
+          }
+          .frame(height: 46)
+          Rectangle().fill(DS.Fill.chip).frame(height: 1).padding(.top, 11)
+          WHours(w: w)
+            .frame(height: 62)
+            .padding(.top, 11)
         }
-        Spacer(minLength: 4)
-        if let w {
-          Text("↑ " + WFmt.temp(w.hi) + "  ↓ " + WFmt.temp(w.lo)).font(DS.Typo.labelStrong).foregroundStyle(.white.opacity(0.7)).wDigits()
+      } else if let message {
+        VStack(spacing: 8) {
+          Text(city).wTitle()
+          Text(message).wSub()
         }
+      } else {
+        WForecastSkeleton(city: city, hours: true)
       }
-      .frame(height: 46)
-      Rectangle().fill(DS.Fill.chip).frame(height: 1).padding(.top, 11)
-      Group { if let w { WHours(w: w) } else { Color.clear } }
-        .frame(height: 62)
-        .padding(.top, 11)
     }
     .padding(.horizontal, 12)
     .frame(width: WidgetLayout.width, height: 143)
@@ -1065,10 +1095,18 @@ struct WidgetDetail: View {
       HStack {
         Text(L("Качество воздуха")).font(DS.Typo.labelStrong).foregroundStyle(.white.opacity(0.7))
         Spacer()
-        Text(aqi.map { "\($0), " + (air?.0 ?? "") } ?? "—").font(DS.Typo.labelStrong).foregroundStyle(air?.1 ?? .white.opacity(0.5))
+        if w == nil && message == nil {
+          WSkeleton { WGhost(82, 10) }
+        } else {
+          Text(aqi.map { "\($0), " + (air?.0 ?? "") } ?? L("Нет данных")).font(DS.Typo.labelStrong).foregroundStyle(air?.1 ?? .white.opacity(0.5))
+        }
       }
       .frame(height: 15)
-      WBar(value: Double(aqi ?? 0) / 200, color: air?.1 ?? .white).padding(.top, 8)
+      Group {
+        if let aqi { WBar(value: Double(aqi) / 200, color: air?.1 ?? .white) }
+        else if w == nil && message == nil { WSkeleton { WGhost(nil, 4) } }
+        else { Color.clear.frame(height: 4) }
+      }.padding(.top, 8)
       HStack {
         Text(w?.pm25.map { L("PM2.5 %@ мкг/м³", WFmt.num($0, digits: 0)) } ?? "").font(.system(size: 11)).foregroundStyle(DS.Ink.secondary)
         Spacer()
@@ -1141,33 +1179,26 @@ private struct LoadButtonStyle: ButtonStyle {
 
 private struct LoadSkeleton: View {
   let network: Bool
-  @State private var bright = false
 
   var body: some View {
-    VStack(spacing: WLoadList.gap) {
-      ForEach(0..<WLoadList.rows, id: \.self) { index in
-        HStack(spacing: 8) {
-          RoundedRectangle(cornerRadius: 6, style: .continuous).frame(width: 24, height: 24)
-          Capsule().frame(width: [88, 112, 68, 96, 78][index], height: 9)
-          Spacer(minLength: 0)
-          Capsule().frame(width: network ? 30 : 42, height: 4)
-          VStack(alignment: .trailing, spacing: 5) {
-            Capsule().frame(width: network ? 54 : 42, height: 8)
-            if network { Capsule().frame(width: 40, height: 6).opacity(0.65) }
+    WSkeleton {
+      VStack(spacing: WLoadList.gap) {
+        ForEach(0..<WLoadList.rows, id: \.self) { index in
+          HStack(spacing: 8) {
+            RoundedRectangle(cornerRadius: 6, style: .continuous).frame(width: 24, height: 24)
+            Capsule().frame(width: [88, 112, 68, 96, 78][index], height: 9)
+            Spacer(minLength: 0)
+            Capsule().frame(width: network ? 30 : 42, height: 4)
+            VStack(alignment: .trailing, spacing: 5) {
+              Capsule().frame(width: network ? 54 : 42, height: 8)
+              if network { Capsule().frame(width: 40, height: 6).opacity(0.65) }
+            }
           }
+          .padding(.leading, 8).padding(.trailing, 30)
+          .frame(height: WLoadList.rowHeight)
+          .background(DS.Fill.card, in: RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous))
         }
-        .foregroundStyle(.white.opacity(bright ? 0.16 : 0.09))
-        .padding(.leading, 8).padding(.trailing, 30)
-        .frame(height: WLoadList.rowHeight)
-        .background(DS.Fill.card, in: RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous))
       }
-    }
-    .allowsHitTesting(false)
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(L("Загрузка…"))
-    .onAppear {
-      guard !T.reducedMotion else { return }
-      withAnimation(.easeInOut(duration: 0.85).repeatForever(autoreverses: true)) { bright = true }
     }
   }
 }
@@ -1392,7 +1423,40 @@ struct WidgetChip: View {
   }
 
   @ViewBuilder private var content: some View {
-    if count == 1 { single } else { compact }
+    if waiting {
+      HStack(spacing: 6) {
+        WKindIcon(cfg: cfg, size: 16).accessibilityLabel(cfg.kind.title)
+        WSkeleton { WGhost(count == 1 ? 82 : 44, 10) }
+        if count == 1 { Spacer(minLength: 0); WSkeleton { WGhost(62, 8) } }
+      }
+    } else if count == 1 { single } else { compact }
+  }
+
+  private var waiting: Bool {
+    if cfg.kind == .custom { return !cfg["cmd"].isEmpty && ShortcutFeed.shared.results[cfg.id] == nil }
+    guard !WNetState.shared.offline else { return false }
+    switch cfg.kind {
+    case .crypto:
+      let key = CryptoFeed.key(cfg)
+      return CryptoFeed.shared.quotes[key] == nil && !CryptoFeed.shared.failedKeys.contains(key)
+    case .weather, .sun:
+      return WWeather.data(cfg) == nil && WWeather.message(cfg) == nil
+    case .pr:
+      guard let key = GitHubFeed.key(cfg) else { return false }
+      return GitHubFeed.shared.prs[key] == nil && GitHubFeed.shared.errors[key] == nil
+    default: return false
+    }
+  }
+
+  @ViewBuilder private func rateValue(_ currency: String, _ to: String) -> some View {
+    let key = WRate.pair(currency, to)
+    if let rate = RatesFeed.shared.rates[key] {
+      val(WRate.value(rate))
+    } else if WNetState.message(failed: RatesFeed.shared.failedKeys.contains(key)) == nil {
+      WSkeleton { WGhost(38, 10) }
+    } else {
+      val("—")
+    }
   }
 
   private func val(_ s: String, _ color: Color = .white) -> some View {
@@ -1428,7 +1492,7 @@ struct WidgetChip: View {
           ForEach(Array(curs.enumerated()), id: \.offset) { _, c in
             HStack(spacing: 5) {
               WLogo(name: WCurrencies.flag(c), size: 16)
-              val(RatesFeed.shared.rates[WRate.pair(c, to)].map { WRate.value($0) } ?? "—")
+              rateValue(c, to)
               dim(WCurrencies.unit(to)).layoutPriority(-1)
             }
             .frame(maxWidth: .infinity)
@@ -1438,7 +1502,7 @@ struct WidgetChip: View {
         let r = RatesFeed.shared.rates[WRate.pair(curs[0], to)]
         HStack(spacing: 6) {
           WLogo(name: WCurrencies.flag(curs[0]), size: 16)
-          val(r.map { WRate.value($0) } ?? "—")
+          rateValue(curs[0], to)
           dim(WCurrencies.unit(to))
           if let (t, col) = WRate.delta(r) { dim(t, col) }
           Spacer(minLength: 6)
@@ -1575,13 +1639,16 @@ struct WidgetChip: View {
           ForEach(Array(curs.enumerated()), id: \.offset) { _, c in
             HStack(spacing: 5) {
               WLogo(name: WCurrencies.flag(c), size: 16)
-              val(RatesFeed.shared.rates[WRate.pair(c, to)].map { WRate.value($0) } ?? "—")
+              rateValue(c, to)
             }
           }
         }
       } else {
-        let r = RatesFeed.shared.rates[WRate.pair(curs[0], to)]
-        chip(AnyView(WLogo(name: WCurrencies.flag(curs[0]), size: 16)), r.map { WRate.value($0) } ?? "—", wide ? WCurrencies.unit(to) : nil)
+        HStack(spacing: 6) {
+          WLogo(name: WCurrencies.flag(curs[0]), size: 16)
+          rateValue(curs[0], to)
+          if wide { dim(WCurrencies.unit(to)).layoutPriority(-1) }
+        }
       }
     case .weather:
       let w = WWeather.data(cfg)

@@ -53,8 +53,10 @@ final class WNetState {
     DispatchQueue.main.async { if !self.forced, self.offline != !ok { self.offline = !ok } }
   }
   func toggleForced() { forced.toggle(); offline = forced }
-  /// The tile's second line while there is no data yet.
-  static var waiting: String { shared.offline ? L("нет сети") : L("загружаю") }
+  static func message(failed: Bool) -> String? {
+    if shared.offline { return L("Нет сети") }
+    return failed ? L("Нет данных") : nil
+  }
 }
 
 // MARK: - Crypto
@@ -62,6 +64,7 @@ final class WNetState {
 @Observable
 final class CryptoFeed {
   static let shared = CryptoFeed()
+  private(set) var failedKeys: Set<String> = []
 
   struct Quote: Equatable {
     var price: Double
@@ -126,7 +129,8 @@ final class CryptoFeed {
       var q = await Self.coinbase(k)
       if q == nil { q = await Self.binance(k) }
       self.loading.remove(k)
-      guard let q else { komoriLog("widgets: crypto \(k), no answer from either Coinbase or Binance"); return }
+      guard let q else { self.failedKeys.insert(k); komoriLog("widgets: crypto \(k), no answer from either Coinbase or Binance"); return }
+      self.failedKeys.remove(k)
       self.pointAt[k] = Date()
       withAnimation(T.spring(T.contentIn)) { self.quotes[k] = q }
     }
@@ -162,6 +166,7 @@ final class CryptoFeed {
   func loadHistory(_ k: String, period: String) {
     let hk = k + "|" + period
     guard period != "day", history[hk] == nil, !loading.contains(hk) else { return }
+    failedKeys.remove(hk)
     loading.insert(hk)
     Task { @MainActor in
       let (gran, interval, limit): (Int, String, Int) = period == "week" ? (3600, "1h", 168) : period == "month" ? (21600, "6h", 120) : (86400, "1d", 365)
@@ -181,7 +186,8 @@ final class CryptoFeed {
         out = rows.compactMap { $0.count > 4 ? WNet.num($0[4]) : nil }
       }
       self.loading.remove(hk)
-      if out.count >= 10 { withAnimation(T.spring(T.contentIn)) { self.history[hk] = out } }
+      guard out.count >= 10 else { self.failedKeys.insert(hk); return }
+      withAnimation(T.spring(T.contentIn)) { self.history[hk] = out }
     }
   }
 
@@ -252,6 +258,7 @@ final class CryptoFeed {
 @Observable
 final class RatesFeed {
   static let shared = RatesFeed()
+  private(set) var failedKeys: Set<String> = []
   struct Rate: Equatable { var value: Double; var prev: Double?; var date: Date }
   private(set) var rates: [String: Rate] = [:]
   @ObservationIgnored private var at: [String: Date] = [:]
@@ -266,6 +273,9 @@ final class RatesFeed {
       // A currency against itself is one; nothing to ask.
       if parts[0] == parts[1] { rates[c] = Rate(value: 1, prev: 1, date: now); continue }
       Task { @MainActor in
+        defer {
+          if self.rates[c] == nil { self.failedKeys.insert(c) } else { self.failedKeys.remove(c) }
+        }
         let from = WFmt.iso.string(from: now.addingTimeInterval(-12 * 86400))
         let url = "https://api.frankfurter.dev/v2/rates?base=\(parts[0])&quotes=\(parts[1])&from=\(from)"
         // Dram pairs come from the Central Bank of Armenia if it quotes the other currency; if it doesn't answer, the blended rate.
@@ -365,6 +375,7 @@ enum Geo {
     Task { @MainActor in
       let en = tz.split(separator: "/").last.map { $0.replacingOccurrences(of: "_", with: " ") } ?? tz
       let found = await search(en, zone: tz)
+      WeatherFeed.shared.homeLookupFailed = found.isEmpty
       guard let p = found.first else { return }
       let d = UserDefaults.standard
       d.set(tz, forKey: "w.home.tz"); d.set(p.name, forKey: "w.home.name"); d.set(p.lat, forKey: "w.home.lat"); d.set(p.lon, forKey: "w.home.lon")
@@ -408,6 +419,8 @@ enum Geo {
 @Observable
 final class WeatherFeed {
   static let shared = WeatherFeed()
+  fileprivate(set) var homeLookupFailed = false
+  private(set) var failedKeys: Set<String> = []
 
   struct Hour: Equatable { var date: Date; var temp: Double; var code: Int; var day: Bool }
   struct Weather: Equatable {
@@ -442,7 +455,8 @@ final class WeatherFeed {
     for k in keys where now.timeIntervalSince(asked[k] ?? .distantPast) > (data[k] == nil ? 20 : 900) {
       asked[k] = now
       Task { @MainActor in
-        guard var w = await Self.load(k) else { komoriLog("widgets: weather \(k) didn't arrive"); return }
+        guard var w = await Self.load(k) else { self.failedKeys.insert(k); komoriLog("widgets: weather \(k) didn't arrive"); return }
+        self.failedKeys.remove(k)
         if w.aqi == nil {
           // Air quality didn't answer: keep the previous value and ask again in a minute, not in a quarter of an hour.
           w.aqi = self.data[k]?.aqi; w.pm25 = self.data[k]?.pm25
@@ -856,7 +870,7 @@ final class GitHubFeed {
         let (pr, err) = Self.load(k)
         DispatchQueue.main.async {
           withAnimation(T.spring(T.contentIn)) {
-            if let pr { self.prs[k] = pr; self.errors[k] = nil } else if self.prs[k] == nil { self.errors[k] = err ?? L("нет данных") }
+            if let pr { self.prs[k] = pr; self.errors[k] = nil } else if self.prs[k] == nil { self.errors[k] = err ?? L("Нет данных") }
           }
         }
       }

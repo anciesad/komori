@@ -199,6 +199,102 @@ struct WAxis: View {
   }
 }
 
+// Shared by tiles, detail pages and the strip. Keep the parent button tappable.
+struct WSkeleton<Content: View>: View {
+  var message: String? = nil
+  @ViewBuilder let content: () -> Content
+  @State private var bright = false
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  var body: some View {
+    if let message {
+      Text(message).wSub().minimumScaleFactor(0.8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    } else {
+      content()
+        .foregroundStyle(.white.opacity(bright ? 0.16 : 0.09))
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L("Загрузка…"))
+        .onAppear {
+          guard !reduceMotion && !T.reducedMotion else { return }
+          withAnimation(.easeInOut(duration: 0.85).repeatForever(autoreverses: true)) { bright = true }
+        }
+    }
+  }
+}
+
+struct WGhost: View {
+  let width: CGFloat?
+  let height: CGFloat
+  init(_ width: CGFloat?, _ height: CGFloat) {
+    self.width = width
+    self.height = height
+  }
+
+  var body: some View {
+    RoundedRectangle(cornerRadius: min(height / 2, 8), style: .continuous)
+      .frame(width: width, height: height)
+  }
+}
+
+struct WValueSkeleton: View {
+  var message: String?
+  var width: CGFloat = 84
+  var body: some View {
+    WSkeleton(message: message) {
+      VStack(alignment: .leading, spacing: 8) {
+        WGhost(width, 15)
+        WGhost(width * 0.75, 8).opacity(0.7)
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .frame(height: 39)
+  }
+}
+
+struct WForecastSkeleton: View {
+  let city: String
+  let hours: Bool
+  @Environment(\.widgetEdit) private var edit
+
+  var body: some View {
+    VStack(spacing: 0) {
+      HStack(spacing: 10) {
+        WSkeleton { WGhost(34, 34) }
+        VStack(alignment: .leading, spacing: 5) {
+          WSkeleton { WGhost(48, 18) }
+          Text(city).wSub()
+        }
+        Spacer(minLength: 4)
+        if !edit {
+          VStack(alignment: .trailing, spacing: 5) {
+            WSkeleton { WGhost(70, 9) }
+            Text("Open-Meteo").wNote()
+          }
+        }
+      }
+      .frame(height: 46)
+      if hours {
+        Rectangle().fill(DS.Fill.chip).frame(height: 1).padding(.vertical, 11)
+        WSkeleton {
+          HStack(spacing: 0) {
+            ForEach(0..<6, id: \.self) { _ in
+              VStack(spacing: 8) {
+                WGhost(29, 8)
+                WGhost(18, 18)
+                WGhost(21, 10)
+              }
+              .frame(maxWidth: .infinity)
+            }
+          }
+        }
+        .frame(height: 62)
+      }
+    }
+  }
+}
+
 // MARK: - Tile
 
 /// Tile content (no background): the size is set by the layout, margins 12.
@@ -261,24 +357,47 @@ private struct CryptoTile: View {
     let cur = cfg["cur"].isEmpty ? "USD" : cfg["cur"]
     let q = CryptoFeed.shared.quotes[CryptoFeed.key(cfg)]
     let color = WCrypto.color(q)
+    if let q {
+      quote(q, coin: coin, cur: cur, color: color)
+    } else {
+      let message = WNetState.message(failed: CryptoFeed.shared.failedKeys.contains(CryptoFeed.key(cfg)))
+      VStack(alignment: .leading, spacing: 0) {
+        WHead(title: full ? WCoins.name(coin) : coin) { WLogo(name: WCoins.logo(coin)) }
+        if full {
+          WSkeleton(message: message) {
+            VStack(alignment: .leading, spacing: 13) {
+              WGhost(132, 20)
+              WGhost(nil, 64)
+              HStack { ForEach(0..<5, id: \.self) { _ in WGhost(nil, 7).padding(.horizontal, 9) } }
+            }
+          }
+          .padding(.top, 12)
+        } else {
+          WValueSkeleton(message: message, width: 96).padding(.top, 6)
+        }
+      }
+    }
+  }
+
+  @ViewBuilder private func quote(_ q: CryptoFeed.Quote, coin: String, cur: String, color: Color) -> some View {
     if full {
       VStack(alignment: .leading, spacing: 0) {
         HStack(spacing: 6) {
           WLogo(name: WCoins.logo(coin))
           Text(WCoins.name(coin)).wTitle()
           Spacer(minLength: 4)
-          if let q, !edit { WPill(text: WFmt.pct(q.change) + " " + L("за сутки"), color: color) }
+          if !edit { WPill(text: WFmt.pct(q.change) + " " + L("за сутки"), color: color) }
         }
         .frame(height: 18)
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-          Text(q.map { WFmt.money($0.price, cur) } ?? "—").font(.system(size: 24, weight: .bold)).wDigits()
-          if let q { Text(WCrypto.change(q.price - q.open, cur, price: q.price)).font(DS.Typo.labelStrong).foregroundStyle(color).wDigits() }
+          Text(WFmt.money(q.price, cur)).font(.system(size: 24, weight: .bold)).wDigits()
+          Text(WCrypto.change(q.price - q.open, cur, price: q.price)).font(DS.Typo.labelStrong).foregroundStyle(color).wDigits()
         }
         .padding(.top, 8)
-        WChart(values: q?.series ?? [], base: q?.open, color: color)
+        WChart(values: q.series, base: q.open, color: color)
           .frame(height: 64)
           .padding(.top, 8)
-        WAxis(labels: WCrypto.axis("day", now: q?.at ?? Date()))
+        WAxis(labels: WCrypto.axis("day", now: q.at))
           .padding(.top, 5)
       }
     } else {
@@ -287,13 +406,13 @@ private struct CryptoTile: View {
           WLogo(name: WCoins.logo(coin))
           Text(coin).wTitle()
           Spacer(minLength: 4)
-          if let q, !edit { WChart(values: q.series, color: color, line: 1.25, area: false, dot: false).frame(width: 40, height: 14) }
+          if !edit { WChart(values: q.series, color: color, line: 1.25, area: false, dot: false).frame(width: 40, height: 14) }
         }
         .frame(height: 18)
-        Text(q.map { WFmt.money($0.price, cur) } ?? "—").font(.system(size: 20, weight: .bold)).wDigits()
+        Text(WFmt.money(q.price, cur)).font(.system(size: 20, weight: .bold)).wDigits()
           .lineLimit(1).minimumScaleFactor(0.7)
           .padding(.top, 6)
-        Text(q.map { WFmt.pct($0.change) + " " + L("за сутки") } ?? WNetState.waiting).wSub(color).wDigits()
+        Text(WFmt.pct(q.change) + " " + L("за сутки")).wSub(color).wDigits()
           .padding(.top, 1)
       }
     }
@@ -324,8 +443,12 @@ private struct RateTile: View {
                 WLogo(name: WCurrencies.flag(c), size: 14)
                 Text(WCurrencies.name(c)).wLabel()
               }
-              WValue(text: r.map { WRate.value($0) } ?? "—", unit: unit, size: 17)
-              if let (t, col) = WRate.delta(r) { Text(t).wSub(col).wDigits() }
+              if let r {
+                WValue(text: WRate.value(r), unit: unit, size: 17)
+                if let (t, col) = WRate.delta(r) { Text(t).wSub(col).wDigits() }
+              } else {
+                WValueSkeleton(message: WNetState.message(failed: feed.failedKeys.contains(WRate.pair(c, to))), width: 64)
+              }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
           }
@@ -337,17 +460,20 @@ private struct RateTile: View {
       let r = feed.rates[WRate.pair(c, to)]
       VStack(alignment: .leading, spacing: 0) {
         WHead(title: c, note: r.map { WRate.asOf($0.date) }) { WLogo(name: WCurrencies.flag(c)) }
-        WValue(text: r.map { WRate.value($0) } ?? "—", unit: unit)
-          .padding(.top, 6)
-        Group {
-          if let (t, col) = WRate.delta(r) {
-            (Text(t).foregroundStyle(col) + Text(col == .white.opacity(0.5) ? "" : " " + L("за день")).foregroundStyle(DS.Ink.secondary))
-              .font(DS.Typo.meta).wDigits().lineLimit(1)
-          } else {
-            Text(r == nil ? WNetState.waiting : WRate.source(to, [c])).wSub()
+        if let r {
+          WValue(text: WRate.value(r), unit: unit).padding(.top, 6)
+          Group {
+            if let (t, col) = WRate.delta(r) {
+              (Text(t).foregroundStyle(col) + Text(col == .white.opacity(0.5) ? "" : " " + L("за день")).foregroundStyle(DS.Ink.secondary))
+                .font(DS.Typo.meta).wDigits().lineLimit(1)
+            } else {
+              Text(WRate.source(to, [c])).wSub()
+            }
           }
+          .padding(.top, 1)
+        } else {
+          WValueSkeleton(message: WNetState.message(failed: feed.failedKeys.contains(WRate.pair(c, to)))).padding(.top, 6)
         }
-        .padding(.top, 1)
       }
     }
   }
@@ -356,6 +482,11 @@ private struct RateTile: View {
 // MARK: Weather
 
 enum WWeather {
+  static func message(_ cfg: WidgetConfig) -> String? {
+    let feed = WeatherFeed.shared
+    return WNetState.message(failed: WeatherFeed.key(cfg).map { feed.failedKeys.contains($0) } ?? feed.homeLookupFailed)
+  }
+
   static func city(_ cfg: WidgetConfig) -> String { cfg["city"].isEmpty ? Geo.home.name : cfg["city"] }
   static func data(_ cfg: WidgetConfig) -> WeatherFeed.Weather? { WeatherFeed.key(cfg).flatMap { WeatherFeed.shared.data[$0] } }
 }
@@ -395,24 +526,65 @@ private struct WeatherTile: View {
   let full: Bool
   @Environment(\.widgetEdit) private var edit
 
+  private func header(_ city: String, icon: String) -> some View {
+    HStack(spacing: 6) {
+      Solar(icon, size: 18)
+      if edit {
+        Text(city).wTitle()
+      } else {
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: 4) {
+            Text(city).wTitle().fixedSize()
+            Spacer(minLength: 0)
+            Text("Open-Meteo").wNote().fixedSize()
+          }
+          VStack(alignment: .leading, spacing: 0) {
+            Text(city).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+            Text("Open-Meteo").font(.system(size: 9)).foregroundStyle(DS.Ink.quiet)
+          }
+        }
+      }
+      Spacer(minLength: 0)
+    }
+    .frame(height: 18)
+  }
+
   var body: some View {
     let w = WWeather.data(cfg)
     let city = WWeather.city(cfg)
+    if let w {
+      forecast(w, city: city)
+    } else {
+      let message = WWeather.message(cfg)
+      if full && message == nil {
+        WForecastSkeleton(city: city, hours: cfg["hours"] == "1")
+      } else {
+        VStack(alignment: .leading, spacing: 0) {
+          header(city, icon: "cloud-bold")
+          if let message {
+            Text(message).wSub().frame(maxWidth: .infinity, maxHeight: .infinity)
+          } else {
+            WValueSkeleton(message: nil, width: 56).padding(.top, 6)
+          }
+        }
+      }
+    }
+  }
+
+  @ViewBuilder private func forecast(_ w: WeatherFeed.Weather, city: String) -> some View {
     if full {
       VStack(alignment: .leading, spacing: 0) {
         HStack(alignment: .center, spacing: 10) {
-          Solar(w.map { WeatherFeed.icon($0.code, day: $0.isDay) } ?? "cloud-bold", size: 34)
+          Solar(WeatherFeed.icon(w.code, day: w.isDay), size: 34)
           VStack(alignment: .leading, spacing: 0) {
-            Text(w.map { WFmt.temp($0.temp) } ?? "—").font(.system(size: 24, weight: .bold)).wDigits()
-            Text(w.map { city + ", " + WeatherFeed.text($0.code) } ?? city).font(.system(size: 11)).foregroundStyle(DS.Ink.secondary).lineLimit(1)
+            Text(WFmt.temp(w.temp)).font(.system(size: 24, weight: .bold)).wDigits()
+            Text(city + ", " + WeatherFeed.text(w.code)).font(.system(size: 11)).foregroundStyle(DS.Ink.secondary).lineLimit(1)
           }
           Spacer(minLength: 4)
           if !edit {
             VStack(alignment: .trailing, spacing: 2) {
-              if let w {
-                Text("↑ " + WFmt.temp(w.hi) + "  ↓ " + WFmt.temp(w.lo)).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.7)).wDigits()
-                if let a = w.aqi { WAir(aqi: a) }
-              }
+              Text("↑ " + WFmt.temp(w.hi) + "  ↓ " + WFmt.temp(w.lo)).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.7)).wDigits()
+              if let a = w.aqi { WAir(aqi: a) }
               // Open-Meteo, CC BY 4.0: crediting the source is required.
               Text("Open-Meteo").wNote()
             }
@@ -421,23 +593,21 @@ private struct WeatherTile: View {
         .frame(height: 46)
         if cfg["hours"] == "1" {
           Rectangle().fill(DS.Fill.chip).frame(height: 1).padding(.top, 12)
-          Group {
-            if let w { WHours(w: w) } else { Color.clear }
-          }
-          .frame(height: 62)
-          .padding(.top, 12)
+          WHours(w: w)
+            .frame(height: 62)
+            .padding(.top, 12)
         }
       }
     } else {
       VStack(alignment: .leading, spacing: 0) {
-        WHead(title: city, note: "Open-Meteo") { Solar(w.map { WeatherFeed.icon($0.code, day: $0.isDay) } ?? "cloud-bold", size: 18) }
+        header(city, icon: WeatherFeed.icon(w.code, day: w.isDay))
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-          Text(w.map { WFmt.temp($0.temp) } ?? "—").font(.system(size: 20, weight: .bold)).wDigits()
-          if let w { Text("↑ " + WFmt.temp(w.hi) + " ↓ " + WFmt.temp(w.lo)).font(DS.Typo.meta).foregroundStyle(DS.Ink.secondary).wDigits().lineLimit(1) }
+          Text(WFmt.temp(w.temp)).font(.system(size: 20, weight: .bold)).wDigits()
+          Text("↑ " + WFmt.temp(w.hi) + " ↓ " + WFmt.temp(w.lo)).font(DS.Typo.meta).foregroundStyle(DS.Ink.secondary).wDigits().lineLimit(1)
         }
         .padding(.top, 6)
         Group {
-          if let w, let a = w.aqi {
+          if let a = w.aqi {
             let (_, color) = WeatherFeed.air(a)
             HStack(spacing: 5) {
               Text(WeatherFeed.text(w.code)).wSub().layoutPriority(-1)
@@ -445,7 +615,7 @@ private struct WeatherTile: View {
               Text("\(a)").font(.system(size: 11, weight: .semibold)).wDigits()
             }
           } else {
-            Text(w.map { WeatherFeed.text($0.code) } ?? WNetState.waiting).wSub()
+            Text(WeatherFeed.text(w.code)).wSub()
           }
         }
         .padding(.top, 1)
@@ -539,19 +709,38 @@ private struct CustomTile: View {
       WHead(title: name, note: note) { WBadge(icon: "layers-minimalistic-bold") }
       if cfg["cmd"].isEmpty {
         Text(L("Выбери команду в настройках")).wSub().padding(.top, 10)
+      } else if res == nil {
+        switch cfg["type"] {
+        case "image":
+          WSkeleton { WGhost(nil, 96) }.padding(.top, 8)
+        case "text":
+          WSkeleton {
+            VStack(alignment: .leading, spacing: 7) {
+              WGhost(nil, 9)
+              WGhost(full ? 196 : 94, 9)
+              if !full { WGhost(66, 9) }
+            }
+          }.padding(.top, 11)
+        default:
+          WValueSkeleton(message: nil).padding(.top, 6)
+          if full && (Double(cfg["goal"]) ?? 0) > 0 { WSkeleton { WGhost(nil, 4) }.padding(.top, 5) }
+        }
+      } else if res?.failed == true {
+        Text(cfg["type"] == "image" ? L("Команда не вернула картинку") : L("Команда не вернула данные"))
+          .wSub().frame(maxWidth: .infinity, maxHeight: .infinity)
       } else if cfg["type"] == "image" {
         Group {
           if let img = res?.image {
             Image(nsImage: img).resizable().aspectRatio(contentMode: .fill)
           } else {
-            Color.white.opacity(0.06).overlay { Text(res == nil ? L("жду картинку") : L("команда не вернула картинку")).wSub() }
+            Text(L("Команда не вернула картинку")).wSub()
           }
         }
         .frame(maxWidth: .infinity, minHeight: 96, maxHeight: 96)
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .padding(.top, 8)
       } else if cfg["type"] == "text" {
-        Text(res?.text ?? L("жду ответа команды")).font(DS.Typo.body)
+        Text(res?.text ?? "").font(DS.Typo.body)
           .foregroundStyle(.white.opacity(res?.text == nil ? 0.5 : 0.9))
           .lineLimit(full ? 2 : 3).fixedSize(horizontal: false, vertical: true)
           .padding(.top, 8)
@@ -566,7 +755,7 @@ private struct CustomTile: View {
           WBar(value: (v ?? 0) / goal).padding(.top, 6)
           Text(L("цель %@", WFmt.num(goal, digits: 0))).wSub().padding(.top, 5)
         } else {
-          Text(res == nil ? L("жду ответа команды") : cfg["cmd"]).wSub().padding(.top, 1)
+          Text(cfg["cmd"]).wSub().padding(.top, 1)
         }
       }
     }
@@ -651,45 +840,69 @@ private struct SunTile: View {
     let w = WWeather.data(cfg)
     let info = w.flatMap { WSun.info($0, now: now) }
     let zone = w?.zone ?? .current
-    if full {
-      VStack(alignment: .leading, spacing: 0) {
-        WHead(title: L("Восход и закат"), note: WWeather.city(cfg)) { WBadge(icon: "sunset-bold") }
-        HStack(spacing: 12) {
-          side("sunrise-bold", .white.opacity(0.5), L("Восход"), info.map { WFmt.clock($0.sunrise, zone: zone) })
-          side("sunset-bold", WFmt.yellow, L("Закат"), info.map { WFmt.clock($0.sunset, zone: zone) })
-        }
-        .padding(.top, 10)
-        WBar(value: info?.progress ?? 0, color: info?.day == false ? .white.opacity(0.6) : WFmt.yellow).padding(.top, 12)
-        HStack {
-          if let info {
-            Text(info.day ? L("светло уже %@", WFmt.span(info.passed)) : L("темно уже %@", WFmt.span(info.passed))).wSub()
-            Spacer(minLength: 4)
-            Text(info.day ? L("до заката %@", WFmt.span(info.left)) : L("до восхода %@", WFmt.span(info.left))).wSub()
-          } else {
-            Text(WNetState.waiting).wSub()
-            Spacer()
-          }
-        }
-        .padding(.top, 6)
-      }
+    if let info {
+      times(info, zone: zone)
     } else {
-      let next = info.map { $0.day ? $0.sunset : $0.sunrise }
+      let message = w == nil ? WWeather.message(cfg) : L("Нет данных")
       VStack(alignment: .leading, spacing: 0) {
-        WHead(title: info?.day == false ? L("Восход") : L("Закат")) {
-          WBadge(icon: info?.day == false ? "sunrise-bold" : "sunset-bold", color: info?.day == false ? .white : WFmt.yellow)
+        WHead(title: L("Восход и закат"), note: full ? WWeather.city(cfg) : nil) { WBadge(icon: "sunset-bold") }
+        if full {
+          WSkeleton(message: message) {
+            VStack(spacing: 12) {
+              HStack(spacing: 12) {
+                ForEach(0..<2, id: \.self) { _ in
+                  HStack(spacing: 8) {
+                    WGhost(22, 22)
+                    VStack(alignment: .leading, spacing: 6) { WGhost(43, 8); WGhost(62, 15) }
+                  }.frame(maxWidth: .infinity, alignment: .leading)
+                }
+              }
+              WGhost(nil, 4)
+              HStack { WGhost(92, 8); Spacer(); WGhost(92, 8) }
+            }
+          }.padding(.top, 14)
+        } else {
+          WValueSkeleton(message: message, width: 62).padding(.top, 6)
         }
-        Text(next.map { WFmt.clock($0, zone: zone) } ?? "—").font(.system(size: 20, weight: .bold)).wDigits().padding(.top, 6)
-        Text(info.map { L("через %@", WFmt.span($0.left)) } ?? WNetState.waiting).wSub().padding(.top, 1)
       }
     }
   }
 
-  private func side(_ icon: String, _ color: Color, _ label: String, _ time: String?) -> some View {
+  @ViewBuilder private func times(_ info: WSun.Info, zone: TimeZone) -> some View {
+    if full {
+      VStack(alignment: .leading, spacing: 0) {
+        WHead(title: L("Восход и закат"), note: WWeather.city(cfg)) { WBadge(icon: "sunset-bold") }
+        HStack(spacing: 12) {
+          side("sunrise-bold", .white.opacity(0.5), L("Восход"), WFmt.clock(info.sunrise, zone: zone))
+          side("sunset-bold", WFmt.yellow, L("Закат"), WFmt.clock(info.sunset, zone: zone))
+        }
+        .padding(.top, 10)
+        WBar(value: info.progress, color: !info.day ? .white.opacity(0.6) : WFmt.yellow).padding(.top, 12)
+        HStack {
+          Text(info.day ? L("светло уже %@", WFmt.span(info.passed)) : L("темно уже %@", WFmt.span(info.passed))).wSub()
+          Spacer(minLength: 4)
+          Text(info.day ? L("до заката %@", WFmt.span(info.left)) : L("до восхода %@", WFmt.span(info.left))).wSub()
+        }
+        .padding(.top, 6)
+      }
+    } else {
+      let next = info.day ? info.sunset : info.sunrise
+      VStack(alignment: .leading, spacing: 0) {
+        WHead(title: !info.day ? L("Восход") : L("Закат")) {
+          WBadge(icon: !info.day ? "sunrise-bold" : "sunset-bold", color: !info.day ? .white : WFmt.yellow)
+        }
+        Text(WFmt.clock(next, zone: zone)).font(.system(size: 20, weight: .bold)).wDigits().padding(.top, 6)
+        Text(L("через %@", WFmt.span(info.left))).wSub().padding(.top, 1)
+      }
+    }
+  }
+
+  private func side(_ icon: String, _ color: Color, _ label: String, _ time: String) -> some View {
     HStack(spacing: 8) {
       Solar(icon, size: 28, color: color)
       VStack(alignment: .leading, spacing: 0) {
         Text(label).wLabel()
-        Text(time ?? "—").font(.system(size: 20, weight: .bold)).wDigits()
+        Text(time).font(.system(size: 20, weight: .bold)).wDigits()
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -815,7 +1028,17 @@ private struct PRTile: View {
           .padding(.top, 2)
         }
       } else {
-        Text(key == nil ? L("Укажи репозиторий и номер") : (err ?? WNetState.waiting)).wSub().padding(.top, 10)
+        let message = key == nil ? L("Укажи репозиторий и номер") : (err ?? WNetState.message(failed: false))
+        WSkeleton(message: message) {
+          VStack(alignment: .leading, spacing: 8) {
+            WGhost(full ? 218 : 74, 13)
+            HStack(spacing: 8) {
+              WGhost(90, 8)
+              if full { WGhost(60, 8); Spacer(); WGhost(46, 8) }
+            }
+          }
+        }
+        .padding(.top, 9)
       }
     }
   }
