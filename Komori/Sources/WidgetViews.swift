@@ -1,4 +1,5 @@
 import AppKit
+import KomoriCore
 import SwiftUI
 
 /// Widgets tab (Figma, flow 15): half-width and full-width tiles, edit mode via the pencil
@@ -57,7 +58,7 @@ struct WidgetsPage: View {
         case .picker:
           WidgetPickerView(store: store).transition(.islandContent)
         case .detail:
-          WidgetDetail(store: store).transition(.islandContent)
+          WidgetDetail(store: store, model: model).transition(.islandContent)
         }
       }
       .frame(width: T.expandedWidth, height: h, alignment: .top)
@@ -956,12 +957,13 @@ private struct WPickRow: View {
 
 struct WidgetDetail: View {
   var store: WidgetStore
+  let model: IslandModel
 
   static func height(_ c: WidgetConfig) -> CGFloat {
     switch c.kind {
     case .crypto: 207 + 8 + 32
     case .weather: 143 + 8 + 73
-    case .load: 73 + 8 + WLoadList.h + 8 + 32
+    case .load: 73 + 8 + WLoadList.h
     default: 100
     }
   }
@@ -1084,40 +1086,28 @@ struct WidgetDetail: View {
     let s = SystemLoad.shared
     let (net, unit) = WFmt.speed(s.down)
     let (upv, _) = WFmt.speed(s.up, like: s.down)
-    HStack(alignment: .top, spacing: 14) {
-      column(L("ЦП"), "\(Int((s.cpu * 100).rounded()))", "00", "%", s.cpu)
-      column(L("Память"), "\(Int((s.mem * 100).rounded()))", "00", "%", s.mem)
-      column(L("Сеть"), net, "0,0", unit, s.netBar, note: "↑ " + upv)
+    HStack(spacing: 6) {
+      Button { selectMetric(.cpu) } label: {
+        LoadMetricColumn(label: L("ЦП"), value: "\(Int((s.cpu * 100).rounded()))", unit: "%", bar: s.cpu)
+          .padding(.horizontal, 10).frame(height: 73)
+      }.buttonStyle(LoadButtonStyle(active: store.loadSort == .cpu))
+      Button { selectMetric(.memory) } label: {
+        LoadMetricColumn(label: L("Память"), value: "\(Int((s.mem * 100).rounded()))", unit: "%", bar: s.mem)
+          .padding(.horizontal, 10).frame(height: 73)
+      }.buttonStyle(LoadButtonStyle(active: store.loadSort == .memory))
+      Button { selectMetric(.network) } label: {
+        LoadMetricColumn(label: L("Сеть"), value: net, unit: unit, bar: s.netBar, note: "↑ " + upv)
+          .padding(.horizontal, 10).frame(height: 73)
+      }.buttonStyle(LoadButtonStyle(active: store.loadSort == .network))
     }
-    .padding(.horizontal, 12)
     .frame(width: WidgetLayout.width, height: 73)
-    .background(card.fill(DS.Fill.card))
 
-    // What exactly is loading the Mac: apps by memory or by CPU (Alex, Dec 20).
-    WLoadList(sort: store.loadSort)
-
-    WSegment(options: [("mem", L("Память")), ("cpu", L("Процессор"))], selected: store.loadSort, bottom: T.rInner) { v in
-      withAnimation(WidgetStore.roll) { store.loadSort = v }
-    }
-    .frame(height: 32)
+    WLoadList(store: store, model: model)
   }
 
-  private func column(_ label: String, _ value: String, _ sample: String, _ unit: String, _ bar: Double, note: String? = nil) -> some View {
-    VStack(alignment: .leading, spacing: 0) {
-      HStack(spacing: 0) {
-        Text(label).wLabel()
-        Spacer(minLength: 2)
-        if let note { Text(note).wNote().wDigits() }
-      }
-      .frame(height: 13)
-      HStack(alignment: .firstTextBaseline, spacing: 3) {
-        WSlot(text: value, sample: sample).font(DS.Typo.headline).wDigits()
-        Text(unit).font(.system(size: 11, weight: .semibold)).foregroundStyle(DS.Ink.secondary).lineLimit(1).fixedSize()
-      }
-      .frame(height: 21).padding(.top, 2)
-      WBar(value: bar).padding(.top, 5)
-    }
-    .frame(maxWidth: .infinity, alignment: .leading)
+  private func selectMetric(_ value: LoadProcess.Metric) {
+    model.holdOpen()
+    withAnimation(WidgetStore.roll) { store.loadSort = value }
   }
 
   private func info(_ title: String, _ value: String) -> some View {
@@ -1130,69 +1120,204 @@ struct WidgetDetail: View {
   }
 }
 
-/// Load details: the five apps using the most memory or CPU.
+private struct LoadButtonStyle: ButtonStyle {
+  var active = false
+  var radius = DS.Radius.card
+  @State private var hover = false
+
+  func makeBody(configuration: Configuration) -> some View {
+    let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+    let fill = configuration.isPressed ? DS.Fill.tonalPressed : active ? DS.Fill.tonal : DS.Fill.card
+    configuration.label
+      .background(shape.fill(fill))
+      .background(shape.fill(DS.Fill.plateHover).opacity(hover ? 1 : 0))
+      .overlay(shape.strokeBorder(.white.opacity(active ? 0.09 : 0), lineWidth: 1))
+      .contentShape(shape)
+      .scaleEffect(configuration.isPressed && !T.reducedMotion ? 0.97 : 1)
+      .animation(T.spring(T.press), value: configuration.isPressed)
+      .onHover { h in withAnimation(DS.Motion.hover(entering: h)) { hover = h } }
+  }
+}
+
+private struct LoadSkeleton: View {
+  let network: Bool
+  @State private var bright = false
+
+  var body: some View {
+    VStack(spacing: WLoadList.gap) {
+      ForEach(0..<WLoadList.rows, id: \.self) { index in
+        HStack(spacing: 8) {
+          RoundedRectangle(cornerRadius: 6, style: .continuous).frame(width: 24, height: 24)
+          Capsule().frame(width: [88, 112, 68, 96, 78][index], height: 9)
+          Spacer(minLength: 0)
+          Capsule().frame(width: network ? 30 : 42, height: 4)
+          VStack(alignment: .trailing, spacing: 5) {
+            Capsule().frame(width: network ? 54 : 42, height: 8)
+            if network { Capsule().frame(width: 40, height: 6).opacity(0.65) }
+          }
+        }
+        .foregroundStyle(.white.opacity(bright ? 0.16 : 0.09))
+        .padding(.leading, 8).padding(.trailing, 30)
+        .frame(height: WLoadList.rowHeight)
+        .background(DS.Fill.card, in: RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous))
+      }
+    }
+    .allowsHitTesting(false)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(L("Загрузка…"))
+    .onAppear {
+      guard !T.reducedMotion else { return }
+      withAnimation(.easeInOut(duration: 0.85).repeatForever(autoreverses: true)) { bright = true }
+    }
+  }
+}
+
 struct WLoadList: View {
   static let rows = 5
-  static let h: CGFloat = 12 + 15 + 8 + CGFloat(rows) * 26 + 8
-  let sort: String
-
-  private static var icons: [String: NSImage?] = [:]
-  /// The app icon, if it's running under this name; system processes don't have one.
-  private static func icon(_ p: SystemLoad.Proc) -> NSImage? {
-    if let i = icons[p.name] { return i }
-    let app = NSRunningApplication(processIdentifier: p.pid)
-      ?? NSWorkspace.shared.runningApplications.first { $0.localizedName == p.name || $0.executableURL?.lastPathComponent == p.name }
-    let i = app?.activationPolicy == .prohibited ? nil : app?.icon
-    icons[p.name] = i
-    return i
-  }
+  static let rowHeight: CGFloat = 40
+  static let gap: CGFloat = 4
+  static let listHeight = CGFloat(rows) * (rowHeight + gap) - gap
+  static let h: CGFloat = 8 + 28 + 6 + listHeight + 8
+  let store: WidgetStore
+  let model: IslandModel
+  @State private var tabs: [Int32: String] = [:]
 
   static func size(_ bytes: Double) -> String {
     let gb = bytes / 1_073_741_824
     return gb >= 1 ? L("%@ ГБ", WFmt.num(gb, digits: 1)) : L("%@ МБ", WFmt.num(bytes / 1_048_576, digits: 0))
   }
 
-  var body: some View {
-    let s = SystemLoad.shared
-    let mem = sort != "cpu"
-    let list = Array(s.procs.sorted { mem ? $0.mem > $1.mem : $0.cpu > $1.cpu }.prefix(Self.rows))
-    let top = max(list.first.map { mem ? $0.mem : $0.cpu } ?? 1, 0.0001)
-    VStack(alignment: .leading, spacing: 0) {
-      HStack {
-        Text(mem ? L("Что занимает память") : L("Что грузит процессор")).font(DS.Typo.labelStrong).foregroundStyle(.white.opacity(0.7))
-        Spacer(minLength: 8)
-        Text(mem ? L("%@ из %@ ГБ", WFmt.num(s.memUsed / 1_073_741_824, digits: 1), WFmt.num(s.memTotal / 1_073_741_824, digits: 0))
-             : "\(Int((s.cpu * 100).rounded())) %")
-          .font(DS.Typo.meta).foregroundStyle(DS.Ink.secondary).wDigits()
-      }
-      .frame(height: 15)
-      if list.isEmpty {
-        Text(L("загружаю")).wSub().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+  @State private var rates: [Int32: NetworkTraffic]?
+  @State private var unavailable = false
+
+  private func observeNetwork() async {
+    rates = nil
+    unavailable = false
+    guard store.loadSort == .network else { return }
+    var previous: NetworkSample?
+    while !Task.isCancelled {
+      let sample = await SystemLoad.networkSample()
+      guard !Task.isCancelled else { return }
+      unavailable = sample == nil
+      if let sample, let previous {
+        withAnimation(WidgetStore.roll) { rates = sample.rates(since: previous) }
       } else {
-        VStack(spacing: 0) {
-          ForEach(list) { p in
-            let v = mem ? p.mem : p.cpu
-            HStack(spacing: 8) {
-              if let i = Self.icon(p) {
-                Image(nsImage: i).resizable().interpolation(.high).frame(width: 16, height: 16)
-              } else {
-                WBadge(icon: "cpu-bold", size: 16)
+        rates = nil
+      }
+      previous = sample
+      do { try await Task.sleep(for: .seconds(rates == nil && !unavailable ? 1 : 2)) }
+      catch { return }
+    }
+  }
+
+  static func speed(_ bytes: Double) -> String {
+    if bytes < 1000 { return WFmt.num(bytes.rounded(.up), digits: 0) + " " + L("Б/с") }
+    let scale: Double = bytes >= 1_000_000_000 ? 1_000_000_000 : bytes >= 1_000_000 ? 1_000_000 : 1000
+    let unit = scale == 1000 ? L("КБ/с") : scale == 1_000_000 ? L("МБ/с") : L("ГБ/с")
+    return WFmt.num(bytes / scale, digits: bytes / scale < 10 ? 1 : 0) + " " + unit
+  }
+
+  private var heading: String {
+    switch store.loadSort {
+    case .network: L("Что использует сеть")
+    case .memory: L("Что занимает память")
+    case .cpu: L("Что грузит процессор")
+    }
+  }
+
+  private func summary(_ group: LoadProcess?) -> String {
+    let s = SystemLoad.shared
+    switch store.loadSort {
+    case .network:
+      let down = group?.traffic.down ?? s.down
+      let up = group?.traffic.up ?? s.up
+      return "↓ " + Self.speed(down) + "  ↑ " + Self.speed(up)
+    case .memory:
+      return group.map { Self.size($0.mem) } ?? L("%@ из %@ ГБ", WFmt.num(s.memUsed / 1_073_741_824, digits: 1), WFmt.num(s.memTotal / 1_073_741_824, digits: 0))
+    case .cpu:
+      return group.map { WFmt.num($0.cpu, digits: 1) + " %" } ?? "\(Int((s.cpu * 100).rounded())) %"
+    }
+  }
+
+  private var emptyMessage: String? {
+    if SystemLoad.shared.processReadFailed { return L("Не удалось получить список процессов") }
+    if store.loadSort == .network {
+      if unavailable { return L("Нет данных о трафике") }
+      if rates != nil && !SystemLoad.shared.procs.isEmpty { return L("Нет процессов с активным трафиком") }
+    }
+    return nil
+  }
+
+  var body: some View {
+    let metric = store.loadSort
+    let network = metric == .network
+    let group = store.loadGroup
+    let source = group?.members ?? SystemLoad.shared.procs
+    let measured = network ? source.map { $0.withTraffic(rates ?? [:]) } : source
+    let active = network && (group == nil || rates == nil) ? measured.filter { $0.traffic.total > 0 } : measured
+    let ranked = LoadProcess.ranked(active, by: metric)
+    let list = group == nil ? Array(ranked.prefix(Self.rows)) : ranked
+    let top = max(list.first?.value(for: metric) ?? 1, 0.0001)
+    VStack(alignment: .leading, spacing: 0) {
+      HStack(spacing: 8) {
+        if let group {
+          PageTitleButton(title: group.name, action: model.widgetsBack)
+            .help(L("Назад"))
+        } else {
+          Text(heading)
+            .font(DS.Typo.labelStrong).foregroundStyle(.white.opacity(0.7))
+            .padding(.leading, 4)
+        }
+        Spacer(minLength: 0)
+        if !network || group == nil || rates != nil {
+          Text(summary(network ? group?.withTraffic(rates ?? [:]) : group))
+            .font(DS.Typo.meta).foregroundStyle(DS.Ink.secondary).wDigits().fixedSize().padding(.trailing, 4)
+        }
+      }
+      .frame(height: 28)
+      .zIndex(1)
+      Spacer().frame(height: 6)
+      if list.isEmpty {
+        if let message = emptyMessage {
+          Text(message).wSub()
+            .frame(maxWidth: .infinity)
+            .frame(height: Self.listHeight)
+        } else {
+          LoadSkeleton(network: network)
+            .transition(.opacity)
+        }
+      } else {
+        ScrollView(.vertical) {
+          LazyVStack(spacing: Self.gap) {
+            ForEach(list) { p in
+              LoadRow(process: p, metric: metric, top: top, detail: group != nil || list.contains { $0.name == p.name && $0.pid != p.pid },
+                      tab: p.isWebKit ? tabs[p.pid] : nil, model: model) {
+                model.holdOpen()
+                withAnimation(DS.Motion.state) { store.loadGroupID = p.id }
               }
-              Text(p.name).font(DS.Typo.label).foregroundStyle(.white.opacity(0.9)).lineLimit(1)
-              Spacer(minLength: 8)
-              WBar(value: v / top).frame(width: 56)
-              WSlot(text: mem ? Self.size(p.mem) : WFmt.num(p.cpu, digits: p.cpu >= 10 ? 0 : 1) + " %", sample: mem ? Self.size(88.8 * 1_073_741_824) : "00,0 %")
-                .font(DS.Typo.labelStrong).wDigits()
             }
-            .frame(height: 26)
           }
         }
-        .padding(.top, 8)
+        .frame(height: Self.listHeight)
+        .scrollIndicators(.never)
+        .contentShape(Rectangle())
+        .scrollDisabled(list.count <= Self.rows)
+        .id(group?.id ?? "top")
+        .task(id: group?.id) {
+          tabs = [:]
+          guard group?.pid == -1 else { return }
+          let result = await SafariProcesses.run()
+          if !Task.isCancelled { tabs = SystemLoad.Proc.uniqueTabs(result) }
+        }
+        .transition(.opacity)
       }
     }
-    .padding(.horizontal, 12).padding(.top, 12)
+    .task(id: metric) { await observeNetwork() }
+    .padding(8)
     .frame(width: WidgetLayout.width, height: Self.h, alignment: .top)
-    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DS.Fill.card))
+    .background(DS.Fill.card, in: UnevenRoundedRectangle(cornerRadii: .init(
+      topLeading: DS.Radius.card, bottomLeading: T.rInner,
+      bottomTrailing: T.rInner, topTrailing: DS.Radius.card), style: .continuous))
   }
 }
 
@@ -1529,6 +1654,92 @@ struct WidgetChip: View {
       Text(label).font(DS.Typo.meta).foregroundStyle(DS.Ink.secondary).lineLimit(1).fixedSize()
       WSlot(text: value, sample: sample).font(DS.Typo.bodyStrong).wDigits()
       WBar(value: bar).frame(width: 24)
+    }
+  }
+}
+
+private struct LoadRow: View {
+  let process: SystemLoad.Proc
+  let metric: LoadProcess.Metric
+  let top: Double
+  let detail: Bool
+  let tab: String?
+  let model: IslandModel
+  let expand: () -> Void
+  private func open() {
+    if process.pid == -1 { expand(); return }
+    model.collapse()
+    if let tab, process.isCurrent {
+      Task {
+        let result = await SafariProcesses.run(pid: process.pid, title: tab)
+        if !result.hasPrefix("ok") { process.showInMonitor() }
+      }
+    } else { process.openProcess() }
+  }
+
+  var body: some View {
+    let app = process.regularApp
+    let name = tab ?? app?.localizedName ?? process.name
+    let grouped = !process.members.isEmpty
+    HStack(spacing: 4) {
+      Button(action: open) {
+        HStack(spacing: 8) {
+          if let icon = app?.icon {
+            Image(nsImage: icon).resizable().interpolation(.high).frame(width: 24, height: 24)
+          } else { WBadge(icon: "cpu-bold", size: 24) }
+          VStack(alignment: .leading, spacing: 1) {
+            Text(name).font(DS.Typo.bodyStrong).lineLimit(1).truncationMode(.middle)
+            if detail { Text(verbatim: "PID \(process.pid)").wNote().wDigits() }
+          }
+          Spacer(minLength: 0)
+          WBar(value: process.value(for: metric) / top).frame(width: metric == .network ? 30 : 42)
+            .opacity(metric == .network && process.traffic.total == 0 ? 0 : 1)
+          if metric == .network {
+            VStack(alignment: .trailing, spacing: 1) {
+              Text("↓ " + WLoadList.speed(process.traffic.down)).font(DS.Typo.labelStrong)
+              Text("↑ " + WLoadList.speed(process.traffic.up)).font(DS.Typo.meta).foregroundStyle(DS.Ink.secondary)
+            }
+            .wDigits().fixedSize()
+          } else {
+            WSlot(text: metric == .memory ? WLoadList.size(process.mem) : WFmt.num(process.cpu, digits: process.cpu >= 10 ? 0 : 1) + " %",
+                  sample: metric == .memory ? WLoadList.size(88.8 * 1_073_741_824) : "00,0 %")
+              .font(DS.Typo.labelStrong).wDigits()
+          }
+          Solar(process.pid == -1 ? "alt-arrow-right-linear" : "arrow-right-up-linear", size: 14, color: DS.Ink.secondary)
+        }
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity, minHeight: WLoadList.rowHeight, maxHeight: WLoadList.rowHeight)
+      }
+      .buttonStyle(LoadButtonStyle(radius: DS.Radius.control))
+      .help(process.pid > 0 ? "\(name) · PID \(process.pid)" : L("Показать процессы"))
+      if grouped && process.pid > 0 {
+        Button(action: expand) {
+          HStack(spacing: 2) {
+            Text("\(process.members.count)").font(DS.Typo.labelStrong).wDigits()
+            Solar("alt-arrow-right-linear", size: 14).opacity(0.65)
+          }.frame(width: 52, height: WLoadList.rowHeight)
+        }
+        .buttonStyle(LoadButtonStyle(radius: DS.Radius.control))
+        .accessibilityLabel(L("Показать процессы"))
+        .islandTip(L("Показать процессы"))
+      }
+    }
+    .contextMenu {
+      if grouped { Button(L("Показать процессы"), action: expand) }
+      if process.pid > 0 {
+        Text(verbatim: "PID \(process.pid)")
+        if let url = process.fileURL {
+          Button(L("Показать в Finder")) {
+            model.collapse()
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+          }
+        }
+        Button(L("Открыть в Мониторинге системы")) { model.collapse(); process.showInMonitor() }
+        if let app, app != .current, app.bundleIdentifier != "com.apple.finder" {
+          Divider()
+          Button(L("Завершить…"), role: .destructive) { model.collapse(); process.confirmQuit() }
+        }
+      }
     }
   }
 }

@@ -98,15 +98,19 @@ struct WValue: View {
   }
 }
 
-/// A fixed-width slot for the longest value: digits change while the neighbours stay put.
+/// Short values keep a stable width. Wider numbers expand the slot.
 struct WSlot: View {
   let text: String
-  /// A sample of the widest string ("00 %", "000"): the width is computed from it.
+  /// The sample sets the minimum width, e.g. two digits for typical percentages.
   let sample: String
   var alignment: Alignment = .trailing
   var body: some View {
-    Text(sample).lineLimit(1).fixedSize().hidden()
-      .overlay(alignment: alignment) { Text(text).lineLimit(1).fixedSize() }
+    ZStack(alignment: alignment) {
+      Text(sample).hidden().accessibilityHidden(true)
+      Text(text)
+    }
+    .lineLimit(1)
+    .fixedSize()
   }
 }
 
@@ -452,6 +456,33 @@ private struct WeatherTile: View {
 
 // MARK: Mac load
 
+/// The label, first digit and bar share a leading edge at every value.
+struct LoadMetricColumn: View {
+  let label: String
+  let value: String
+  let unit: String
+  let bar: Double
+  var note: String? = nil
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      HStack(spacing: 0) {
+        Text(label).wLabel()
+        Spacer(minLength: 2)
+        if let note { Text(note).wNote().wDigits().minimumScaleFactor(0.8) }
+      }
+      .frame(height: 13)
+      HStack(alignment: .firstTextBaseline, spacing: 3) {
+        Text(value).font(DS.Typo.headline).wDigits().lineLimit(1)
+        Text(unit).font(.system(size: 11, weight: .semibold)).foregroundStyle(DS.Ink.secondary).lineLimit(1).fixedSize()
+      }
+      .frame(height: 21).padding(.top, 2)
+      WBar(value: bar).padding(.top, 5)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
 private struct LoadTile: View {
   let full: Bool
 
@@ -464,9 +495,9 @@ private struct LoadTile: View {
       WHead(title: L("Нагрузка Mac")) { WBadge(icon: "cpu-bold") }
       if full {
         HStack(alignment: .top, spacing: 14) {
-          column(L("ЦП"), cpu, "00", "%", s.cpu)
-          column(L("Память"), mem, "00", "%", s.mem)
-          column(L("Сеть"), net, "0,0", unit, s.netBar, note: "↑ " + upv)
+          LoadMetricColumn(label: L("ЦП"), value: cpu, unit: "%", bar: s.cpu)
+          LoadMetricColumn(label: L("Память"), value: mem, unit: "%", bar: s.mem)
+          LoadMetricColumn(label: L("Сеть"), value: net, unit: unit, bar: s.netBar, note: "↑ " + upv)
         }
         .padding(.top, 8)
       } else {
@@ -478,25 +509,6 @@ private struct LoadTile: View {
         .padding(.top, 10)
       }
     }
-  }
-
-  /// The number sits in a slot sized for the sample (two digits for percentages, "9.8" for network): the unit and bar don't move as digits change.
-  private func column(_ label: String, _ value: String, _ sample: String, _ unit: String, _ bar: Double, note: String? = nil) -> some View {
-    VStack(alignment: .leading, spacing: 0) {
-      HStack(spacing: 0) {
-        Text(label).wLabel()
-        Spacer(minLength: 2)
-        if let note { Text(note).wNote().wDigits() }
-      }
-      .frame(height: 13)
-      HStack(alignment: .firstTextBaseline, spacing: 3) {
-        WSlot(text: value, sample: sample).font(DS.Typo.headline).wDigits()
-        Text(unit).font(.system(size: 11, weight: .semibold)).foregroundStyle(DS.Ink.secondary).lineLimit(1).fixedSize()
-      }
-      .frame(height: 21).padding(.top, 2)
-      WBar(value: bar).padding(.top, 5)
-    }
-    .frame(maxWidth: .infinity, alignment: .leading)
   }
 
   private func row(_ label: String, _ value: String, _ bar: Double) -> some View {

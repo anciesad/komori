@@ -437,43 +437,60 @@ struct TitleFX: ViewModifier {
   }
 }
 
+/// Shared navigation title for the island header and nested widget pages.
+struct PageTitleButton: View {
+  let title: String
+  var extra: String? = nil
+  var back = true
+  let action: () -> Void
+  @State private var hover = false
+
+  var body: some View {
+    let highlighted = back && (hover || WidgetStore.shared.debugHover)
+    Button {
+      if back { action() }
+    } label: {
+      HStack(spacing: 4) {
+        if back {
+          Solar("alt-arrow-left-linear", size: 14)
+            .opacity(highlighted ? T.headIconHover : T.headIconDim)
+            .accessibilityHidden(true)
+        }
+        Text(title).foregroundStyle(.white).lineLimit(1)
+        if let extra {
+          Text(extra)
+            .foregroundStyle(.white.opacity(0.55))
+            .contentTransition(.numericText())
+            .transition(.opacity)
+        }
+      }
+      .font(.system(size: 12, weight: .semibold).monospacedDigit())
+      .padding(.leading, 4).padding(.trailing, 7)
+      .frame(height: 24)
+      .background(RoundedRectangle(cornerRadius: DS.Radius.small, style: .continuous)
+        .fill(DS.Fill.plateHover).opacity(highlighted ? 1 : 0))
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(PressStyle(scale: 0.94))
+    .onHover { h in withAnimation(DS.Motion.hover(entering: h)) { hover = h } }
+    .allowsHitTesting(back)
+    .accessibilityHint(back ? L("Назад") : "")
+  }
+}
+
 struct PageTitle: View {
   @Bindable var model: IslandModel
   @State private var prevIndex: CGFloat = 0
-  @State private var backHover = false
   /// Title in white, extra text in grey, no dot: "Shelf 66" (Alex, Dec 17).
   var body: some View {
     let (title, extra) = parts
     // Widgets: in the gallery, settings and details the title is a "back" button.
     let back = model.page == .widgets && WidgetStore.shared.canGoBack
-    let backHover = backHover || WidgetStore.shared.debugHover
     let dir = CGFloat(Page.tabs.firstIndex(of: model.page) ?? 0) >= prevIndex ? 1.0 : -1.0
     // On tab change the title fades in from transparency in place, without moving (Alex, Dec 17).
     ZStack(alignment: .leading) {
-      Button {
-        guard back else { return }
-        model.widgetsBack()
-      } label: {
-        HStack(spacing: 4) {
-          if back { Solar("alt-arrow-left-linear", size: 14).opacity(backHover ? T.headIconHover : T.headIconDim) }
-          Text(title).foregroundStyle(.white).lineLimit(1)
-          if let extra {
-            Text(extra)
-              .foregroundStyle(.white.opacity(0.55))
-              .contentTransition(.numericText())
-              .transition(.opacity)
-          }
-        }
-        // "Back" under the pointer: the same white 7% r7 plate as the header buttons; the text doesn't move.
-        .padding(.leading, 4).padding(.trailing, 7)
-        .frame(height: 24)
-        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(DS.Fill.plateHover).opacity(back && backHover ? 1 : 0))
-        .contentShape(Rectangle())
-      }
-      .buttonStyle(PressStyle(scale: 0.94))
+      PageTitleButton(title: title, extra: extra, back: back, action: model.widgetsBack)
       .padding(.leading, -4).padding(.trailing, -7)
-      .onHover { h in withAnimation(DS.Motion.hover(entering: h)) { self.backHover = h && back } }
-      .allowsHitTesting(back)
       .id(model.page == .widgets ? "w-" + title : "p-\(model.page.rawValue)")
       .transition(.asymmetric(
         insertion: .modifier(active: TitleFX(on: false, dy: 5 * dir), identity: TitleFX(on: true, dy: 0))
@@ -481,7 +498,6 @@ struct PageTitle: View {
         removal: .modifier(active: TitleFX(on: false, dy: -5 * dir), identity: TitleFX(on: true, dy: 0))
           .animation(DS.Motion.hover)))
     }
-    .font(.system(size: 12, weight: .semibold).monospacedDigit())
     .animation(T.spring(T.page), value: extra)
     .animation(DS.Motion.state, value: model.page)
     .onChange(of: model.page) { o, _ in prevIndex = CGFloat(Page.tabs.firstIndex(of: o) ?? 0) }

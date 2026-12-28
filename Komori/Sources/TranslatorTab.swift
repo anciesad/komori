@@ -22,13 +22,14 @@ final class TabTranslator {
   var dictHint: DictSetup.Hint?
   var state: State = .idle
   /// The selected source language; nil = Auto.
-  var fromChoice: Locale.Language? { didSet { remember(fromChoice); run() } }
+  var fromChoice: Locale.Language? { didSet { remember(fromChoice); if !swapping { run() } } }
+  @ObservationIgnored private var swapping = false
   var detected: Locale.Language?
   var to: Locale.Language { didSet { if settling { return }; UserDefaults.standard.set(to.minimalIdentifier, forKey: "translator.to"); remember(to); run() } }
   /// Replacing a target the system doesn't have: not the user's choice, so it isn't saved.
   @ObservationIgnored private var settling = false
-  /// The actual target: if the source matched the target, another language.
-  var actualTo: Locale.Language?
+  /// Derive the visible target from the current pair, even with an empty input field.
+  var actualTo: Locale.Language { source.map { target(for: $0) } ?? to }
   var all: [Locale.Language] = []
   /// Languages with an installed pack (for the download icon in the menu).
   var installed: Set<String> = []
@@ -40,7 +41,7 @@ final class TabTranslator {
   @ObservationIgnored private var task: Task<Void, Never>?
   @ObservationIgnored private let speech = AVSpeechSynthesizer()
 
-  var source: Locale.Language? { fromChoice ?? detected }
+  var source: Locale.Language? { fromChoice ?? (isEmpty ? nil : detected) }
   var isEmpty: Bool { input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
   private init() {
@@ -138,8 +139,7 @@ final class TabTranslator {
     guard !text.isEmpty else { output = ""; senses = []; dictHint = nil; state = .idle; detected = nil; return }
     if fromChoice == nil { detected = LangDetect.detect(text, supported: all) }
     guard let src = source else { state = .failed(L("Не понял язык")); return }
-    let target = target(for: src)
-    actualTo = target
+    let target = actualTo
     state = .working
     timeout = Task { @MainActor [weak self] in
       do { try await Task.sleep(for: .seconds(20)) } catch { return }
@@ -181,19 +181,17 @@ final class TabTranslator {
   /// Swap languages: the translation moves into the input field and gets translated back.
   func swap() {
     guard let src = source else { return }
-    let newFrom = actualTo ?? to
-    let text = output
+    let newFrom = actualTo
+    let text = state == .done && translated == input ? output : ""
     swapTurns += 1
-    task?.cancel()
+    if !text.isEmpty { input = text }
     debounce?.cancel()
+    output = ""
+    swapping = true
     fromChoice = newFrom
+    swapping = false
+    // The target observer saves the selection and starts the only translation.
     to = src
-    if !text.isEmpty {
-      input = text
-      debounce?.cancel()
-      output = ""
-    }
-    run()
   }
 
   private var isWord: Bool {
@@ -207,7 +205,8 @@ final class TabTranslator {
 
   /// Back on the tab (dictionaries may have been reordered): check the chips again.
   func recheckSenses() {
-    guard state == .done, isWord, let src = source, let t = actualTo else { return }
+    guard state == .done, isWord, let src = source else { return }
+    let t = actualTo
     let s = WordSenses.lookup(input.trimmingCharacters(in: .whitespacesAndNewlines), target: t, main: output)
     withAnimation(T.spring(T.contentIn)) {
       senses = s
@@ -247,14 +246,14 @@ final class TabTranslator {
     guard !output.isEmpty else { return }
     if speech.isSpeaking { speech.stopSpeaking(at: .immediate); return }
     let u = AVSpeechUtterance(string: output)
-    u.voice = AVSpeechSynthesisVoice(language: (actualTo ?? to).minimalIdentifier)
+    u.voice = AVSpeechSynthesisVoice(language: actualTo.minimalIdentifier)
     speech.speak(u)
   }
 
   func download(close: @escaping () -> Void) {
     guard case .needsPack = state, let src = source else { return }
     close()
-    PackWindow.shared.show(TranslationSession.Configuration(source: src, target: actualTo ?? to)) { [weak self] ok in
+    PackWindow.shared.show(TranslationSession.Configuration(source: src, target: actualTo)) { [weak self] ok in
       komoriLog("translate tab: pack \(ok ? "downloaded" : "not downloaded")")
       guard ok, let self else { return }
       Task { @MainActor in await self.refreshInstalled(); self.run() }
@@ -265,7 +264,7 @@ final class TabTranslator {
 
   func menu(forSource: Bool) -> NSMenu {
     let menu = NSMenu()
-    let current = forSource ? fromChoice : to
+    let current = forSource ? fromChoice : actualTo
     if forSource {
       let auto = item(L("Авто"), id: "auto", on: fromChoice == nil, forSource: true)
       menu.addItem(auto)
@@ -360,7 +359,7 @@ struct TranslatorTab: View {
   private var fromCard: some View {
     TrCard(fill: 0.06, bottom: 12) {
       HStack {
-        Text(L("Откуда")).font(DS.Typo.label).foregroundStyle(DS.Ink.tertiary)
+        Text(L("Язык оригинала")).font(DS.Typo.label).foregroundStyle(DS.Ink.tertiary)
         Spacer()
         LangChip(lang: tr.fromChoice, auto: tr.fromChoice == nil) { tr.menu(forSource: true) }
       }
@@ -395,9 +394,9 @@ struct TranslatorTab: View {
   private var toCard: some View {
     TrCard(fill: 0.09, bottom: T.rInner) {
       HStack {
-        Text(L("Куда")).font(DS.Typo.label).foregroundStyle(DS.Ink.tertiary)
+        Text(L("Язык перевода")).font(DS.Typo.label).foregroundStyle(DS.Ink.tertiary)
         Spacer()
-        LangChip(lang: tr.actualTo ?? tr.to, auto: false) { tr.menu(forSource: false) }
+        LangChip(lang: tr.actualTo, auto: false) { tr.menu(forSource: false) }
       }
       switch tr.state {
       case .needsPack(let l):
@@ -470,7 +469,7 @@ struct TranslatorTab: View {
 
   private var swapButton: some View {
     Button {
-      withAnimation(T.spring(T.page)) { tr.swap() }
+      tr.swap()
       focused = true
     } label: {
       Solar("transfer-vertical-linear", size: 16).opacity(swapHover ? 1 : 0.9)
@@ -532,7 +531,9 @@ private struct LangChip: View {
         }
         Text(auto ? L("Авто") : lang.map(TabTranslator.name) ?? "").font(DS.Typo.labelStrong).foregroundStyle(.white.opacity(0.9))
           .lineLimit(1)
-        Solar("alt-arrow-down-linear", size: 14).opacity(0.55)
+          .contentTransition(.identity)
+          .clipped()
+        Solar("alt-arrow-down-linear", size: 14).opacity(0.55).fixedSize()
       }
       .padding(.leading, auto ? 10 : 4)
       .padding(.trailing, 8)
@@ -541,6 +542,8 @@ private struct LangChip: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(PressStyle(scale: 0.95))
+    // Change the label and its width together, even when the parent card animates.
+    .animation(nil, value: lang)
     .onHover { h in withAnimation(DS.Motion.hover) { hover = h } }
   }
 }

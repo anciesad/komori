@@ -193,7 +193,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "remove": if w.items.indices.contains(n) { w.remove(w.items[n].id) }
         case "undo": w.undoRemove()
         case "chip": if w.strip.indices.contains(n) { island.model.openWidget(w.strip[n]) }
-        case "sort": if a.count > 1 { w.loadSort = a[1] }
+        case "sort": if a.count > 1 { w.loadSort = a[1] == "cpu" ? .cpu : a[1] == "net" ? .network : .memory }
         case "picker":
           // w picker city|shortcut|zone|coin|currency [slot]
           switch a.count > 1 ? a[1] : "city" {

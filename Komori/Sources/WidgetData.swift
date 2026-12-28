@@ -541,15 +541,9 @@ final class SystemLoad {
   private(set) var up: Double = 0
   /// What's loading the Mac: apps together with their helper processes. Memory as in Activity Monitor,
   /// CPU as a share of all cores, like the tile.
-  struct Proc: Identifiable, Equatable {
-    var name: String
-    /// The app's main process: its icon is used.
-    var pid: Int32
-    var mem: Double
-    var cpu: Double
-    var id: String { name }
-  }
+  typealias Proc = LoadProcess
   private(set) var procs: [Proc] = []
+  private(set) var processReadFailed = false
   @ObservationIgnored private var topBusy = false
 
   var mem: Double { memTotal > 0 ? memUsed / memTotal : 0 }
@@ -633,11 +627,33 @@ final class SystemLoad {
     if WidgetStore.shared.detailItem?.kind == .load, ticks % 4 == 0 { refreshTop() }
   }
 
-  /// "Google Chrome Helper (Renderer)" → "Google Chrome": helpers count together with the app.
-  static func app(_ comm: String) -> String {
-    if comm.hasPrefix("com.apple.WebKit") { return "WebKit" }
-    if let r = comm.range(of: " Helper") { return String(comm[..<r.lowerBound]) }
-    return comm
+  /// A bounded, non-resolving snapshot with no connection addresses or packet contents.
+  static func networkSample() async -> NetworkSample? {
+    await Task.detached(priority: .utility) {
+      let process = Process(), pipe = Pipe()
+      process.executableURL = URL(fileURLWithPath: "/usr/bin/nettop")
+      process.arguments = ["-P", "-n", "-L", "1", "-J", "bytes_in,bytes_out"]
+      process.environment = ["LC_ALL": "C"]
+      process.standardOutput = pipe
+      process.standardError = FileHandle.nullDevice
+      do { try process.run() } catch { return nil }
+      let timeout = DispatchWorkItem { if process.isRunning { process.terminate() } }
+      DispatchQueue.global().asyncAfter(deadline: .now() + 3, execute: timeout)
+      defer { timeout.cancel() }
+      let bytes = pipe.fileHandleForReading.readDataToEndOfFile()
+      process.waitUntilExit()
+      guard process.terminationStatus == 0 else { return nil }
+      return NetworkSample(csv: String(decoding: bytes, as: UTF8.self),
+                           time: ProcessInfo.processInfo.systemUptime, startTime: Self.startTime)
+    }.value
+  }
+
+  static func startTime(_ pid: Int32) -> UInt64 {
+    guard pid > 0 else { return 0 }
+    var info = proc_bsdinfo()
+    let size = Int32(MemoryLayout.size(ofValue: info))
+    guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return 0 }
+    return info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec
   }
 
   /// Process memory as in Activity Monitor (phys_footprint); other users' processes don't expose it, then nil.
@@ -652,9 +668,19 @@ final class SystemLoad {
   func refreshTop() {
     guard !topBusy else { return }
     topBusy = true
+    let apps = Set(NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.map(\.processIdentifier))
     DispatchQueue.global(qos: .utility).async {
-      var list: [Proc] = []
-      defer { DispatchQueue.main.async { self.topBusy = false } }
+      var result: [Proc] = []
+      defer {
+        let snapshot = result
+        DispatchQueue.main.async {
+          self.topBusy = false
+          withAnimation(WidgetStore.roll) {
+            self.processReadFailed = snapshot.isEmpty
+            self.procs = snapshot
+          }
+        }
+      }
       let p = Process()
       p.executableURL = URL(fileURLWithPath: "/bin/ps")
       p.arguments = ["-Aceo", "pid=,ppid=,pcpu=,rss=,comm="]
@@ -665,31 +691,17 @@ final class SystemLoad {
       guard (try? p.run()) != nil else { return }
       let d = pipe.fileHandleForReading.readDataToEndOfFile()
       p.waitUntilExit()
+      guard p.terminationStatus == 0 else { return }
       // ps counts against one core; convert to a share of the whole CPU, like the tile.
       let cores = Double(ProcessInfo.processInfo.activeProcessorCount)
-      struct Row { var pid: Int32; var ppid: Int32; var cpu: Double; var rss: Double; var comm: String }
-      var rows: [Int32: Row] = [:]
+      var rows: [Int32: Proc] = [:]
       for line in String(decoding: d, as: UTF8.self).split(separator: "\n") {
         let f = line.split(separator: " ", maxSplits: 4, omittingEmptySubsequences: true)
         guard f.count == 5, let pid = Int32(f[0]), let ppid = Int32(f[1]), let cpu = Double(f[2]), let rss = Double(f[3]) else { continue }
-        rows[pid] = Row(pid: pid, ppid: ppid, cpu: cpu, rss: rss, comm: String(f[4]).trimmingCharacters(in: .whitespaces))
+        rows[pid] = Proc(pid: pid, parent: ppid, name: String(f[4]).trimmingCharacters(in: .whitespaces),
+                         started: Self.startTime(pid), mem: Self.footprint(pid) ?? rss * 1024, cpu: cpu / cores)
       }
-      // Child processes count together with the app that launched them (browser tabs, helpers):
-      // walk up the parents to the process launched by the system.
-      var sum: [String: (pid: Int32, mem: Double, cpu: Double)] = [:]
-      for r in rows.values {
-        var root = r
-        var depth = 0
-        while root.ppid > 1, let up = rows[root.ppid], depth < 24 { root = up; depth += 1 }
-        let name = Self.app(root.comm)
-        var s = sum[name] ?? (root.pid, 0, 0)
-        s.mem += Self.footprint(r.pid) ?? r.rss * 1024
-        s.cpu += r.cpu / cores
-        sum[name] = s
-      }
-      list = sum.map { Proc(name: $0.key, pid: $0.value.pid, mem: $0.value.mem, cpu: $0.value.cpu) }
-      let out = list
-      DispatchQueue.main.async { withAnimation(WidgetStore.roll) { self.procs = out } }
+      result = Proc.groups(rows, apps: apps)
     }
   }
 }

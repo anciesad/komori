@@ -178,8 +178,12 @@ final class WidgetStore {
   private(set) var detail: UUID?
   /// Chart period on the crypto details page.
   var period = "day"
-  /// Load details: what the app list is sorted by, "mem" or "cpu".
-  var loadSort = "mem"
+  var loadSort: LoadProcess.Metric = .memory
+  var loadGroupID: String?
+  var loadGroup: SystemLoad.Proc? {
+    guard let loadGroupID else { return nil }
+    return SystemLoad.shared.procs.first { $0.id == loadGroupID }
+  }
   @ObservationIgnored private(set) var detailFromPlayer = false
   private(set) var removed: Removed?
   /// A tile that was just saved: outlined for a second.
@@ -283,6 +287,7 @@ final class WidgetStore {
   }
 
   func reset() {
+    loadGroupID = nil
     mode = .view; draft = nil; picker = nil; detail = nil; drag = nil
     onLayout?()
   }
@@ -376,7 +381,12 @@ final class WidgetStore {
     case .picker: changed { mode = .settings; picker = nil }
     case .settings: changed { mode = draftNew ? .gallery : settingsFrom; draft = nil }
     case .gallery: changed { mode = galleryFrom }
-    case .detail: changed { mode = .view; detail = nil }
+    case .detail:
+      if detailItem?.kind == .load, loadGroup != nil {
+        withAnimation(DS.Motion.state) { loadGroupID = nil }
+      } else {
+        changed { mode = .view; detail = nil; loadGroupID = nil }
+      }
     case .edit: done()
     case .view: break
     }
@@ -385,6 +395,7 @@ final class WidgetStore {
   /// fromPlayer: came from a player chip, so "back" returns to the player, not to the tiles.
   func openDetail(_ id: UUID, fromPlayer: Bool = false) {
     guard let c = items.first(where: { $0.id == id }), [.crypto, .weather, .load].contains(c.kind) else { return }
+    loadGroupID = nil
     detailFromPlayer = fromPlayer
     changed { period = "day"; detail = id; draft = nil; picker = nil; mode = .detail }
     if c.kind == .load { SystemLoad.shared.refreshTop() }
@@ -754,7 +765,14 @@ enum WFmt {
   /// Network speed: "4.2" + "MB/s" (small values in KB/s).
   static func speed(_ bytes: Double, like: Double? = nil) -> (String, String) {
     // like: show in the same units as the neighbouring value ("↓ 4.2 ↑ 0.3 MB/s").
-    // At most three characters so the number fits its slot: "0.4", "9.8", "12", "240".
+    if let like, like < 100_000, bytes >= 999_500 {
+      let (number, unit) = speed(bytes)
+      return (number + " " + unit, unit)
+    }
+    if bytes > 0, bytes < 50_000, (like ?? bytes) >= 100_000 {
+      return ("<" + num(0.1, digits: 1), L("МБ/с"))
+    }
+    if bytes > 0, bytes < 500 { return ("<1", L("КБ/с")) }
     if (like ?? bytes) >= 100_000 { return (num(bytes / 1_000_000, digits: bytes >= 9_950_000 ? 0 : 1), L("МБ/с")) }
     return (num(bytes / 1000, digits: 0), L("КБ/с"))
   }

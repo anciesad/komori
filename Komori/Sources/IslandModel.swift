@@ -659,7 +659,7 @@ final class IslandModel {
   /// "Back" on the widgets tab; from details opened by a player chip, back to the player.
   func widgetsBack() {
     let w = WidgetStore.shared
-    let home = w.mode == .detail && w.detailFromPlayer
+    let home = w.mode == .detail && w.detailFromPlayer && w.loadGroup == nil
     holdOpen()
     w.back()
     if home { setPage(.music) }
