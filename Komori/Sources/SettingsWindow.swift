@@ -10,18 +10,43 @@ import SwiftUI
   var section: SettingsView.Section? = .general
 }
 
-final class SettingsWindow {
+final class SettingsWindow: NSObject, NSWindowDelegate {
   static let shared = SettingsWindow()
   private var window: NSWindow?
   private let nav = SettingsNav()
+  private let resumeKey = "settings.permissionSection"
+
+  // macOS can quit and reopen Komori when the user grants screen recording.
+  // A prompt from the island alone must never open a settings window.
+  func permissionWillPrompt() {
+    guard window?.isVisible == true, window?.isMiniaturized == false else { return }
+    UserDefaults.standard.set((nav.section ?? .general).rawValue, forKey: resumeKey)
+  }
+
+  func restoreAfterPermissionChange() {
+    let defaults = UserDefaults.standard
+    guard let value = defaults.string(forKey: resumeKey) else { return }
+    defaults.removeObject(forKey: resumeKey)
+    guard let section = SettingsView.Section(rawValue: value) else { return }
+    show(section)
+  }
+
+  // AppKit sends windowWillClose even during Quit & Reopen. Only a close
+  // initiated by the user (close button or Command-W) should cancel restoration.
+  func windowShouldClose(_ sender: NSWindow) -> Bool {
+    UserDefaults.standard.removeObject(forKey: resumeKey)
+    return true
+  }
 
   /// Language change: the sidebar and the forms follow by themselves; the window title is AppKit's.
   func relabel() {
     window?.title = L((nav.section ?? .general).rawValue)
+    if UserDefaults.standard.string(forKey: resumeKey) != nil { permissionWillPrompt() }
   }
 
-  func show(_ section: SettingsView.Section = .general) {
-    nav.section = section
+  func show(_ section: SettingsView.Section? = nil) {
+    if let section { nav.section = section }
+    else if window?.isVisible != true { nav.section = .general }
     if window == nil {
       let host = NSHostingController(rootView: SettingsRoot(nav: nav))
       let w = NSWindow(contentViewController: host)
@@ -33,6 +58,8 @@ final class SettingsWindow {
       w.setContentSize(NSSize(width: 880, height: min(740, vis - 60)))
       w.contentMinSize = NSSize(width: 760, height: 460)
       w.isReleasedWhenClosed = false
+      w.hidesOnDeactivate = false
+      w.delegate = self
       // The window follows the user to the Space (or full-screen app) they are on. Without it the window stayed on the
       // Space where it was first opened, and "Settings…" from another Space seemed to do nothing (Alex, Dec 21).
       w.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
@@ -519,14 +546,19 @@ struct SettingsView: View {
             Spacer()
             // Three states: allowed; never asked (the button shows the macOS prompt);
             // refused (macOS won't ask again, the button opens System Settings on the right page).
-            switch perms.state(k) {
-            case .granted:
-              Label(L("Разрешено"), systemImage: "checkmark.circle.fill").foregroundStyle(.secondary)
-            case .notAsked:
-              Button(L("Разрешить")) { perms.request(k) }
-            case .denied:
-              Text(L("Отказано")).foregroundStyle(.secondary)
+            if perms.isRequesting(k) {
+              ProgressView().controlSize(.small)
               Button(L("Открыть Настройки")) { perms.openSettings(k) }
+            } else {
+              switch perms.state(k) {
+              case .granted:
+                Label(L("Разрешено"), systemImage: "checkmark.circle.fill").foregroundStyle(.secondary)
+              case .notAsked:
+                Button(L("Разрешить")) { perms.request(k) }
+              case .denied:
+                Text(L("Отказано")).foregroundStyle(.secondary)
+                Button(L("Открыть Настройки")) { perms.openSettings(k) }
+              }
             }
           }
         }
@@ -926,8 +958,9 @@ private struct BrowserAccessRows: View {
           }
         }
         Spacer()
-        if permissions.requesting.contains(browser) {
+        if permissions.isRequesting(.browser, browser: browser) {
           ProgressView().controlSize(.small)
+          Button(L("Открыть Настройки")) { permissions.openSettings(.browser) }
         } else if permissions.browserStates[browser] == .granted {
           Label(L("Разрешено"), systemImage: "checkmark.circle.fill").foregroundStyle(.secondary)
         } else {

@@ -335,10 +335,11 @@ final class Permissions: NSObject, CBCentralManagerDelegate {
   /// Kept for the views that only need yes or no.
   var granted: [Kind: Bool] { states.mapValues { $0 == .granted } }
   @ObservationIgnored private var bt: CBCentralManager?
-  /// The screen-recording request came back (it has been seen to hang).
-  @ObservationIgnored private var screenAnswered = false
+  /// Ignore a late reply after the system settings fallback has taken over.
+  @ObservationIgnored private var screenRequest: UUID?
   @ObservationIgnored private var timer: Timer?
-  @ObservationIgnored private let queue = DispatchQueue(label: "komori.permissions", qos: .userInitiated)
+  @ObservationIgnored private let queue = DispatchQueue(label: "komori.permissions", qos: .userInitiated, attributes: .concurrent)
+  @ObservationIgnored private var probes: [String: UUID] = [:]
 
   override init() {
     super.init()
@@ -419,8 +420,9 @@ final class Permissions: NSObject, CBCentralManagerDelegate {
       }
       return ok ? .granted : .denied
     case .screen:
-      let s = Self.preflight("kTCCServiceScreenCapture") ?? (CGPreflightScreenCaptureAccess() ? .granted : .notAsked)
-      return s == .notAsked && Self.asked(k) ? .denied : s
+      if let s = Self.preflight("kTCCServiceScreenCapture"), s != .notAsked { return s }
+      if CGPreflightScreenCaptureAccess() { return .granted }
+      return Self.asked(k) ? .denied : .notAsked
     default: return quick(k)
     }
   }
@@ -438,33 +440,55 @@ final class Permissions: NSObject, CBCentralManagerDelegate {
   }
 
   private(set) var browserStates: [MediaBrowser: State] = [:]
-  private(set) var requesting: Set<MediaBrowser> = []
+  private var requesting: Set<String> = []
+
+  func isRequesting(_ k: Kind, browser: MediaBrowser? = nil) -> Bool {
+    guard let id = browser?.id ?? k.target else { return false }
+    return requesting.contains(id)
+  }
 
   func requestBrowser(_ browser: MediaBrowser) {
     if browserStates[browser] == .denied { openSettings(.browser); return }
-    guard !requesting.contains(browser) else { return }
+    guard !requesting.contains(browser.id) else { openSettings(.browser); return }
     Self.markAsked(.browser)
     willPrompt?()
     requestAutomation(.browser, browser: browser)
   }
 
   private func requestAutomation(_ k: Kind, browser: MediaBrowser? = nil) {
-    guard let id = browser?.id ?? k.target, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return }
+    guard let id = browser?.id ?? k.target,
+          let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id),
+          requesting.insert(id).inserted else { openSettings(k); return }
+    probes[id] = nil
     let target = MediaBrowser(rawValue: id)
-    if let target { requesting.insert(target) }
     let config = NSWorkspace.OpenConfiguration()
     config.activates = false
     NSWorkspace.shared.openApplication(at: url, configuration: config) { app, _ in
       DispatchQueue.global(qos: .userInitiated).async {
         let answer = app == nil ? nil : Self.automation(id, prompt: true)
         DispatchQueue.main.async {
-          if let target {
-            self.requesting.remove(target)
-            self.browserStates[target] = answer ?? .notAsked
-          }
+          self.requesting.remove(id)
+          if let target { self.browserStates[target] = answer ?? .denied }
           if id == k.target { self.states[k] = answer ?? .denied }
           self.refresh()
         }
+      }
+    }
+  }
+
+  // Apple Events can block indefinitely for a single target. Publish each result
+  // independently, with at most one outstanding poll per target. A user request
+  // invalidates an earlier poll so it cannot overwrite the answer to the prompt.
+  func probe(_ key: String, read: @escaping () -> State?, publish: @escaping (State) -> Void) {
+    guard probes[key] == nil, !requesting.contains(key) else { return }
+    let token = UUID()
+    probes[key] = token
+    queue.async {
+      let result = read()
+      DispatchQueue.main.async {
+        guard self.probes[key] == token else { return }
+        self.probes[key] = nil
+        if let result { publish(result) }
       }
     }
   }
@@ -474,23 +498,22 @@ final class Permissions: NSObject, CBCentralManagerDelegate {
       let s = quick(k)
       if states[k] != s { states[k] = s }
     }
-    queue.async { [self] in
-      let f = slow(.folders), sc = slow(.screen)
-      let browsers = MediaBrowser.installed.compactMap { browser -> (MediaBrowser, State)? in
-        Self.automation(browser.id, prompt: false).map { (browser, $0) }
+    for k in [Kind.folders, .screen] {
+      if k == .screen && screenRequest != nil { continue }
+      probe(Self.askedKey(k), read: { self.slow(k) }) { state in
+        if self.states[k] != state { self.states[k] = state }
       }
-      let checks = Kind.onboarding.compactMap { k -> (Kind, State)? in
-        guard k != .browser, let id = k.target, let state = Self.automation(id, prompt: false) else { return nil }
-        return (k, state)
+    }
+    for browser in MediaBrowser.installed {
+      probe(browser.id, read: { Self.automation(browser.id, prompt: false) }) { state in
+        if self.browserStates[browser] != state { self.browserStates[browser] = state }
+        if browser == MediaBrowser.preferred && self.states[.browser] != state { self.states[.browser] = state }
       }
-      DispatchQueue.main.async {
-        for (browser, state) in browsers where !self.requesting.contains(browser) {
-          if self.browserStates[browser] != state { self.browserStates[browser] = state }
-          if browser == MediaBrowser.preferred && self.states[.browser] != state { self.states[.browser] = state }
-        }
-        for (k, state) in checks where self.states[k] != state { self.states[k] = state }
-        if self.states[.folders] != f { self.states[.folders] = f }
-        if self.states[.screen] != sc { self.states[.screen] = sc }
+    }
+    for k in Kind.onboarding where k != .browser {
+      guard let id = k.target else { continue }
+      probe(id, read: { Self.automation(id, prompt: false) }) { state in
+        if self.states[k] != state { self.states[k] = state }
       }
     }
   }
@@ -522,13 +545,16 @@ final class Permissions: NSObject, CBCentralManagerDelegate {
   /// The one way to ask, from onboarding, settings and the features themselves:
   /// the system prompt while macOS still shows it, otherwise System Settings on the right page.
   func request(_ k: Kind) {
-    let st = quick(k) == .granted ? State.granted : state(k)
+    var st = quick(k) == .granted ? State.granted : state(k)
+    // An earlier prompt may have been answered while the first poll is still pending.
+    if st == .notAsked && (k == .folders || k == .screen) && Self.asked(k) { st = .denied }
     komoriLog("permissions: \(k) is \(st), \(st == .notAsked ? "asking" : st == .denied ? "opening System Settings" : "nothing to do")")
     switch st {
     case .granted: break
     case .denied:
       openSettings(k)
     case .notAsked:
+      probes[Self.askedKey(k)] = nil
       Self.markAsked(k)
       willPrompt?()
       switch k {
@@ -546,9 +572,6 @@ final class Permissions: NSObject, CBCentralManagerDelegate {
         }
       case .screen:
         registerScreen()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
-          if !self.screenAnswered, self.state(.screen) != .granted { Self.openPrivacy(k.pane) }
-        }
       case .browser, .spotify, .music, .sleep:
         requestAutomation(k)
       case .audio:
@@ -593,17 +616,31 @@ final class Permissions: NSObject, CBCentralManagerDelegate {
   /// Asking for screen recording puts Komori into the list in System Settings (and shows the macOS alert the first time).
   /// On its own thread: this call has been seen to wait on the system forever, and must not hold up anything else.
   private func registerScreen() {
-    screenAnswered = false
+    guard screenRequest == nil else { return }
+    let token = UUID()
+    screenRequest = token
+    DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+      guard self.screenRequest == token else { return }
+      self.screenRequest = nil
+      self.refresh()
+      if self.state(.screen) != .granted { Self.openPrivacy(.screen) }
+    }
     Thread.detachNewThread {
       komoriLog("permissions: asking macOS for screen recording")
       let ok = CGRequestScreenCaptureAccess()
       komoriLog("permissions: screen recording request returned \(ok)")
-      DispatchQueue.main.async { self.screenAnswered = true; self.refresh() }
+      DispatchQueue.main.async {
+        guard self.screenRequest == token else { return }
+        self.screenRequest = nil
+        self.states[.screen] = ok ? .granted : .denied
+        self.refresh()
+      }
     }
   }
 
   // Navigation must not wait for a permission probe or issue a second request.
   func openSettings(_ k: Kind) {
+    if k == .screen { screenRequest = nil }
     willPrompt?()
     Self.openPrivacy(k.pane)
   }

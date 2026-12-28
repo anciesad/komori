@@ -57,6 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     MediaKeys.shared.start()
     // A macOS permission prompt appears right under the notch: onboarding steps aside, an open island closes.
     Permissions.shared.willPrompt = { [weak self] in
+      SettingsWindow.shared.permissionWillPrompt()
       self?.islands.forEach { $0.model.s.onboard != nil ? $0.model.onboardWait() : $0.collapse() }
     }
     AirPodsMonitor.shared.refreshBattery()
@@ -78,6 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       self?.screensChanged()
     }
     setupStatusItem()
+    SettingsWindow.shared.restoreAfterPermissionChange()
     // First launch: the island grows out of the notch by itself.
     if !Prefs.shared.onboarded {
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.notchIsland?.model.startOnboarding(resume: true) }
@@ -289,7 +291,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       case let c where c.hasPrefix("onboard ") && Int(c.dropFirst(8)) != nil: island.model.onboardJump(Int(c.dropFirst(8))!)
       case "settings permissions": SettingsWindow.shared.show(.permissions)
       case "settings shelf": SettingsWindow.shared.show(.shelf)
-      case "settings close": NSApp.windows.first { $0.isVisible && $0.styleMask.contains(.titled) }?.close()
+      case "settings close": NSApp.windows.first { $0.isVisible && $0.styleMask.contains(.titled) }?.performClose(nil)
       case "settings-keys": SettingsWindow.shared.show(.keys)
       case "settings banners": SettingsWindow.shared.show(.banners)
       case "settings timer": SettingsWindow.shared.show(.timer)
