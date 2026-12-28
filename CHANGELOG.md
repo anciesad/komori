@@ -2,7 +2,12 @@
 
 All notable changes to Komori. Versions follow [Semantic Versioning](https://semver.org); the release notes shown in the app's update card live in `docs/release-notes/`.
 
-## [0.1.4] - unreleased
+## [0.1.4] - 2026-12-28
+
+- Control playback in supported browsers including Safari and Chrome, and switch between YouTube and Twitch tabs without installing extensions.
+- Open CPU, memory or network usage to see the busiest apps and their processes, including separate download and upload speeds.
+- Widgets show placeholders while waiting for data. Weather search shows city names without country labels.
+- Swapping languages in the translator keeps both languages distinct.
 
 - The island hides again while a video or an app is full screen. On macOS 27 it could stay visible.
 - The call view leaves when the call ends. It could stay in the island with a microphone on both sides, and a click on the right one muted the microphone.
