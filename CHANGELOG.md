@@ -2,6 +2,11 @@
 
 All notable changes to Komori. Versions follow [Semantic Versioning](https://semver.org); the release notes shown in the app's update card live in `docs/release-notes/`.
 
+## [0.1.5] - 2026-12-28
+
+- Komori reopens Settings on the same page when macOS restarts it after a permission request. Closing the window yourself cancels restoration.
+- Permission checks run independently, so a slow response from one app no longer blocks updates for other permissions. You can open System Settings while waiting for automation access.
+
 ## [0.1.4] - 2026-12-28
 
 - Control playback in supported browsers including Safari and Chrome, and switch between YouTube and Twitch tabs without installing extensions.
