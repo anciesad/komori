@@ -531,7 +531,7 @@ final class WidgetStore {
         if Task.isCancelled { return }
         guard var p = self.picker, p.kind == .city, p.query == q else { return }
         p.loading = false
-        p.rows = found.map { .init(id: "\($0.lat),\($0.lon)", title: $0.name, sub: $0.region, on: false, values: ["city": $0.name, "lat": $0.lat, "lon": $0.lon]) }
+        p.rows = found.map { .init(id: "\($0.lat),\($0.lon)", title: $0.name, sub: "", on: false, values: ["city": $0.name, "lat": $0.lat, "lon": $0.lon]) }
         withAnimation(T.spring(T.page)) { self.picker = p }
         self.onLayout?()
       }

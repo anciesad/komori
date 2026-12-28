@@ -125,7 +125,7 @@ Komori asks only for what a feature needs, when you first use it:
 | Desktop, Downloads | Catching new screenshots and Figma exports for the shelf. |
 | Screen recording | The eyedropper loupe. |
 
-Everything runs on your Mac. Komori has no account, no analytics and no server of its own. Widgets fetch public data straight from open APIs (Coinbase, Binance, Frankfurter, Open-Meteo, LRCLIB, GitHub).
+Everything runs on your Mac. Komori has no account, no analytics and no server of its own. Widgets fetch data directly from services (Coinbase, Binance, Frankfurter, Apple Maps, Open-Meteo, LRCLIB, GitHub).
 
 ## How it works
 
@@ -146,7 +146,7 @@ Full license texts for the bundled libraries and artwork are in [THIRD_PARTY_NOT
 
 - Icons: [Solar Icon Set](https://www.figma.com/community/file/1166831539721848736) by 480 Design, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - Lyrics: [LRCLIB](https://lrclib.net).
-- Weather and air quality: [Open-Meteo](https://open-meteo.com).
+- Weather and air quality: [Open-Meteo](https://open-meteo.com). City search uses Apple Maps with Open-Meteo as a fallback.
 - Exchange rates: [Frankfurter](https://frankfurter.dev). Crypto prices: Coinbase Exchange and Binance public market data.
 - Updates: [Sparkle](https://sparkle-project.org). WebP and zstd: [libwebp](https://chromium.googlesource.com/webm/libwebp), [Zstandard](https://github.com/facebook/zstd).
 - Flags: [circle-flags](https://github.com/HatScripts/circle-flags) (MIT). Coin and service logos: [Cryptocurrency Icons](https://github.com/spothq/cryptocurrency-icons) and [SVG Logos](https://github.com/gilbarbara/logos) (CC0).

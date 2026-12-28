@@ -3,12 +3,13 @@ import Darwin
 import EventKit
 import Observation
 import KomoriCore
+import MapKit
 import SwiftUI
 
-/// Widget data sources. All are public and keyless; requests go straight from the Mac:
+/// Widget data sources. Requests go straight from the Mac:
 /// • crypto: Coinbase Exchange (public WebSocket and REST), fallback Binance data-api.binance.vision;
 /// • dram rate: Central Bank of Armenia through Frankfurter (once a day, shown "as of" the date);
-/// • weather and air: Open-Meteo (CC BY 4.0, the "Open-Meteo" credit is required);
+/// • city search: Apple Maps with Open-Meteo fallback. Forecast and air: Open-Meteo (CC BY 4.0, the "Open-Meteo" credit is required);
 /// • Shortcuts: the system /usr/bin/shortcuts;
 /// • load: Mach and getifaddrs; PRs: GitHub (through gh if installed, otherwise the public API).
 enum WNet {
@@ -341,17 +342,17 @@ final class CalendarFeed {
 // MARK: - City
 
 enum Geo {
-  struct Place: Equatable { var name: String; var region: String; var lat: String; var lon: String }
+  typealias Place = WeatherCity
 
   /// The default city comes from the Mac's time zone (Asia/Yerevan → Yerevan), without asking for location.
-  /// Coordinates are fetched once through the Open-Meteo geocoder and remembered.
+  /// Coordinates are fetched once through city search and remembered.
   static var home: Place {
     let d = UserDefaults.standard
     let tz = TimeZone.current.identifier
     if d.string(forKey: "w.home.tz") == tz, let la = d.string(forKey: "w.home.lat"), let lo = d.string(forKey: "w.home.lon") {
-      return Place(name: WFmt.city(tz), region: "", lat: la, lon: lo)
+      return Place(name: WFmt.city(tz), lat: la, lon: lo)
     }
-    return Place(name: WFmt.city(tz), region: "", lat: "", lon: "")
+    return Place(name: WFmt.city(tz), lat: "", lon: "")
   }
 
   nonisolated(unsafe) private static var warmedAt = Date.distantPast
@@ -372,17 +373,33 @@ enum Geo {
   }
 
   static func search(_ q: String, zone: String? = nil) async -> [Place] {
-    guard let enc = q.addingPercentEncoding(withAllowedCharacters: .alphanumerics),
+    let request = MKLocalSearch.Request()
+    request.naturalLanguageQuery = q
+    request.resultTypes = .address
+    request.addressFilter = MKAddressFilter(including: .locality)
+    if let response = try? await MKLocalSearch(request: request).start() {
+      var seen = Set<String>()
+      let cities = response.mapItems.compactMap { item -> Place? in
+        if let zone, !ZoneRule.same(item.timeZone?.identifier ?? "", zone) { return nil }
+        let name: String?
+        let point: CLLocationCoordinate2D
+        if #available(macOS 26, *) {
+          name = item.addressRepresentations?.cityName
+          point = item.location.coordinate
+        } else {
+          name = item.placemark.locality
+          point = item.placemark.coordinate
+        }
+        guard let name, !name.isEmpty, CLLocationCoordinate2DIsValid(point) else { return nil }
+        let city = Place(name: name, lat: String(format: "%.3f", point.latitude), lon: String(format: "%.3f", point.longitude))
+        return seen.insert(city.lat + "," + city.lon).inserted ? city : nil
+      }
+      if !cities.isEmpty { return Array(cities.prefix(8)) }
+    }
+    guard !Task.isCancelled, let enc = q.addingPercentEncoding(withAllowedCharacters: .alphanumerics),
           let j = await WNet.json("https://geocoding-api.open-meteo.com/v1/search?name=\(enc)&count=8&language=\(Lang.ru ? "ru" : "en")") as? [String: Any],
           let rows = j["results"] as? [[String: Any]] else { return [] }
-    var out: [Place] = []
-    for r in rows {
-      guard let n = r["name"] as? String, let la = WNet.num(r["latitude"]), let lo = WNet.num(r["longitude"]) else { continue }
-      if let zone, !ZoneRule.same(r["timezone"] as? String ?? "", zone) { continue }
-      let region = [r["admin1"] as? String, r["country"] as? String].compactMap { $0 }.filter { $0 != n }
-      out.append(Place(name: n, region: region.joined(separator: ", "), lat: String(format: "%.3f", la), lon: String(format: "%.3f", lo)))
-    }
-    return out
+    return Place.results(rows, zone: zone)
   }
 }
 
